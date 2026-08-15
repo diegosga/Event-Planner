@@ -4,8 +4,9 @@ import { ProdEServController } from './prod_e_serv.controller';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 @Module({
-    providers: [ProdEServService,PrismaService], 
-    exports: [ProdEServController]})
+    providers: [ProdEServService,PrismaService],
+    controllers: [ProdEServController], 
+    })
 export class ProdEServModule {
     
 }

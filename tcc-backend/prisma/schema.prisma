@@ -27,7 +27,7 @@ model eventos{
   qtd_pessoas Int
   servico String []
   detalhes String 
-  decoracao String []
+  decoracao Json []
   bebida String []
   valor Float
   descricao String
