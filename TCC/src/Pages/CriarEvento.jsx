@@ -1,54 +1,60 @@
 import CarouselComponent from "../components/carousel";
 import { useState } from "react";
+import {useForm} from "react-hook-form";
+import "./CriarEventos.css";
+
 export function CriarEvento() {
-  const [conv, setConv] = useState(80);
-  const [serviceQtd, setServiceQty] = useState();
-  const [selectedDecorations, setSelectedDecorations] = useState();
-  const [decorationQty, setDecorationQty] = useState();
-  const [decorationNotes, setDecorationNotes] = useState("");
-  const [decorationItemNotes, setDecorationItemNotes] = useState();
-  const [clientNome, setClientNome] = useState("");
-  const [clientDoc, setClientDoc] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [drinkQty, setDrinkQty] = useState();
-  const [payment, setPayment] = useState("boleto");
-  const [installments, setInstallments] = useState("1");
-  const [contractOpen, setContractOpen] = useState(false);
-  const [boletoOpen, setBoletoOpen] = useState(false);
-  const [pixOpen, setPixOpen] = useState(false);
-  const [cardOpen, setCardOpen] = useState(false);
+  //gerar uma função que puxe os produtos e serviços do banco de dados
+  //e os transforme em inputs de checkbox para o usuário selecionar  
+  
+  const { register, handleSubmit } = useForm();
+
+  const onSubmit = (data) => {
+    console.log(data);
+  };
 
   return (
-  <div>
-  <CarouselComponent />  
-  <input type="text" placeholder="Nome do cliente" value={clientNome} onChange={(e) => setClientNome(e.target.value)} />
-  <input type="text" placeholder="Documento do cliente" value={clientDoc} onChange={(e) => setClientDoc(e.target.value)} />
-  <input type="date" placeholder="Data do evento" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
-  <input type="number" placeholder="Quantidade de convidados" value={conv} onChange={(e) => setConv(e.target.value)} />
+  <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4 p-4">
+  <CarouselComponent /> 
   
-  <input type="number" placeholder="Quantidade de serviços" value={serviceQtd} onChange={(e) => setServiceQty(e.target.value)} />
+  <label htmlFor="clientNome">Digite seu nome</label> 
+  <input id="clientNome" type="text" {...register("clientNome")} />
+
+  <label htmlFor="clientDoc">Digite seu documento</label>
+  <input type="text" id="clientDoc" placeholder="Documento do cliente" {...register("clientDoc")} />
   
-  <input type="text" placeholder="Decorações selecionadas" value={selectedDecorations} onChange={(e) => setSelectedDecorations(e.target.value)} />
+  <label htmlFor="eventDate">Data do evento</label>
+  <input type="date" id="eventDate" {...register("eventoData")} />
+  <label htmlFor="conv">Quantidade de convidados</label>
+  <input type="number" id="conv" {...register("quantidadeConvidados")} />
   
-  <input type="number" placeholder="Quantidade de decorações" value={decorationQty} onChange={(e) => setDecorationQty(e.target.value)} />
-  <textarea placeholder="Notas sobre decorações" value={decorationNotes} onChange={(e) => setDecorationNotes(e.target.value)}></textarea>
-  <textarea placeholder="Notas sobre itens de decoração" value={decorationItemNotes} onChange={(e) => setDecorationItemNotes(e.target.value)}></textarea>
-  <input type="number" placeholder="Quantidade de bebidas" value={drinkQty} onChange={(e) => setDrinkQty(e.target.value)} />
-  <select value={payment} onChange={(e) => setPayment(e.target.value)}>
+  <label htmlFor="serviceQtd">Quais serviços deseja contratar?</label>
+
+
+
+  <label htmlFor="selectedDecorations">Decorações selecionadas</label>
+  <input type="text" id="selectedDecorations" placeholder="Decorações selecionadas" {...register("decoracoes")} />
+  
+  <label htmlFor="decorationQty">Quantidade de decorações</label>
+  <input type="number" id="decorationQty" placeholder="Quantidade de decorações" {...register("quantidadeDecoracoes")} />
+  <label htmlFor="decorationNotes">Notas sobre decorações</label>
+  <textarea id="decorationNotes" placeholder="Notas sobre decorações" {...register("notasDecoracoes")}></textarea>
+  <label htmlFor="drinkQty">Quantidade de bebidas</label>
+  <input type="number" id="drinkQty" placeholder="Quantidade de bebidas" {...register("quantidadeBebidas")} />
+  
+  <label htmlFor="payment">Forma de pagamento</label>
+  <select id="payment" {...register("formaPagamento")}>
     <option value="boleto">Boleto</option>
     <option value="pix">Pix</option>
     <option value="cartao">Cartão</option>
   </select>
-  <input type="number" placeholder="Número de parcelas" value={installments} onChange={(e) => setInstallments(e.target.value)} />
-  <button onClick={() => setContractOpen(!contractOpen)}>Abrir contrato</button>
-  <button onClick={() => setBoletoOpen(!boletoOpen)}>Abrir boleto</button>
-  <button onClick={() => setPixOpen(!pixOpen)}>Abrir Pix</button>
-  <button onClick={() => setCardOpen(!cardOpen)}>Abrir cartão</button>
-  {contractOpen && <div>Contrato aberto</div>}
-  {boletoOpen && <div>Boleto aberto</div>}
-  {pixOpen && <div>Pix aberto</div>}
-  {cardOpen && <div>Cartão aberto</div>}
-  </div>
+  <label htmlFor="installments">Número de parcelas</label>
+  <input type="number" id="installments" placeholder="Número de parcelas" {...register("numeroParcelas")} />
+  <button onClick={() => setContractOpen(!contratoBool)}>Gerar contrato</button>
+  <button onClick={() => setBoletoOpen(!boletoBool)}>Pagar</button>
+
+  
+  </form>
   );
     
 

@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+input{
+    @apply border border-gray-300 rounded-md p-2 w-full;
+}
+textarea{
+    @apply border border-gray-300 rounded-md p-2 w-full;
+}
