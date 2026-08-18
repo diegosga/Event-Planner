@@ -17,6 +17,7 @@ type decoracao = {
 export type EventosDTO = {
     id?: number;
     nome: string;
+    documento:string;
     data: Date;
     qtd_pessoas: number;
     servico: string[];

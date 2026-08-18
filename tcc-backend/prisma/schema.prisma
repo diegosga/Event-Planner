@@ -10,26 +10,36 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
-
-model prod_e_serv{
+//serviços separados de produtos
+model servicos{
   id Int @id @default(autoincrement())
-  tipo String
   foto String[]
   nome String
+  qtd_bool Boolean
   preco Float
+  origem String //se é de terceiros ou não
   quantidade Int?
-  @@map("prod_e_serv")
+  @@map("servicos")
+}
+
+model produtos{
+  id Int @id @default(autoincrement())
+  decoracaoBool Boolean
+  foto String
+  nome String
+  quantidade Int?
+  @@map("prod")
 }
 model eventos{
   id Int @id @default(autoincrement())
   nome String
+  documento String
   data DateTime
   qtd_pessoas Int
-  servico String []
+  servico Json []
   detalhes String 
   decoracao Json []
   bebida String []
   valor Float
-  descricao String
   @@map("eventos")
 }
