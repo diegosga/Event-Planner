@@ -6,10 +6,11 @@ import {Card, CardHeader, CardTitle, CardDescription} from "../components/ui/car
 import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, useCarousel } from "../components/ui/carousel";
 import plantaBaixa from "../assets/fotos/planta_baixa_residencial.png";
 
+//ARRUMAR A LOGICA DOS SERVIÇOS DE SOMAR OS VALORES A QUANTIDADE TOTAL E DEPOIS
+//APLICAR ÀS OUTRAS DIVS
+
 export function CriarEvento() {
-  //gerar uma função que puxe os produtos e serviços do banco de dados
-  //e os transforme em inputs de checkbox para o usuário selecionar  
-  
+
 
   const url ="localhost:3000";
   let serv = [];
@@ -101,8 +102,15 @@ export function CriarEvento() {
             <CardDescription>{s.descricao}</CardDescription>
           </CardHeader>
           
-          <input type="number" id={`serv-${s.nome}`} placeholder="Quantidade" {...register(`servicos.${s.nome}.quantidade`)} />
+          <input type="number" id={`serv-${s.nome}`} placeholder="Quantidade" onChange={e=>{
+            const valor = s.preco;
+            setValue("valor",valor*Number(e.target.value));
+            setValue(`servicos.${s.nome}.quantidade`,Number(e.target.value));
 
+          }}/>
+          
+          <input hidden {...register("valor")}/>
+          <input hidden {...register(`servicos.${s.nome}.quantidade`)}/>
       </Card>
       ):(
         <Card key={s.id}>
@@ -122,8 +130,15 @@ export function CriarEvento() {
             <CardDescription>{s.descricao}</CardDescription>
           </CardHeader>
           
-          <input type="checkbox" id={`serv-${s.nome}`} {...register(`servicos.${s.nome}.selecionado`)} />
+          <input type="checkbox" id={`serv-${s.nome}`} onChange={e=>{
+            const valor = s.preco;
+            setValue("valor",valor);
+            setValue(`servicos.${s.nome}`,s.nome);
 
+          }}/>
+          
+          <input hidden {...register("valor")}/>
+          <input hidden {...register(`servicos.${s.nome}`)}/>
       </Card>
       )
       }
@@ -148,7 +163,13 @@ export function CriarEvento() {
         <CardHeader>
           <CardTitle>{p.nome}</CardTitle>
         </CardHeader>
-        <input type="number" id={`prod-${p.nome}`} {...register(`decoracoes.${p.nome}.quantidade`)} />
+        <input type="number" id={`prod-${p.nome}`}
+        onChange={e=>{
+          setValue(`decoracoes.${p.nome}.quantidade`,Number(e.target.value));
+          setValue("valor",p.preco*Number(e.target.value));
+        }}/>
+        <input hidden {...register("valor")}/>
+        <input hidden {...register(`decoracoes.${p.nome}.quantidade`)}/>
         <textarea id={`prod-${p.nome}-notes`} placeholder="Notas sobre a decoração" {...register(`decoracoes.${p.nome}.notas`)}></textarea>
 
         </Card>
