@@ -6,8 +6,14 @@ import { ServService } from './servicos.service';
 export class ServController {
     constructor(private readonly servService: ServService) {}
     @Post()
+
     async create(@Body() data: ServDTO) {
         return this.servService.create(data);
+    }
+    
+    @Post('many')
+    async createMany(@Body() data: ServDTO[]) {
+        return this.servService.createMany(data);
     }
     @Get()
     async findAll() {

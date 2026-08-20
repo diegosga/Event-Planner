@@ -13,6 +13,14 @@ export class ServService {
         });
     return serv;
 }
+
+    async createMany(data: ServDTO[]){
+        const serv = await this.prisma.servicos.createMany({
+         data
+        });
+    return serv;
+}
+
     async findAll() {
         return this.prisma.servicos.findMany();
     }

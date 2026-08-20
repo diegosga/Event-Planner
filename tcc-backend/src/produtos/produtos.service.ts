@@ -10,6 +10,14 @@ export class ProdutosService {
         });
         return produto;
     }
+
+    async createMany(data: ProdutoDTO[]){
+        const produto = await this.prisma.produtos.createMany({
+            data
+        });
+        return produto;
+    }
+
     async findAll() {
         return this.prisma.produtos.findMany();
     }

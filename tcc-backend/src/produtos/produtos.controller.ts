@@ -9,6 +9,10 @@ export class ProdutosController {
     async create(@Body() data: ProdutoDTO) {
         return this.produtosService.create(data);
     }
+    @Post('many')
+    async createMany(@Body() data: ProdutoDTO[]) {
+        return this.produtosService.createMany(data);
+    }
     @Get()
     async findAll() {
         return this.produtosService.findAll();

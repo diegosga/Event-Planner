@@ -8,6 +8,7 @@
 export type ServDTO = {
     id?: number;
     qtd_bool: boolean;
+    por_pessoa: boolean;
     origem:string;
     foto: string[];
     nome: string;

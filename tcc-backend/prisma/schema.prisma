@@ -16,6 +16,7 @@ model servicos{
   foto String[]
   nome String
   qtd_bool Boolean
+  por_pessoa Boolean
   preco Float
   origem String //se é de terceiros ou não
   quantidade Int?
@@ -27,6 +28,7 @@ model produtos{
   decoracaoBool Boolean
   foto String
   nome String
+  preco Float
   quantidade Int?
   @@map("prod")
 }
