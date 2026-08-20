@@ -57,9 +57,7 @@ export function CriarEvento() {
       }
   }});
   const valor = watch("valor");
-  const servico = watch("servico");
-  const decoracao = watch("decoracao");
-  const bebida = watch("bebida");
+
 
   const onSubmit = async(data) => {
     /*try {
