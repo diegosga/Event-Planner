@@ -29,8 +29,8 @@ export class ProdutosService {
     }
     async update(id: number, data: ProdutoDTO) {
         const produto = await this.prisma.produtos.update({
-            where: { id },
-            data,
+            data
+            ,where: { id }
         });
         return produto;
     }

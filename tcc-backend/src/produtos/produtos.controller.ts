@@ -19,11 +19,11 @@ export class ProdutosController {
     }
     @Delete(':id')
     async delete(@Param('id') id: number) {
-        return this.produtosService.delete(id);
+        return this.produtosService.delete(Number(id));
     }
     @Put(':id')
     async update(@Param('id') id: number, @Body() data: ProdutoDTO) {
-        return this.produtosService.update(id, data);
+        return this.produtosService.update(Number(id), data);
     }
     @Delete()
     async deleteAll(){

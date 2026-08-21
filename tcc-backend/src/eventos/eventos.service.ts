@@ -22,8 +22,9 @@ export class EventosService {
     }
     async update(id: number, data: EventosDTO) {
         const eventos = await this.prisma.eventos.update({
-            where: { id },
-                 data
+            data
+            ,where: { id }
+                 
         });
         return eventos;
     }

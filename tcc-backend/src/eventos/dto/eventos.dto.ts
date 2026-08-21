@@ -9,10 +9,18 @@
 //   valor Float
 //   descricao String
 
-type decoracao = {
+type dec_bebida = {
     nome: string;
     quantidade: number;
-    detalhes: string;
+    valor_total: number;
+    notas: string;
+}
+
+type servico = {
+    nome: string;
+    quantidade: number;
+    valor_total: number;
+    origem: string;
 }
 export type EventosDTO = {
     id?: number;
@@ -20,10 +28,12 @@ export type EventosDTO = {
     documento:string;
     data: Date;
     qtd_pessoas: number;
-    servico: string[];
+    servico: servico[];
     detalhes: string;
-    decoracao: decoracao[];
-    bebida: string[];
+    decoracao: dec_bebida[];
+    bebida: dec_bebida[];
     valor: number;
+    forma_pagamento:string;
+    parcelas?:number;
     descricao: string;
 }

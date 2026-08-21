@@ -79,23 +79,24 @@ export function CriarEvento() {
   <CarouselComponent /> 
   
   <label htmlFor="clientNome">Digite seu nome</label> 
-  <input id="clientNome" type="text" {...register("clientNome")} />
+  <input id="clientNome" type="text" {...register("nome")} />
 
   <label htmlFor="clientDoc">Digite seu documento</label>
-  <input type="text" id="clientDoc" placeholder="Documento do cliente" {...register("clientDoc")} />
+  <input type="text" id="clientDoc" placeholder="Documento do cliente" {...register("documento")} />
   
   <label htmlFor="eventDate">Data do evento</label>
-  <input type="date" id="eventDate" {...register("eventoData")} />
+  <input type="date" id="eventDate" {...register("data")} />
   <label htmlFor="conv">Quantidade de convidados</label>
-  <input type="number" id="conv" {...register("quantidadeConvidados")} />
+  <input type="number" id="conv" {...register("qtd_pessoas")} />
   
   <label htmlFor="servicos">Quais serviços deseja contratar?</label>
 
-  <div id="servicos"className="grid gap-4 justify-center md:grid-cols-2 w-50">
+  <div id="servicos"className="grid gap-4 md:grid-cols-3 w-50 mx-auto ">
 
     {serv.map((s)=>{
     const atual = watch(`servico.${s.id}`);
     const qtd = atual?.quantidade || 0;
+    const conv = watch ("qtd_pessoas")
     {
         
         return(
@@ -118,7 +119,7 @@ export function CriarEvento() {
           </CardHeader>
         {
         
-         s.qtd_bool?(
+         s.qtd_bool&&(
           <input type="number" min="0"value={qtd} onChange={(e)=>
           {
             const quantidade = Number(e.target.value);
@@ -126,7 +127,8 @@ export function CriarEvento() {
               setValue(`servico.${s.id}`,{
                 nome: s.nome,
                 quantidade: quantidade,
-                valor: s.preco*quantidade
+                valor_total: s.preco*quantidade,
+                origem: s.origem
               });
               setValue("valor", valor+ s.preco*quantidade );
               
@@ -135,13 +137,16 @@ export function CriarEvento() {
             }
           }
           }/>
-         ):(<input type="checkbox"
+         )}
+         {
+         !s.qtd_bool&&(<input type="checkbox"
           id={`serv-${s.nome}`}
           onChange={(e) => {
             if (e.target.checked) {
               setValue(`servico.${s.id}`, {
                 nome: s.nome,
-                precoTotal: s.preco
+                valor_total: s.preco,
+                origem: s.origem
               });
               setValue("valor", valor+ s.preco );
             }
@@ -150,10 +155,32 @@ export function CriarEvento() {
               
             }
           }}
-            />)
+            />)}
+            
 
-        }
-          
+        
+        
+          {
+          s.por_pessoa&&s.qtd_bool&&(
+             <input type="checkbox"
+          id={`serv-${s.nome}`}
+          onChange={(e) => {
+            if (e.target.checked) {
+              setValue(`servico.${s.id}`, {
+                nome: s.nome,
+                qtd_conv: conv,
+                valor_total: s.preco*conv,
+                origem: s.origem
+              });
+              setValue("valor", valor+ s.preco*conv );
+            }
+            else{
+              setValue(`servico.${s.id}`, undefined);
+              
+            }
+          }}
+            /> 
+            )}
           
 
           
@@ -173,11 +200,11 @@ export function CriarEvento() {
   <textarea id="detalhes_evento"  {...register("detalhes")}></textarea>
   
   
-  <img src={plantaBaixa} className="w-50 items-center"alt="Planta baixa do local" />
+  <img src={plantaBaixa} className="w-50 items-center mx-auto"alt="Planta baixa do local" />
 
   <label htmlFor="selectedDecorations">Decorações disponíveis</label>
 
-  <div id="selectedDecorations" className="grid gap-4 md:grid-cols-2 w-50">
+  <div id="selectedDecorations" className="grid gap-4 md:grid-cols-2 w-50 mx-auto">
     {prod.filter(p => p.decoracaoBool).map((p) => {
       const atual = watch(`decoracao.${p.id}`);
       const qtd = atual?.quantidade || 0;
@@ -194,7 +221,7 @@ export function CriarEvento() {
             setValue(`decoracao.${p.id}`,{
               nome:p.nome,
               quantidade: quantidade,
-              valor: p.preco*quantidade
+              valor_total: p.preco*quantidade
             })
             setValue("valor", valor+ p.preco*quantidade );
           }else{
@@ -212,7 +239,7 @@ export function CriarEvento() {
   
   
   <label htmlFor="bebida">Escolha as bebidas</label>
-  <div id="bebida" className="grid gap-4 md:grid-cols-2 w-50">
+  <div id="bebida" className="grid gap-4 md:grid-cols-2 w-50 mx-auto">
     {
     prod.filter(p => !p.decoracaoBool).map((p) =>{
       const atual = watch(`bebida.${p.id}`);
@@ -230,7 +257,7 @@ export function CriarEvento() {
             setValue(`bebida.${p.id}`,{
               nome:p.nome,
               quantidade: quantidade,
-              valor: p.preco*quantidade
+              valor_total: p.preco*quantidade
             })
             setValue("valor", valor+ p.preco*quantidade );
           }else{
@@ -250,15 +277,14 @@ export function CriarEvento() {
   </div>
 
   <label htmlFor="payment">Forma de pagamento</label>
-  <select id="payment" {...register("formaPagamento")}>
+  <select id="payment" {...register("forma_pagamento")}>
     <option value="boleto">Boleto</option>
     <option value="pix">Pix</option>
     <option value="cartao">Cartão</option>
   </select>
   <label htmlFor="installments">Número de parcelas</label>
-  <input type="number" id="installments" placeholder="Número de parcelas" {...register("numeroParcelas")} />
+  <input type="number" id="installments" placeholder="Número de parcelas" {...register("parcelas")} />
   <button onClick={() => handleSubmit}>Gerar contrato</button>
-  <button onClick={() => setBoletoOpen(!boletoBool)}>Pagar</button>
 
   
   </form>

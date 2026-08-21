@@ -9,10 +9,13 @@ import image3 from '../../assets/fotos/salao-para-casamento.jpg';
 
 export default function DarkVariantExample() {
   return (
-    <Carousel data-bs-theme="dark">
+    <Carousel data-bs-theme="dark" className="img-fluid w-75 mx-auto d-block justify-center"
+    prevIcon={<span className="w-100 border-r-50 p-5">&lt;</span>}
+      nextIcon={<span className="w-100 border-r-50 p-5">&gt;</span>}>
+
       <Carousel.Item>
         <img
-          className="img-fluid w-25 mx-auto d-block"
+
           src={image1}
           alt="First slide"
         />
@@ -20,7 +23,7 @@ export default function DarkVariantExample() {
       </Carousel.Item>
       <Carousel.Item>
         <img
-          className="img-fluid w-25 mx-auto d-block"
+
           src={image2}
           alt="Second slide"
         />
@@ -28,7 +31,6 @@ export default function DarkVariantExample() {
       </Carousel.Item>
       <Carousel.Item>
         <img
-          className="img-fluid w-25 mx-auto d-block"
           src={image3}
           alt="Third slide"
         />

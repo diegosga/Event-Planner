@@ -16,7 +16,7 @@ model servicos{
   foto String[]
   nome String
   qtd_bool Boolean
-  por_pessoa Boolean
+  por_pessoa Boolean//qtd_bool e por_pessoa são mutex
   preco Float
   origem String //se é de terceiros ou não
   quantidade Int?
@@ -26,7 +26,7 @@ model servicos{
 model produtos{
   id Int @id @default(autoincrement())
   decoracaoBool Boolean
-  foto String
+  foto String[]
   nome String
   preco Float
   quantidade Int?
@@ -41,7 +41,9 @@ model eventos{
   servico Json []
   detalhes String 
   decoracao Json []
-  bebida String []
+  bebida Json []
+  forma_pagamento String
+  parcelas Int?
   valor Float
   @@map("eventos")
 }

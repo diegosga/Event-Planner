@@ -7,8 +7,9 @@
 // }
 export type ProdutoDTO = {
     id?: number;
-    foto: string;
+    foto: string[];
     decoracaoBool:boolean;
     nome: string;
+    preco:number;
     quantidade?: number;
 }

@@ -21,11 +21,11 @@ export class ServController {
     }
     @Delete(':id')
     async delete(@Param('id') id: number) {
-        return this.servService.delete(id);
+        return this.servService.delete(Number(id));
     }
     @Put(':id')
     async update(@Param('id') id: number, @Body() data: ServDTO) {
-        return this.servService.update(id, data);
+        return this.servService.update(Number(id), data);
     }
     @Delete()
     async deleteAll(){
