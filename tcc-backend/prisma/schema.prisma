@@ -19,7 +19,6 @@ model servicos{
   por_pessoa Boolean//qtd_bool e por_pessoa são mutex
   preco Float
   origem String //se é de terceiros ou não
-  quantidade Int?
   @@map("servicos")
 }
 
@@ -29,9 +28,10 @@ model produtos{
   foto String[]
   nome String
   preco Float
-  quantidade Int?
   @@map("prod")
-}
+}//foi removida a quantidade tendo em vista que o dono pode encomendar 
+//o que foi pedido e que fazer um controle pratico do que tem ou não
+//foge da proposta
 model eventos{
   id Int @id @default(autoincrement())
   nome String
