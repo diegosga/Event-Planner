@@ -1,0 +1,45 @@
+import { Type } from 'class-transformer';
+import { IsInt, IsNumber, IsOptional, IsString, Length, Min } from 'class-validator';
+
+export class CreateItemEventoDto {
+    @Type(() => Number)
+    @IsInt()
+    eventoId!: number;
+
+    @Type(() => Number)
+    @IsInt()
+    servicoId!: number;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    fornecedorId?: number;
+
+    @IsString()
+    @Length(2, 255)
+    descricao!: string;
+
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 3 })
+    @Min(0)
+    quantidade!: number;
+
+    @IsString()
+    unidade!: string;
+
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    precoUnitario!: number;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    desconto?: number;
+
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    total!: number;
+}

@@ -1,0 +1,43 @@
+import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { TarefaService } from './tarefa.service';
+import { CreateTarefaDto } from './dto/tarefa.dto';
+
+@Controller('tarefas')
+export class TarefaController {
+    constructor(private readonly tarefaService: TarefaService) {}
+
+    @Post()
+    async create(@Body() data: CreateTarefaDto) {
+        return this.tarefaService.create(data);
+    }
+
+    @Get()
+    async findAll() {
+        return this.tarefaService.findAll();
+    }
+
+    @Get(':id')
+    async findOne(@Param('id') id: number) {
+        return this.tarefaService.findOne(Number(id));
+    }
+
+    @Get('cronograma/:cronogramaId')
+    async findByCronograma(@Param('cronogramaId') cronogramaId: number) {
+        return this.tarefaService.findByCronograma(Number(cronogramaId));
+    }
+
+    @Get('responsavel/:responsavelId')
+    async findByResponsavel(@Param('responsavelId') responsavelId: number) {
+        return this.tarefaService.findByResponsavel(Number(responsavelId));
+    }
+
+    @Put(':id')
+    async update(@Param('id') id: number, @Body() data: CreateTarefaDto) {
+        return this.tarefaService.update(Number(id), data);
+    }
+
+    @Delete(':id')
+    async delete(@Param('id') id: number) {
+        return this.tarefaService.delete(Number(id));
+    }
+}

@@ -1,44 +1,40 @@
-import { Injectable, InternalServerErrorException} from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import {ServDTO} from './dto/servicos.dto';
+import { Injectable } from '@nestjs/common';
+import { CreateServicoDto } from './dto/servicos.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
+
 @Injectable()
-
 export class ServService {
-
     constructor(private prisma: PrismaService) {}
-    async create(data: ServDTO){
-        const serv = await this.prisma.servicos.create({
-         data
-        });
-    return serv;
-}
 
-    async createMany(data: ServDTO[]){
-        const serv = await this.prisma.servicos.createMany({
-         data
-        });
-    return serv;
-}
+    async create(data: CreateServicoDto) {
+        const serv = await this.prisma.servico.create({ data });
+        return serv;
+    }
+
+    async createMany(data: CreateServicoDto[]) {
+        const serv = await this.prisma.servico.createMany({ data });
+        return serv;
+    }
 
     async findAll() {
-        return this.prisma.servicos.findMany();
-    }
-    async delete(id: number) {
-        const serv = await this.prisma.servicos.delete({
-            where: { id },
-        });
-        return serv;
-    }
-    async update(id: number, data: ServDTO) {
-        const serv = await this.prisma.servicos.update({
-            where: { id },
-            data,
-        });
-        return serv;
-    }
-    async deleteAll(){
-        return await this.prisma.servicos.deleteMany();
+        return this.prisma.servico.findMany();
     }
 
+    async findOne(id: number) {
+        return this.prisma.servico.findUnique({ where: { id } });
+    }
+
+    async delete(id: number) {
+        const serv = await this.prisma.servico.delete({ where: { id } });
+        return serv;
+    }
+
+    async update(id: number, data: CreateServicoDto) {
+        const serv = await this.prisma.servico.update({ where: { id }, data });
+        return serv;
+    }
+
+    async deleteAll() {
+        return await this.prisma.servico.deleteMany();
+    }
 }

@@ -1,38 +1,43 @@
 import { Body, Controller, Delete, Get, Post, Put, Param } from '@nestjs/common';
-import type { ServDTO } from './dto/servicos.dto';
+import { CreateServicoDto } from './dto/servicos.dto';
 import { ServService } from './servicos.service';
 
 @Controller('servicos')
 export class ServController {
     constructor(private readonly servService: ServService) {}
-    @Post()
 
-    async create(@Body() data: ServDTO) {
+    @Post()
+    async create(@Body() data: CreateServicoDto) {
         return this.servService.create(data);
     }
-    
+
     @Post('many')
-    async createMany(@Body() data: ServDTO[]) {
+    async createMany(@Body() data: CreateServicoDto[]) {
         return this.servService.createMany(data);
     }
+
     @Get()
     async findAll() {
         return this.servService.findAll();
     }
+
+    @Get(':id')
+    async findOne(@Param('id') id: number) {
+        return this.servService.findOne(Number(id));
+    }
+
+    @Put(':id')
+    async update(@Param('id') id: number, @Body() data: CreateServicoDto) {
+        return this.servService.update(Number(id), data);
+    }
+
     @Delete(':id')
     async delete(@Param('id') id: number) {
         return this.servService.delete(Number(id));
     }
-    @Put(':id')
-    async update(@Param('id') id: number, @Body() data: ServDTO) {
-        return this.servService.update(Number(id), data);
-    }
+
     @Delete()
-    async deleteAll(){
+    async deleteAll() {
         return this.servService.deleteAll();
     }
-    
 }
-
-
-

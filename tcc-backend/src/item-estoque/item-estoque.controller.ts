@@ -1,0 +1,38 @@
+import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { ItemEstoqueService } from './item-estoque.service';
+import { CreateItemEstoqueDto } from './dto/item-estoque.dto';
+
+@Controller('itens-estoque')
+export class ItemEstoqueController {
+    constructor(private readonly itemEstoqueService: ItemEstoqueService) {}
+
+    @Post()
+    async create(@Body() data: CreateItemEstoqueDto) {
+        return this.itemEstoqueService.create(data);
+    }
+
+    @Get()
+    async findAll() {
+        return this.itemEstoqueService.findAll();
+    }
+
+    @Get(':id')
+    async findOne(@Param('id') id: number) {
+        return this.itemEstoqueService.findOne(Number(id));
+    }
+
+    @Get('organizacao/:organizacaoId')
+    async findByOrganizacao(@Param('organizacaoId') organizacaoId: number) {
+        return this.itemEstoqueService.findByOrganizacao(Number(organizacaoId));
+    }
+
+    @Put(':id')
+    async update(@Param('id') id: number, @Body() data: CreateItemEstoqueDto) {
+        return this.itemEstoqueService.update(Number(id), data);
+    }
+
+    @Delete(':id')
+    async delete(@Param('id') id: number) {
+        return this.itemEstoqueService.delete(Number(id));
+    }
+}

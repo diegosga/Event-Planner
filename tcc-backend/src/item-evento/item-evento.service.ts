@@ -1,0 +1,32 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { CreateItemEventoDto } from './dto/item-evento.dto';
+
+@Injectable()
+export class ItemEventoService {
+    constructor(private prisma: PrismaService) {}
+
+    async create(data: CreateItemEventoDto) {
+        return this.prisma.itemEvento.create({ data });
+    }
+
+    async findAll() {
+        return this.prisma.itemEvento.findMany();
+    }
+
+    async findOne(id: number) {
+        return this.prisma.itemEvento.findUnique({ where: { id } });
+    }
+
+    async findByEvento(eventoId: number) {
+        return this.prisma.itemEvento.findMany({ where: { eventoId } });
+    }
+
+    async update(id: number, data: CreateItemEventoDto) {
+        return this.prisma.itemEvento.update({ where: { id }, data });
+    }
+
+    async delete(id: number) {
+        return this.prisma.itemEvento.delete({ where: { id } });
+    }
+}

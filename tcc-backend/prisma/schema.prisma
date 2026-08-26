@@ -1,8 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
+//repaginação do banco de dados e aumento da escala do projeto
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,40 +6,382 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
-//serviços separados de produtos
-model servicos{
-  id Int @id @default(autoincrement())
-  foto String[]
-  nome String
-  qtd_bool Boolean
-  por_pessoa Boolean//qtd_bool e por_pessoa são mutex
-  preco Float
-  origem String //se é de terceiros ou não
+
+
+enum PapelUsuario {
+  CLIENTE
+  ORGANIZADOR
+  ADMINISTRADOR
+  FORNECEDOR
+  TECNICO
+}
+
+enum StatusVinculo {
+  ATIVO
+  SUSPENSO
+}
+
+enum StatusEvento {
+  RASCUNHO
+  SOLICITACAO_ENVIADA
+  EM_ANALISE
+  PROPOSTA_ENVIADA
+  AGUARDANDO_APROVACAO
+  CONTRATADO
+  EM_PLANEJAMENTO
+  EM_EXECUCAO
+  ENCERRADO
+  CANCELADO
+}
+
+enum TipoServico {
+  DECORACAO
+  BEBIDA
+  ALIMENTACAO
+  SOM
+  ILUMINACAO
+  CERIMONIAL
+  OUTRO
+}
+
+enum StatusTarefa {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum StatusPagamento {
+  PENDENTE
+  PAGO
+  ATRASADO
+  CANCELADO
+}
+
+enum Visibilidade {
+  CLIENTE
+  EQUIPE
+  FORNECEDOR
+  PRIVADO
+}
+
+model Usuario {
+  id                  Int                    @id @default(autoincrement())
+  nome                String
+  papel               PapelUsuario
+  documento           String?                @unique
+  nomeUsuario         String                 @unique
+  senhaHash           String
+  email               String                 @unique
+  contato             String?
+  usuario             String                 @unique
+  ativo               Boolean                @default(false)
+  criadoEm            DateTime               @default(now())
+  atualizadoEm        DateTime               @updatedAt
+  vinculos             UsuarioOrganizacao[]
+  eventosDoCliente   Evento[]               @relation("ClienteDoEvento")
+  participantes        ParticipanteEvento[]
+  responsaveisTarefas  Tarefa[]               @relation("ResponsavelDaTarefa")
+  documentos   Documento[]            @relation("AutorDoDocumento")
+  mensagens    Mensagem[]             @relation("AutorDaMensagem")
+  alteracoesEvento     HistoricoEvento[]      @relation("AutorDoHistorico")
+  pagamentosRegistrados Pagamento[]           @relation("RegistradoPor")
+
+  @@map("usuarios")
+}
+
+model Organizacao {
+  id                   Int                    @id @default(autoincrement())
+  nome                 String
+  documento            String?                @unique
+  tipo                 String
+  ativo                Boolean                @default(true)
+  criadoEm             DateTime               @default(now())
+  atualizadoEm         DateTime               @updatedAt
+
+  usuarios             UsuarioOrganizacao[]
+  eventos              Evento[]
+  servicos             Servico[]
+  itensEstoque         ItemEstoque[]
+  participantes        ParticipanteEvento[]
+  itensEventoFornecedor ItemEvento[]          @relation("FornecedorDoItem")
+
+  @@map("organizacoes")
+}
+
+model UsuarioOrganizacao {
+  id             Int              @id @default(autoincrement())
+  usuarioId      Int
+  organizacaoId  Int
+  status         StatusVinculo    
+  cadastradoEm       DateTime          @default(now())
+
+  usuario        Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Cascade)// apaga todos os registros filhos a partir do pai
+  organizacao    Organizacao       @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, organizacaoId])
+  @@index([organizacaoId])
+  @@map("usuario_organizacao")
+}
+
+model Evento {
+  id                    Int                    @id @default(autoincrement())
+  clienteId             Int
+  nome                  String
+  quantidadeConvidados  Int
+  local                 String
+  dataEvento            DateTime               @db.Date
+  horarioInicio         DateTime               @db.Time(0)
+  horarioTermino        DateTime               @db.Time(0)
+  horarioMontagem       DateTime?              @db.Time(0)
+  horarioDesmontagem    DateTime?              @db.Time(0)
+  necessidadeAcessibilidade String?
+  status                StatusEvento            @default(RASCUNHO)
+  observacao            String?
+  valorProposta         Decimal?               @db.Decimal(12, 2)
+  propostaObservacao    String?
+  propostaEnviadaEm     DateTime?
+  propostaAprovadaEm    DateTime?
+  contratoUrl           String?
+  contratoAceitoEm      DateTime?
+
+  criadoEm              DateTime               @default(now())
+  atualizadoEm          DateTime               @updatedAt
+
+  cliente               Usuario                @relation("ClienteDoEvento", fields: [clienteId], references: [id])
+  organizacoes          Organizacao[]
+  participantes         ParticipanteEvento[]
+  itens                 ItemEvento[]
+  cronograma            Cronograma?
+  pagamentos            Pagamento[]
+  documentos            Documento[]
+  mensagens             Mensagem[]
+  historico             HistoricoEvento[]
+
+  @@index([clienteId])
+  @@index([status])
+  @@index([dataEvento])
+  @@map("eventos")
+}
+
+model ParticipanteEvento {
+  id             Int           @id @default(autoincrement())
+  eventoId       Int
+  usuarioId      Int?
+  organizacaoId  Int?
+  ativo          Boolean       @default(false)
+  criadoEm       DateTime      @default(now())
+
+  evento         Evento        @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  usuario        Usuario?      @relation(fields: [usuarioId], references: [id])
+  organizacao    Organizacao?  @relation(fields: [organizacaoId], references: [id])
+
+  @@index([eventoId])
+  @@index([usuarioId])
+  @@index([organizacaoId])
+  @@map("participantes_evento")
+}
+
+model HistoricoEvento {
+  id             Int          @id @default(autoincrement())
+  eventoId       Int
+  usuarioId      Int
+  statusAnterior StatusEvento?
+  statusNovo     StatusEvento
+  observacao     String?
+  criadoEm       DateTime     @default(now())
+
+  evento         Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  usuario        Usuario      @relation("AutorDoHistorico", fields: [usuarioId], references: [id])
+
+  @@index([eventoId, criadoEm])
+  @@map("historico_evento")
+}
+
+model Servico {
+  id             Int             @id @default(autoincrement())
+  organizacaoId  Int
+  nome           String
+  descricao      String?
+  precoBase      Decimal         @db.Decimal(12, 2)
+  tipo           TipoServico
+  disponivel          Boolean         @default(true)
+  fotoUrl        String?
+  criadoEm       DateTime        @default(now())
+  atualizadoEm   DateTime        @updatedAt
+
+  organizacao    Organizacao     @relation(fields: [organizacaoId], references: [id])
+  insumos        ServicoInsumo[]
+  itensEvento    ItemEvento[]
+
+  @@index([organizacaoId])
   @@map("servicos")
 }
 
-model produtos{
-  id Int @id @default(autoincrement())
-  decoracaoBool Boolean
-  foto String[]
-  nome String
-  preco Float
-  @@map("prod")
-}//foi removida a quantidade tendo em vista que o dono pode encomendar 
-//o que foi pedido e que fazer um controle pratico do que tem ou não
-//foge da proposta
-model eventos{
-  id Int @id @default(autoincrement())
-  nome String
-  documento String
-  data DateTime
-  qtd_pessoas Int
-  servico Json []
-  detalhes String 
-  decoracao Json []
-  bebida Json []
-  forma_pagamento String
-  parcelas Int?
-  valor Float
-  @@map("eventos")
+model ItemEstoque {
+  id                    Int             @id @default(autoincrement())
+  organizacaoId         Int
+  nome                  String
+  categoria             String
+  quantidadeTotal       Decimal         @default(0) @db.Decimal(12, 3)
+  quantidadeDisponivel  Decimal         @default(0) @db.Decimal(12, 3)
+  unidade               String
+  fotoUrl               String?
+  criadoEm              DateTime        @default(now())
+  atualizadoEm          DateTime        @updatedAt
+
+  organizacao           Organizacao     @relation(fields: [organizacaoId], references: [id])
+  servicos              ServicoInsumo[]
+  insumosEvento         ItemEventoInsumo[]
+
+  @@index([organizacaoId])
+  @@map("itens_estoque")
+}
+
+model ServicoInsumo {
+  id                    Int          @id @default(autoincrement())
+  servicoId             Int
+  itemEstoqueId         Int
+  quantidadeNecessaria  Decimal      @db.Decimal(12, 3)
+  unidade               String
+
+  servico               Servico      @relation(fields: [servicoId], references: [id], onDelete: Cascade)
+  itemEstoque           ItemEstoque  @relation(fields: [itemEstoqueId], references: [id])
+
+  @@unique([servicoId, itemEstoqueId])
+  @@map("servico_insumos")
+}
+
+model ItemEvento {
+  id                   Int                 @id @default(autoincrement())
+  eventoId             Int
+  servicoId            Int
+  fornecedorId         Int?
+  descricao            String
+  quantidade           Decimal             @db.Decimal(12, 3)
+  unidade              String
+  precoUnitario        Decimal             @db.Decimal(12, 2)
+  desconto             Decimal?             @default(0) @db.Decimal(12, 2)
+  total                Decimal             @db.Decimal(12, 2)
+  criadoEm             DateTime            @default(now())
+
+  evento               Evento              @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  servico              Servico             @relation(fields: [servicoId], references: [id])
+  fornecedor           Organizacao?        @relation("FornecedorDoItem", fields: [fornecedorId], references: [id])
+  insumos              ItemEventoInsumo[]
+
+  @@index([eventoId])
+  @@index([servicoId])
+  @@index([fornecedorId])
+  @@map("itens_evento")
+}
+
+model ItemEventoInsumo {
+  id                    Int          @id @default(autoincrement())
+  itemEventoId          Int
+  itemEstoqueId         Int
+  quantidadePlanejada   Decimal      @db.Decimal(12, 3)
+  unidade               String
+
+  itemEvento            ItemEvento   @relation(fields: [itemEventoId], references: [id], onDelete: Cascade)
+  itemEstoque           ItemEstoque  @relation(fields: [itemEstoqueId], references: [id])
+
+  @@unique([itemEventoId, itemEstoqueId])
+  @@map("item_evento_insumos")
+}
+
+model Cronograma {
+  id             Int          @id @default(autoincrement())
+  eventoId       Int          @unique
+  observacao     String?
+  criadoEm       DateTime     @default(now())
+  atualizadoEm   DateTime     @updatedAt
+
+  evento         Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  tarefas        Tarefa[]
+
+  @@map("cronogramas")
+}
+
+model Tarefa {
+  id                    Int          @id @default(autoincrement())
+  cronogramaId          Int
+  nome                  String
+  responsavelId         Int?
+  dataInicio            DateTime?    @db.Date
+  prazoFinal            DateTime?    @db.Date
+  status                StatusTarefa @default(PENDENTE)
+  prioridade            Int          @default(5)
+  observacao            String?
+  evidenciaUrl          String?
+  concluidaEm           DateTime?
+
+  cronograma            Cronograma   @relation(fields: [cronogramaId], references: [id], onDelete: Cascade)
+  responsavel           Usuario?     @relation("ResponsavelDaTarefa", fields: [responsavelId], references: [id])
+  documentos            Documento[]
+  mensagens             Mensagem[]
+
+  @@index([cronogramaId])
+  @@index([responsavelId])
+  @@index([prazoFinal])
+  @@map("tarefas")
+}
+
+model Pagamento {
+  id                    Int              @id @default(autoincrement())
+  eventoId              Int
+  numeroParcela         Int
+  totalParcelas         Int
+  valor                 Decimal          @db.Decimal(12, 2)
+  vencimento            DateTime         @db.Date
+  dataPagamento         DateTime?        @db.Date
+  status                StatusPagamento  @default(PENDENTE)
+  metodo                String?
+  comprovanteUrl        String?
+  registradoPorId       Int?
+  criadoEm              DateTime         @default(now())
+
+  evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  registradoPor         Usuario?         @relation("RegistradoPor", fields: [registradoPorId], references: [id])
+
+  @@unique([eventoId, numeroParcela])
+  @@index([eventoId, status])
+  @@map("pagamentos")
+}
+
+model Documento {
+  id                    Int              @id @default(autoincrement())
+  eventoId              Int
+  tarefaId              Int?
+  enviadoPorId          Int
+  nomeArquivo            String
+  tipo                  String?
+  url                   String
+  visibilidade          Visibilidade
+  criadoEm              DateTime         @default(now())
+
+  evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  tarefa                Tarefa?          @relation(fields: [tarefaId], references: [id])
+  enviadoPor            Usuario           @relation("AutorDoDocumento", fields: [enviadoPorId], references: [id])
+
+  @@index([eventoId])
+  @@index([tarefaId])
+  @@map("documentos")
+}
+
+model Mensagem {
+  id                    Int              @id @default(autoincrement())
+  eventoId              Int
+  tarefaId              Int?
+  enviadoPorId          Int
+  texto                 String
+  visibilidade          Visibilidade     @default(EQUIPE)
+  criadoEm              DateTime         @default(now())
+
+  evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  tarefa                Tarefa?          @relation(fields: [tarefaId], references: [id])
+  enviadoPor            Usuario           @relation("AutorDaMensagem", fields: [enviadoPorId], references: [id])
+
+  @@index([eventoId, criadoEm])
+  @@map("mensagens")
 }
