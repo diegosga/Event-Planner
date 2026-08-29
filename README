@@ -1,0 +1,94 @@
+O nome do produto é EventPlanner
+
+O seu objetivo é centralizar todas as informações sobre a organizção de um evento, que normalmente estão espalhadas em diferentes lugares, em um único sistema. De modo a facilitar a experiência de montagem de eventos aos organizadores e às proprietárias de casas de eventos.
+
+Ele terá os seguintes módulos
+
+                        Usuários
+Responsável por Cadastro, login, sessão e recuperação básica
+                        Organizações
+Responsável por Proprietária, fornecedor e vínculo de usuário com papel
+                        Eventos
+Responsável por Cadastro, edição, listagem e detalhes
+                        Serviços
+Responsável por Cadastro e catálogo de serviços
+                        Itens do evento
+Responsável por Associação de vários serviços ao evento
+                        Insumos
+Responsável por Relação simples entre serviço e estoque
+                        Cronograma
+Responsável por Um cronograma por evento
+                        Tarefas
+Responsável por Cadastro, responsável, prazo, prioridade e status
+                        Documentos
+Responsável por Upload e visualização vinculados ao evento ou tarefa
+                        Mensagens
+Responsável por Comunicação simples dentro do evento
+                        Pagamentos
+Responsável por Parcelas e registro manual de pagamento
+                        Histórico
+Responsável por Mudanças de status do evento
+
+
+O usuário comum encontrará como primeira tela o cadastro de cliente com campos para digitar:
+- Nome
+- Documento
+- Nome de usuário
+- Senha
+- Contato
+- Documento
+- Email
+
+O empregado da proprietária terá uma tela separada com o campo adicional de "papel do usuário", a separação de ambas garante uma maior segurança e fluxo de entrada e saída de funcionários.
+
+Depois disso, cada usuario terá acesso a diferentes telas dependendo de seu cargo e permissões
+
+Teremos os seguintes cargos e permissões:
+
+Cliente
+Permissões:
+
+O cliente pode criar seus próprios eventos, visualizar sua lista de eventos e acessar o acompanhamento de cada evento. Pode editar dados em fases iniciais. Depois da proposta aprovada ou do contrato, alterações devem virar solicitações formais a proprietaria ou ao fornecedor por meio de seus contatos.
+O cliente deve aprovar proposta, mudanças de escopo, alterações de preço, programação ou contrato conforme a regra definida. Não deve visualizar tarefas internas, estoque interno detalhado ou dados comerciais de outros fornecedores.
+
+- Após a criação de conta ou login ele será redirecionado ao formulário de encomenda do evento
+- Também pode navegar até a página de "Acompanhar eventos" por meio do header
+- Nessa página mostra uma matriz com seus eventos, ao clicar em um deles da para acompanhar o seu andamento pelas etapas do cronograma montado pelo organizador.
+- Em /AcompanharEvento/:id será mostrada a etapa que depende do cliente e o envio do comprovante que confirma que ele terminou a tarefa.
+
+
+Organizador
+
+O organizador cria e gerencia cronogramas, acompanha eventos, coordena tarefas e acessa serviços e estoque da proprietária conforme a permissão recebida.
+
+- Após a criação de conta ou login ele será redirecionado a página de "Acompanhar eventos", que mostra todos os eventos a serem realizados em uma matriz
+- Ao clicar em um deles ele pode criar um cronograma, alterar o status da tarefa e solicitar pagamentos
+
+
+Administrador da proprietária
+
+Permissões:
+Controla catálogo oficial, estoque, regras comerciais, equipe e permissões e acompanha o progresso do evento.
+
+- Ao criar a conta é redirecionado à pagiina de eventos a serem realizados, podendo ter controle do cronograma de cada evento e fazer comentários sobre cada etapa e registrar pagamentos que foram ou não recebidos.
+- Ele pode, pelo header, navegar até a área de registrar serviços e controlar os insumos para cada.
+- Do mesmo modo, o adm pode navegar a pagina de controle de estoque
+- Pode também cadastrar a orgnanização parceira em outra página
+
+
+
+Fornecedor
+
+O fornecedor acessa o acompanhamento geral somente para eventos e tarefas relacionados aos serviços contratados. Deve poder atualizar suas próprias tarefas, evidências, observações e disponibilidade, mas não alterar o cronograma completo, o contrato integral ou os pagamentos de terceiros.
+O fornecedor pode administrar serviços e estoque próprios. Se o serviço fizer parte do catálogo oficial da proprietária, alterações de nome, preço ou composição podem depender de aprovação.
+
+- Te permite ver o progresso do cronograma do evento pela pagina de eventos a serem realizados, por meio dessa página, também, solicitar pagamentos ao cliente
+- Permite cadastrar serviços novos
+- Permite controlar o estoque
+
+Tecnicos
+
+Esse grupo deveria ser tratado como perfil técnico, com especialidade cadastrada. O acesso deve ser mínimo e direcionado às tarefas atribuídas, instruções, prazos, documentos, evidências e ocorrências.
+
+-Permite acompanhar o evento, atualizar o estado das atividades e fazer eventuais comentários
+

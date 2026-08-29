@@ -7,9 +7,7 @@ export type UsuarioResponseDto = {
   papel: PapelUsuario;
   documento?: string | null;
   nomeUsuario: string;
-  email: string;
   contato?: string | null;
-  usuario: string;
   ativo: boolean;
   criadoEm?: string;
   atualizadoEm?: string;

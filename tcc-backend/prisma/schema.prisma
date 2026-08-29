@@ -25,7 +25,6 @@ enum StatusEvento {
   RASCUNHO
   SOLICITACAO_ENVIADA
   EM_ANALISE
-  PROPOSTA_ENVIADA
   AGUARDANDO_APROVACAO
   CONTRATADO
   EM_PLANEJAMENTO
@@ -71,10 +70,9 @@ model Usuario {
   papel               PapelUsuario
   documento           String?                @unique
   nomeUsuario         String                 @unique
+  email                String                 @unique
   senhaHash           String
-  email               String                 @unique
   contato             String?
-  usuario             String                 @unique
   ativo               Boolean                @default(false)
   criadoEm            DateTime               @default(now())
   atualizadoEm        DateTime               @updatedAt
@@ -94,8 +92,6 @@ model Organizacao {
   id                   Int                    @id @default(autoincrement())
   nome                 String
   documento            String?                @unique
-  tipo                 String
-  ativo                Boolean                @default(true)
   criadoEm             DateTime               @default(now())
   atualizadoEm         DateTime               @updatedAt
 
@@ -138,13 +134,9 @@ model Evento {
   necessidadeAcessibilidade String?
   status                StatusEvento            @default(RASCUNHO)
   observacao            String?
-  valorProposta         Decimal?               @db.Decimal(12, 2)
-  propostaObservacao    String?
-  propostaEnviadaEm     DateTime?
-  propostaAprovadaEm    DateTime?
+  valorProposto         Decimal?               @db.Decimal(12, 2)
   contratoUrl           String?
   contratoAceitoEm      DateTime?
-
   criadoEm              DateTime               @default(now())
   atualizadoEm          DateTime               @updatedAt
 
@@ -166,17 +158,15 @@ model Evento {
 
 model ParticipanteEvento {
   id             Int           @id @default(autoincrement())
-  eventoId       Int
   usuarioId      Int?
   organizacaoId  Int?
   ativo          Boolean       @default(false)
   criadoEm       DateTime      @default(now())
 
-  evento         Evento        @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  evento         Evento[] //multiplos eventos podem ter multiplos participantes
   usuario        Usuario?      @relation(fields: [usuarioId], references: [id])
   organizacao    Organizacao?  @relation(fields: [organizacaoId], references: [id])
 
-  @@index([eventoId])
   @@index([usuarioId])
   @@index([organizacaoId])
   @@map("participantes_evento")
@@ -223,8 +213,8 @@ model ItemEstoque {
   organizacaoId         Int
   nome                  String
   categoria             String
-  quantidadeTotal       Decimal         @default(0) @db.Decimal(12, 3)
-  quantidadeDisponivel  Decimal         @default(0) @db.Decimal(12, 3)
+  quantidadeTotal       Int         @default(0) 
+  quantidadeDisponivel  Int         @default(0) 
   unidade               String
   fotoUrl               String?
   criadoEm              DateTime        @default(now())
@@ -242,7 +232,7 @@ model ServicoInsumo {
   id                    Int          @id @default(autoincrement())
   servicoId             Int
   itemEstoqueId         Int
-  quantidadeNecessaria  Decimal      @db.Decimal(12, 3)
+  quantidadeNecessaria  Int
   unidade               String
 
   servico               Servico      @relation(fields: [servicoId], references: [id], onDelete: Cascade)
@@ -258,7 +248,7 @@ model ItemEvento {
   servicoId            Int
   fornecedorId         Int?
   descricao            String
-  quantidade           Decimal             @db.Decimal(12, 3)
+  quantidade           Int             
   unidade              String
   precoUnitario        Decimal             @db.Decimal(12, 2)
   desconto             Decimal?             @default(0) @db.Decimal(12, 2)
