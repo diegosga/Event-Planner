@@ -69,13 +69,12 @@ model Usuario {
   nome                String
   papel               PapelUsuario
   documento           String?                @unique
-  nomeUsuario         String                 @unique
   email                String                 @unique
   senhaHash           String
   contato             String?
   ativo               Boolean                @default(false)
-  criadoEm            DateTime               @default(now())
-  atualizadoEm        DateTime               @updatedAt
+  criadoEm            String               
+  atualizadoEm        String               
   vinculos             UsuarioOrganizacao[]
   eventosDoCliente   Evento[]               @relation("ClienteDoEvento")
   participantes        ParticipanteEvento[]

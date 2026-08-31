@@ -18,9 +18,7 @@ export class ParticipanteEventoService {
         return this.prisma.participanteEvento.findUnique({ where: { id } });
     }
 
-    async findByEvento(eventoId: number) {
-        return this.prisma.participanteEvento.findMany({ where: { eventoId } });
-    }
+    
 
     async update(id: number, data: CreateParticipanteEventoDto) {
         return this.prisma.participanteEvento.update({ where: { id }, data });

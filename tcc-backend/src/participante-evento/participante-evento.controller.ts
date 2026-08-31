@@ -21,10 +21,7 @@ export class ParticipanteEventoController {
         return this.participanteEventoService.findOne(Number(id));
     }
 
-    @Get('evento/:eventoId')
-    async findByEvento(@Param('eventoId') eventoId: number) {
-        return this.participanteEventoService.findByEvento(Number(eventoId));
-    }
+
 
     @Put(':id')
     async update(@Param('id') id: number, @Body() data: CreateParticipanteEventoDto) {

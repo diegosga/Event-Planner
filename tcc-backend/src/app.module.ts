@@ -4,7 +4,6 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { EventosModule } from './eventos/eventos.module';
 import { ServModule } from './servicos/servicos.module';
-import { UsuarioModule } from './usuario/usuario.module';
 import { OrganizacaoModule } from './organizacao/organizacao.module';
 import { ParticipanteEventoModule } from './participante-evento/participante-evento.module';
 import { HistoricoEventoModule } from './historico-evento/historico-evento.module';
@@ -17,13 +16,13 @@ import { TarefaModule } from './tarefa/tarefa.module';
 import { PagamentoModule } from './pagamento/pagamento.module';
 import { DocumentoModule } from './documento/documento.module';
 import { MensagemModule } from './mensagem/mensagem.module';
-
+import { AuthModule } from './auth/auth.module';
+import {ConfigModule} from '@nestjs/config'
 @Module({
   imports: [
     PrismaModule,
     EventosModule,
     ServModule,
-    UsuarioModule,
     OrganizacaoModule,
     ParticipanteEventoModule,
     HistoricoEventoModule,
@@ -36,6 +35,7 @@ import { MensagemModule } from './mensagem/mensagem.module';
     PagamentoModule,
     DocumentoModule,
     MensagemModule,
+    AuthModule, ConfigModule.forRoot({isGlobal:true})
   ],
   controllers: [AppController],
   providers: [AppService],

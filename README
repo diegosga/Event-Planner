@@ -59,7 +59,7 @@ O cliente deve aprovar proposta, mudanças de escopo, alterações de preço, pr
 
 Organizador
 
-O organizador cria e gerencia cronogramas, acompanha eventos, coordena tarefas e acessa serviços e estoque da proprietária conforme a permissão recebida.
+O organizador cria e gerencia cronogramas, acompanha eventos, coordena tarefas e acessa serviços.
 
 - Após a criação de conta ou login ele será redirecionado a página de "Acompanhar eventos", que mostra todos os eventos a serem realizados em uma matriz
 - Ao clicar em um deles ele pode criar um cronograma, alterar o status da tarefa e solicitar pagamentos

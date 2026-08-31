@@ -1,0 +1,68 @@
+import { Injectable, Req, UnauthorizedException } from '@nestjs/common';
+import { PrismaService } from 'src/prisma/prisma.service';
+import {compare} from "bcrypt"
+import * as bcrypt from 'bcrypt';
+import { UsuarioResponseDto, UsuarioOrganizacaoResponseDto, LoginDTO } from  './dto/create-auth.dto';
+import dayjs from 'dayjs';
+import { JwtService } from '@nestjs/jwt';
+import type { Response,Request } from 'express';
+
+@Injectable()
+export class AuthService {
+  constructor( private prisma: PrismaService, private JwtService: JwtService) {}
+  
+      async criarVinculo(data: UsuarioOrganizacaoResponseDto) {
+          const vinculo = await this.prisma.usuarioOrganizacao.create({ data });
+          return vinculo;
+      }
+  
+      async criarConta(UsuarioResponseDto: UsuarioResponseDto) {
+          const senhaHash = await bcrypt.hash(UsuarioResponseDto.senhaHash, 10);
+          const criadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
+          const atualizadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
+          const novaConta = await this.prisma.usuario.create({ data:{
+            ...UsuarioResponseDto,
+            senhaHash,
+            criadoEm,
+            atualizadoEm
+
+          } });
+          return novaConta;
+      }
+  
+      async findUser(email:string){
+      return await this.prisma.usuario.findUnique({
+        where:{
+          email
+        }
+      })
+    }
+  
+
+  findAll() {
+    return this.prisma.usuario.findMany();
+  }
+
+  async validar(login:LoginDTO){
+    const usuario = await this.findUser(login.email);
+    if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
+    const senhaValida = await compare(login.senha, usuario.senhaHash);
+    if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
+    const token = this.JwtService.sign({email:usuario.email, nome: usuario.nome, cargo: usuario.papel, sub: usuario.id});
+    
+    return token;
+  }
+  
+
+  findOne(id: number) {
+    return this.prisma.usuario.findUnique({where:{id}})
+  }
+
+
+
+  remove(id: number) {
+    return this.prisma.usuario.delete({
+      where:{id}
+    })
+  }
+}
