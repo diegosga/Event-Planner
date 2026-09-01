@@ -24,8 +24,6 @@ export class UsuarioResponseDto {
   @IsEmail()
   email!:string;
 
-  @IsBoolean()
-  ativo?: boolean;
 
   @IsString()
   @IsOptional()
@@ -34,6 +32,7 @@ export class UsuarioResponseDto {
   @IsOptional()
   atualizadoEm?: string;
 }
+
 export type UsuarioOrganizacaoResponseDto = {
   id?: number;
   usuarioId: number;
@@ -41,6 +40,7 @@ export type UsuarioOrganizacaoResponseDto = {
   status: StatusVinculo;
   cadastradoEm: string;
 }
+
 export class LoginDTO {
   email!:string;
   senha!: string;

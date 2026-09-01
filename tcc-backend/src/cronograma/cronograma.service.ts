@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateCronogramaDto } from './dto/cronograma.dto';
+import dayjs from 'dayjs';
 
 @Injectable()
 export class CronogramaService {
     constructor(private prisma: PrismaService) {}
 
     async create(data: CreateCronogramaDto) {
-        return this.prisma.cronograma.create({ data });
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        return this.prisma.cronograma.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
     }
 
     async findAll() {

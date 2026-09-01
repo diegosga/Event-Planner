@@ -43,6 +43,10 @@ export class AuthService {
     return this.prisma.usuario.findMany();
   }
 
+  async findVinculos() {
+    return await this.prisma.usuarioOrganizacao.findMany();
+  }
+
   async validar(login:LoginDTO){
     const usuario = await this.findUser(login.email);
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
@@ -50,12 +54,21 @@ export class AuthService {
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
     const token = this.JwtService.sign({email:usuario.email, nome: usuario.nome, cargo: usuario.papel, sub: usuario.id});
     
-    return token;
+    return {token};
   }
   
 
-  findOne(id: number) {
-    return this.prisma.usuario.findUnique({where:{id}})
+  async findOne(id: number) {
+    return await this.prisma.usuario.findUnique({
+  where: { id },
+  include: {
+    vinculos: {
+      include: {
+        organizacao: true, 
+      },
+    },
+  }
+});
   }
 
 

@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsDate,
   IsEnum,
   IsInt,
   IsNumber,
@@ -30,27 +29,22 @@ export class CreateEventoDto {
   @IsString()
   local!: string;
 
-  @Type(() => Date)
-  @IsDate()
-  dataEvento!: Date;
+  @IsString()
+  dataEvento!: string;
 
-  @Type(() => Date)
-  @IsDate()
-  horarioInicio!: Date;
+  @IsString()
+  horarioInicio!: string;
 
-  @Type(() => Date)
-  @IsDate()
-  horarioTermino!: Date;
+  @IsString()
+  horarioTermino!: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  horarioMontagem?: Date;
+  @IsString()
+  horarioMontagem?: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  horarioDesmontagem?: Date;
+  @IsString()
+  horarioDesmontagem?: string;
 
   @IsOptional()
   @IsString()
@@ -75,21 +69,18 @@ export class CreateEventoDto {
   propostaObservacao?: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  propostaEnviadaEm?: Date;
+  @IsString()
+  propostaEnviadaEm?: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  propostaAprovadaEm?: Date;
+  @IsString()
+  propostaAprovadaEm?: string;
 
   @IsOptional()
   @IsUrl()
   contratoUrl?: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  contratoAceitoEm?: Date;
+  @IsString()
+  contratoAceitoEm?: string;
 }

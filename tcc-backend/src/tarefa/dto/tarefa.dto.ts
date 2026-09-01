@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsDate, IsEnum, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
 import { StatusTarefa } from '@prisma/client';
 
 export class CreateTarefaDto {
@@ -17,14 +17,12 @@ export class CreateTarefaDto {
     responsavelId?: number;
 
     @IsOptional()
-    @Type(() => Date)
-    @IsDate()
-    dataInicio?: Date;
+    @IsString()
+    dataInicio?: string;
 
     @IsOptional()
-    @Type(() => Date)
-    @IsDate()
-    prazoFinal?: Date;
+    @IsString()
+    prazoFinal?: string;
 
     @IsOptional()
     @IsEnum(StatusTarefa)
@@ -45,7 +43,6 @@ export class CreateTarefaDto {
     evidenciaUrl?: string;
 
     @IsOptional()
-    @Type(() => Date)
-    @IsDate()
-    concluidaEm?: Date;
+    @IsString()
+    concluidaEm?: string;
 }

@@ -8,7 +8,6 @@ import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsDate,
   IsEmail,
   IsEnum,
   IsInt,
@@ -60,13 +59,11 @@ export class CreateServicoDto {
   fotoUrl?: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  criadoEm?: Date;
+  @IsString()
+  criadoEm?: string;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  atualizadoEm?: Date;
+  @IsString()
+  atualizadoEm?: string;
 }
 

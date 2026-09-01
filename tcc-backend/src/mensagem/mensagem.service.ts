@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateMensagemDto } from './dto/mensagem.dto';
+import dayjs from 'dayjs';
 
 @Injectable()
 export class MensagemService {
     constructor(private prisma: PrismaService) {}
 
     async create(data: CreateMensagemDto) {
-        return this.prisma.mensagem.create({ data });
+        return this.prisma.mensagem.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } });
     }
 
     async findAll() {

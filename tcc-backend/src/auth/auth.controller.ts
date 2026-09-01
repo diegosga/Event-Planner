@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Req, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Req, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UsuarioResponseDto, UsuarioOrganizacaoResponseDto, LoginDTO } from  './dto/create-auth.dto';
 import { StatusVinculo } from '@prisma/client';
@@ -21,25 +21,44 @@ export class AuthController {
     const token = await this.authService.validar(login);
     response.cookie('token',token,{
       httpOnly:true,
-      secure:true,
+      secure:process.env.NODE_ENV === 'production',
       sameSite:'lax',
     })
-    return `Login realizado`;
+    return {token:token.token};
   }
 
-  @Post("funcionarios")
+  @Post("cadastrar-funcionarios")
   async cadastrarFuncionario(
-    @Body() dto: UsuarioResponseDto, status:StatusVinculo, orgId:number
+    @Body() dto: UsuarioResponseDto,
+    @Body('status') status: StatusVinculo,
+    @Body('orgId') orgId: number,
   ){
 
     if(dto.id!=undefined){
+      throw new BadRequestException('id não deve ser enviado no cadastro');
+    }
+
+    if (!orgId || !status) {
+      throw new BadRequestException('orgId e status são obrigatórios');
+    }
+    const data = {
+      nome: dto.nome,
+      senhaHash: dto.senhaHash,
+      papel: dto.papel,
+      documento: dto.documento,
+      contato: dto.contato,
+      email: dto.email,
+      criadoEm: dto.criadoEm,
+      atualizadoEm: dto.atualizadoEm,
+    }
+    const usuario = await this.authService.criarConta(data);
+
     const dtoVin = {
-      usuarioId: dto.id,
+      usuarioId: usuario.id,
       organizacaoId: orgId,
       status: status,
       cadastradoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
     }
-    const usuario = await this.authService.criarConta(dto);
 
     const vinculo = await this.authService.criarVinculo(
       dtoVin
@@ -48,7 +67,6 @@ export class AuthController {
       usuario,
       vinculo
     }
-    }
     
   }
   @Get()
@@ -56,9 +74,13 @@ export class AuthController {
     return this.authService.findAll();
   }
 
+  @Get('vinculos')
+  findVinculos() {
+    return this.authService.findVinculos();
+  }
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.authService.findOne(+id);
+  findOne(@Param('id') id: number) {
+    return this.authService.findOne(Number(id));
   }
 
 

@@ -72,9 +72,9 @@ model Usuario {
   email                String                 @unique
   senhaHash           String
   contato             String?
-  ativo               Boolean                @default(false)
   criadoEm            String               
-  atualizadoEm        String               
+  atualizadoEm        String
+    
   vinculos             UsuarioOrganizacao[]
   eventosDoCliente   Evento[]               @relation("ClienteDoEvento")
   participantes        ParticipanteEvento[]
@@ -91,8 +91,8 @@ model Organizacao {
   id                   Int                    @id @default(autoincrement())
   nome                 String
   documento            String?                @unique
-  criadoEm             DateTime               @default(now())
-  atualizadoEm         DateTime               @updatedAt
+  criadoEm             String               
+  atualizadoEm         String               
 
   usuarios             UsuarioOrganizacao[]
   eventos              Evento[]
@@ -109,7 +109,7 @@ model UsuarioOrganizacao {
   usuarioId      Int
   organizacaoId  Int
   status         StatusVinculo    
-  cadastradoEm       DateTime          @default(now())
+  cadastradoEm       String          
 
   usuario        Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Cascade)// apaga todos os registros filhos a partir do pai
   organizacao    Organizacao       @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
@@ -125,19 +125,19 @@ model Evento {
   nome                  String
   quantidadeConvidados  Int
   local                 String
-  dataEvento            DateTime               @db.Date
-  horarioInicio         DateTime               @db.Time(0)
-  horarioTermino        DateTime               @db.Time(0)
-  horarioMontagem       DateTime?              @db.Time(0)
-  horarioDesmontagem    DateTime?              @db.Time(0)
+  dataEvento            String               
+  horarioInicio         String               
+  horarioTermino        String               
+  horarioMontagem       String?              
+  horarioDesmontagem    String?              
   necessidadeAcessibilidade String?
   status                StatusEvento            @default(RASCUNHO)
   observacao            String?
   valorProposto         Decimal?               @db.Decimal(12, 2)
   contratoUrl           String?
-  contratoAceitoEm      DateTime?
-  criadoEm              DateTime               @default(now())
-  atualizadoEm          DateTime               @updatedAt
+  contratoAceitoEm      String?
+  criadoEm              String               
+  atualizadoEm          String               
 
   cliente               Usuario                @relation("ClienteDoEvento", fields: [clienteId], references: [id])
   organizacoes          Organizacao[]
@@ -160,7 +160,7 @@ model ParticipanteEvento {
   usuarioId      Int?
   organizacaoId  Int?
   ativo          Boolean       @default(false)
-  criadoEm       DateTime      @default(now())
+  criadoEm       String      
 
   evento         Evento[] //multiplos eventos podem ter multiplos participantes
   usuario        Usuario?      @relation(fields: [usuarioId], references: [id])
@@ -178,7 +178,7 @@ model HistoricoEvento {
   statusAnterior StatusEvento?
   statusNovo     StatusEvento
   observacao     String?
-  criadoEm       DateTime     @default(now())
+  criadoEm       String     
 
   evento         Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   usuario        Usuario      @relation("AutorDoHistorico", fields: [usuarioId], references: [id])
@@ -196,8 +196,8 @@ model Servico {
   tipo           TipoServico
   disponivel          Boolean         @default(true)
   fotoUrl        String?
-  criadoEm       DateTime        @default(now())
-  atualizadoEm   DateTime        @updatedAt
+  criadoEm       String        
+  atualizadoEm   String        
 
   organizacao    Organizacao     @relation(fields: [organizacaoId], references: [id])
   insumos        ServicoInsumo[]
@@ -216,8 +216,8 @@ model ItemEstoque {
   quantidadeDisponivel  Int         @default(0) 
   unidade               String
   fotoUrl               String?
-  criadoEm              DateTime        @default(now())
-  atualizadoEm          DateTime        @updatedAt
+  criadoEm              String        
+  atualizadoEm          String        
 
   organizacao           Organizacao     @relation(fields: [organizacaoId], references: [id])
   servicos              ServicoInsumo[]
@@ -252,7 +252,7 @@ model ItemEvento {
   precoUnitario        Decimal             @db.Decimal(12, 2)
   desconto             Decimal?             @default(0) @db.Decimal(12, 2)
   total                Decimal             @db.Decimal(12, 2)
-  criadoEm             DateTime            @default(now())
+  criadoEm             String            
 
   evento               Evento              @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   servico              Servico             @relation(fields: [servicoId], references: [id])
@@ -283,8 +283,8 @@ model Cronograma {
   id             Int          @id @default(autoincrement())
   eventoId       Int          @unique
   observacao     String?
-  criadoEm       DateTime     @default(now())
-  atualizadoEm   DateTime     @updatedAt
+  criadoEm       String     
+  atualizadoEm   String     
 
   evento         Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   tarefas        Tarefa[]
@@ -297,13 +297,13 @@ model Tarefa {
   cronogramaId          Int
   nome                  String
   responsavelId         Int?
-  dataInicio            DateTime?    @db.Date
-  prazoFinal            DateTime?    @db.Date
+  dataInicio            String?    
+  prazoFinal            String?    
   status                StatusTarefa @default(PENDENTE)
   prioridade            Int          @default(5)
   observacao            String?
   evidenciaUrl          String?
-  concluidaEm           DateTime?
+  concluidaEm           String?
 
   cronograma            Cronograma   @relation(fields: [cronogramaId], references: [id], onDelete: Cascade)
   responsavel           Usuario?     @relation("ResponsavelDaTarefa", fields: [responsavelId], references: [id])
@@ -322,13 +322,13 @@ model Pagamento {
   numeroParcela         Int
   totalParcelas         Int
   valor                 Decimal          @db.Decimal(12, 2)
-  vencimento            DateTime         @db.Date
-  dataPagamento         DateTime?        @db.Date
+  vencimento            String         
+  dataPagamento         String?        
   status                StatusPagamento  @default(PENDENTE)
   metodo                String?
   comprovanteUrl        String?
   registradoPorId       Int?
-  criadoEm              DateTime         @default(now())
+  criadoEm              String         
 
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   registradoPor         Usuario?         @relation("RegistradoPor", fields: [registradoPorId], references: [id])
@@ -347,7 +347,7 @@ model Documento {
   tipo                  String?
   url                   String
   visibilidade          Visibilidade
-  criadoEm              DateTime         @default(now())
+  criadoEm              String         
 
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   tarefa                Tarefa?          @relation(fields: [tarefaId], references: [id])
@@ -365,7 +365,7 @@ model Mensagem {
   enviadoPorId          Int
   texto                 String
   visibilidade          Visibilidade     @default(EQUIPE)
-  criadoEm              DateTime         @default(now())
+  criadoEm              String         
 
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   tarefa                Tarefa?          @relation(fields: [tarefaId], references: [id])

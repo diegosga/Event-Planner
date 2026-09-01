@@ -1,0 +1,65 @@
+-- AlterTable
+ALTER TABLE "cronogramas" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT,
+ALTER COLUMN "atualizadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "documentos" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "eventos" ALTER COLUMN "dataEvento" SET DATA TYPE TEXT,
+ALTER COLUMN "horarioInicio" SET DATA TYPE TEXT,
+ALTER COLUMN "horarioTermino" SET DATA TYPE TEXT,
+ALTER COLUMN "horarioMontagem" SET DATA TYPE TEXT,
+ALTER COLUMN "horarioDesmontagem" SET DATA TYPE TEXT,
+ALTER COLUMN "contratoAceitoEm" SET DATA TYPE TEXT,
+ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT,
+ALTER COLUMN "atualizadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "historico_evento" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "itens_estoque" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT,
+ALTER COLUMN "atualizadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "itens_evento" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "mensagens" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "organizacoes" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT,
+ALTER COLUMN "atualizadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "pagamentos" ALTER COLUMN "vencimento" SET DATA TYPE TEXT,
+ALTER COLUMN "dataPagamento" SET DATA TYPE TEXT,
+ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "participantes_evento" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "servicos" ALTER COLUMN "criadoEm" DROP DEFAULT,
+ALTER COLUMN "criadoEm" SET DATA TYPE TEXT,
+ALTER COLUMN "atualizadoEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "tarefas" ALTER COLUMN "dataInicio" SET DATA TYPE TEXT,
+ALTER COLUMN "prazoFinal" SET DATA TYPE TEXT,
+ALTER COLUMN "concluidaEm" SET DATA TYPE TEXT;
+
+-- AlterTable
+ALTER TABLE "usuario_organizacao" ALTER COLUMN "cadastradoEm" DROP DEFAULT,
+ALTER COLUMN "cadastradoEm" SET DATA TYPE TEXT;

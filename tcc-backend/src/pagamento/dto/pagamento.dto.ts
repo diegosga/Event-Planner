@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsDate, IsEnum, IsInt, IsOptional, IsString, IsUrl, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, IsUrl, Min } from 'class-validator';
 import { StatusPagamento } from '@prisma/client';
 
 export class CreatePagamentoDto {
@@ -21,14 +21,12 @@ export class CreatePagamentoDto {
     @Min(0)
     valor!: number;
 
-    @Type(() => Date)
-    @IsDate()
-    vencimento!: Date;
+    @IsString()
+    vencimento!: string;
 
     @IsOptional()
-    @Type(() => Date)
-    @IsDate()
-    dataPagamento?: Date;
+    @IsString()
+    dataPagamento?: string;
 
     @IsOptional()
     @IsEnum(StatusPagamento)

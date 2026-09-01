@@ -1,18 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { CreateServicoDto } from './dto/servicos.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
+import dayjs from 'dayjs';
 
 @Injectable()
 export class ServService {
     constructor(private prisma: PrismaService) {}
 
     async create(data: CreateServicoDto) {
-        const serv = await this.prisma.servico.create({ data });
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const serv = await this.prisma.servico.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
         return serv;
     }
 
     async createMany(data: CreateServicoDto[]) {
-        const serv = await this.prisma.servico.createMany({ data });
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const serv = await this.prisma.servico.createMany({ data: data.map((d) => ({ ...d, criadoEm: agora, atualizadoEm: agora })) });
         return serv;
     }
 

@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreatePagamentoDto } from './dto/pagamento.dto';
+import dayjs from 'dayjs';
 
 @Injectable()
 export class PagamentoService {
     constructor(private prisma: PrismaService) {}
 
     async create(data: CreatePagamentoDto) {
-        return this.prisma.pagamento.create({ data });
+        return this.prisma.pagamento.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } });
     }
 
     async findAll() {
