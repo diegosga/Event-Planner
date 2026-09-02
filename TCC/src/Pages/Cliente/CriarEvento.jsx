@@ -1,10 +1,10 @@
-import {EventosCarousel} from "../components/carousel/index"
+import {EventosCarousel} from "../../components/carousel/index"
 import { useEffect, useState, useMemo } from "react";
 import {set, useForm} from "react-hook-form";
 import "./CriarEventos.css";
-import {Card, CardHeader, CardTitle, CardDescription} from "../components/ui/card";
-import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, useCarousel } from "../components/ui/carousel";
-import plantaBaixa from "../assets/fotos/planta_baixa_residencial.png";
+import {Card, CardHeader, CardTitle, CardDescription} from "../../components/ui/card";
+import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, useCarousel } from "../../components/ui/carousel";
+import plantaBaixa from "../../assets/fotos/planta_baixa_residencial.png";
 import { HeaderEvento } from "#components/header/header.jsx";
 //ARRUMAR A LOGICA DOS SERVIÇOS DE SOMAR OS VALORES A QUANTIDADE TOTAL E DEPOIS
 //APLICAR ÀS OUTRAS DIVS

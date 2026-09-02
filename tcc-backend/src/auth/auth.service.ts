@@ -27,7 +27,10 @@ export class AuthService {
             atualizadoEm
 
           } });
-          return novaConta;
+          const token = await this.JwtService.sign({email:novaConta.email, nome: novaConta.nome, cargo: novaConta.papel, sub: novaConta.id});
+          return {novaConta,
+            token
+          };
       }
   
       async findUser(email:string){

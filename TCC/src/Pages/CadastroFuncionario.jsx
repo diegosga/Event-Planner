@@ -50,7 +50,8 @@ export function CadastroFuncionario() {
           email: data.email,
           senhaHash: data.senha,
           papel: data.papel,
-          
+          orgId: Number(data.orgId),
+          status: "ATIVO"
         }),
       });
 

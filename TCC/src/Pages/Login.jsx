@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
-
+import {jwtDecode} from "jwt-decode";
 const url = "http://localhost:3000";
 
 export function Login() {
@@ -11,6 +11,20 @@ export function Login() {
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
+  
+  function decodificarToken(token) {
+  try {
+    if (!token) {
+      throw new Error("Token não encontrado no localStorage.");
+    }
+    else{
+      return jwtDecode(token);
+     
+    }
+  } catch (error) {
+      console.error("Token inválido:", error);
+  }
+}
 
   const onSubmit = async (data) => {
     setErro("");
@@ -26,8 +40,7 @@ export function Login() {
       });
       const text = await response.text();
       const result = text ? JSON.parse(text) : {};
-      console.log("Resposta da API:", text); 
-      console.log("Status da resposta:", response.status);
+
       if (!response.ok) {
         
         throw new Error(response.status || "Credenciais inválidas");
@@ -35,11 +48,23 @@ export function Login() {
       if (!result.token) {
       throw new Error("Resposta da API não contém o token JWT.");
     }
-
+      console.log("Resposta da API:", text); 
+      console.log("Status da resposta:", response.status);
       
       localStorage.setItem("token", result.token);
+     
       setSucesso("Login realizado com sucesso!");
-      navigate("/");
+      //criar condicional pra navigate, dependendo do cargo do usuario, cada redirecionamento
+      //com seu proprio header e permissoes de acesso
+      const payloadDecode = decodificarToken(result.token);
+       console.log("Payload decodificado:", payloadDecode);
+      if(payloadDecode.cargo==="ADMINISTRADOR"){
+        navigate("/organizacoes");
+      }else if(payloadDecode.cargo==="CLIENTE"){
+        navigate("/");
+      }
+      //fazer o mesmo para os outros cargos
+      //criar um arquivo de rotas para cada cargo
     } catch (error) {
       setErro(error.message);
     }

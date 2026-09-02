@@ -1,8 +1,8 @@
 import { useForm } from "react-hook-form";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button } from "../components/ui/button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
+import { Button } from "../../components/ui/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../../components/ui/card";
 
 const url = "http://localhost:3000";
 
@@ -29,13 +29,20 @@ export function CadastroCliente() {
         }),
       });
 
+      const text = await response.text();
+      const result = text ? JSON.parse(text) : {};
+
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao cadastrar");
+        throw new Error(result.message || text || "Erro ao cadastrar");
       }
 
-      setSucesso("Cadastro realizado com sucesso!");
-      setTimeout(() => navigate("/login"), 1500);
+      if (!result.token) {
+        throw new Error("Resposta da API não contém o token JWT.");
+      }
+
+      localStorage.setItem("token", result.token);
+      setSucesso("Conta criada e login realizado com sucesso!");
+      setTimeout(() => navigate("/"), 1500);
     } catch (error) {
       setErro(error.message);
     }

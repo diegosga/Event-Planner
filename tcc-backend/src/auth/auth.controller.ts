@@ -5,7 +5,7 @@ import { StatusVinculo } from '@prisma/client';
 import dayjs from 'dayjs';
 import type { Response,Request } from 'express';
 import { JwtService } from '@nestjs/jwt';
-
+import {jwtDecode} from "jwt-decode";
 @Controller('auth')
 export class AuthController {
   usuarioService: any;
@@ -54,7 +54,7 @@ export class AuthController {
     const usuario = await this.authService.criarConta(data);
 
     const dtoVin = {
-      usuarioId: usuario.id,
+      usuarioId: usuario.novaConta.id,
       organizacaoId: orgId,
       status: status,
       cadastradoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
@@ -63,9 +63,13 @@ export class AuthController {
     const vinculo = await this.authService.criarVinculo(
       dtoVin
     )
+    const token = jwtDecode(usuario.token);
+
+    const newtoken = this.jwtService.sign({...token, orgId: orgId});
     return{
       usuario,
-      vinculo
+      vinculo,
+      newtoken
     }
     
   }

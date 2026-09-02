@@ -9,15 +9,16 @@ import { PrismaService } from 'src/prisma/prisma.service';
 export class AuthGuard implements CanActivate {
   constructor(private readonly JwtService: JwtService, private PrismaService: PrismaService){}
   canActivate(
-    context: ExecutionContext,
+    context: ExecutionContext,//qualquer requisição no controller
   ): boolean | Promise<boolean> | Observable<boolean> {
     const request : Request = context.switchToHttp().getRequest();
-    const token = request.cookies?.['authorization'];
+    const token = request.headers?.['authorization'];
     if(!token)throw new UnauthorizedException("Token não enviado");
     try{
       const payload = this.JwtService.verify<{
       name:string,
       email:string,
+      orgId?:number,
       role:PapelUsuario,
       sub:number
       }>
