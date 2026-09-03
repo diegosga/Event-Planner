@@ -1,4 +1,0 @@
--- AlterTable
-ALTER TABLE "usuarios" ALTER COLUMN "criadoEm" DROP DEFAULT,
-ALTER COLUMN "criadoEm" SET DATA TYPE TEXT,
-ALTER COLUMN "atualizadoEm" SET DATA TYPE TEXT;

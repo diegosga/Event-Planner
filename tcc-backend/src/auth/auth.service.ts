@@ -27,7 +27,7 @@ export class AuthService {
             atualizadoEm
 
           } });
-          const token = await this.JwtService.sign({email:novaConta.email, nome: novaConta.nome, cargo: novaConta.papel, sub: novaConta.id});
+          const token = (await this.validar({email:UsuarioResponseDto.email, senha:UsuarioResponseDto.senhaHash})).token;
           return {novaConta,
             token
           };
@@ -55,7 +55,7 @@ export class AuthService {
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
     const senhaValida = await compare(login.senha, usuario.senhaHash);
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
-    const token = this.JwtService.sign({email:usuario.email, nome: usuario.nome, cargo: usuario.papel, sub: usuario.id});
+    const token = this.JwtService.sign({cargo: usuario.papel, sub: usuario.id, orgId: null});
     
     return {token};
   }

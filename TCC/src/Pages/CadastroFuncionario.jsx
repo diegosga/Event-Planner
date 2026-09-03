@@ -7,7 +7,6 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 const url = "http://localhost:3000";
 
 const PAPEIS = [
-  { value: "CLIENTE", label: "Cliente" },
   { value: "ORGANIZADOR", label: "Organizador" },
   { value: "ADMINISTRADOR", label: "Administrador" },
   { value: "FORNECEDOR", label: "Fornecedor" },

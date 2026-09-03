@@ -28,9 +28,8 @@ CREATE TABLE "usuarios" (
     "email" TEXT NOT NULL,
     "senhaHash" TEXT NOT NULL,
     "contato" TEXT,
-    "ativo" BOOLEAN NOT NULL DEFAULT false,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "atualizadoEm" TIMESTAMP(3) NOT NULL,
+    "criadoEm" TEXT NOT NULL,
+    "atualizadoEm" TEXT NOT NULL,
 
     CONSTRAINT "usuarios_pkey" PRIMARY KEY ("id")
 );
@@ -40,8 +39,8 @@ CREATE TABLE "organizacoes" (
     "id" SERIAL NOT NULL,
     "nome" TEXT NOT NULL,
     "documento" TEXT,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "atualizadoEm" TIMESTAMP(3) NOT NULL,
+    "criadoEm" TEXT NOT NULL,
+    "atualizadoEm" TEXT NOT NULL,
 
     CONSTRAINT "organizacoes_pkey" PRIMARY KEY ("id")
 );
@@ -52,7 +51,7 @@ CREATE TABLE "usuario_organizacao" (
     "usuarioId" INTEGER NOT NULL,
     "organizacaoId" INTEGER NOT NULL,
     "status" "StatusVinculo" NOT NULL,
-    "cadastradoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "cadastradoEm" TEXT NOT NULL,
 
     CONSTRAINT "usuario_organizacao_pkey" PRIMARY KEY ("id")
 );
@@ -64,19 +63,19 @@ CREATE TABLE "eventos" (
     "nome" TEXT NOT NULL,
     "quantidadeConvidados" INTEGER NOT NULL,
     "local" TEXT NOT NULL,
-    "dataEvento" DATE NOT NULL,
-    "horarioInicio" TIME(0) NOT NULL,
-    "horarioTermino" TIME(0) NOT NULL,
-    "horarioMontagem" TIME(0),
-    "horarioDesmontagem" TIME(0),
+    "dataEvento" TEXT NOT NULL,
+    "horarioInicio" TEXT NOT NULL,
+    "horarioTermino" TEXT NOT NULL,
+    "horarioMontagem" TEXT,
+    "horarioDesmontagem" TEXT,
     "necessidadeAcessibilidade" TEXT,
     "status" "StatusEvento" NOT NULL DEFAULT 'RASCUNHO',
     "observacao" TEXT,
     "valorProposto" DECIMAL(12,2),
     "contratoUrl" TEXT,
-    "contratoAceitoEm" TIMESTAMP(3),
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "atualizadoEm" TIMESTAMP(3) NOT NULL,
+    "contratoAceitoEm" TEXT,
+    "criadoEm" TEXT NOT NULL,
+    "atualizadoEm" TEXT NOT NULL,
 
     CONSTRAINT "eventos_pkey" PRIMARY KEY ("id")
 );
@@ -87,7 +86,7 @@ CREATE TABLE "participantes_evento" (
     "usuarioId" INTEGER,
     "organizacaoId" INTEGER,
     "ativo" BOOLEAN NOT NULL DEFAULT false,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "criadoEm" TEXT NOT NULL,
 
     CONSTRAINT "participantes_evento_pkey" PRIMARY KEY ("id")
 );
@@ -100,7 +99,7 @@ CREATE TABLE "historico_evento" (
     "statusAnterior" "StatusEvento",
     "statusNovo" "StatusEvento" NOT NULL,
     "observacao" TEXT,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "criadoEm" TEXT NOT NULL,
 
     CONSTRAINT "historico_evento_pkey" PRIMARY KEY ("id")
 );
@@ -115,8 +114,8 @@ CREATE TABLE "servicos" (
     "tipo" "TipoServico" NOT NULL,
     "disponivel" BOOLEAN NOT NULL DEFAULT true,
     "fotoUrl" TEXT,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "atualizadoEm" TIMESTAMP(3) NOT NULL,
+    "criadoEm" TEXT NOT NULL,
+    "atualizadoEm" TEXT NOT NULL,
 
     CONSTRAINT "servicos_pkey" PRIMARY KEY ("id")
 );
@@ -131,8 +130,8 @@ CREATE TABLE "itens_estoque" (
     "quantidadeDisponivel" INTEGER NOT NULL DEFAULT 0,
     "unidade" TEXT NOT NULL,
     "fotoUrl" TEXT,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "atualizadoEm" TIMESTAMP(3) NOT NULL,
+    "criadoEm" TEXT NOT NULL,
+    "atualizadoEm" TEXT NOT NULL,
 
     CONSTRAINT "itens_estoque_pkey" PRIMARY KEY ("id")
 );
@@ -160,7 +159,7 @@ CREATE TABLE "itens_evento" (
     "precoUnitario" DECIMAL(12,2) NOT NULL,
     "desconto" DECIMAL(12,2) DEFAULT 0,
     "total" DECIMAL(12,2) NOT NULL,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "criadoEm" TEXT NOT NULL,
 
     CONSTRAINT "itens_evento_pkey" PRIMARY KEY ("id")
 );
@@ -181,8 +180,8 @@ CREATE TABLE "cronogramas" (
     "id" SERIAL NOT NULL,
     "eventoId" INTEGER NOT NULL,
     "observacao" TEXT,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "atualizadoEm" TIMESTAMP(3) NOT NULL,
+    "criadoEm" TEXT NOT NULL,
+    "atualizadoEm" TEXT NOT NULL,
 
     CONSTRAINT "cronogramas_pkey" PRIMARY KEY ("id")
 );
@@ -193,13 +192,13 @@ CREATE TABLE "tarefas" (
     "cronogramaId" INTEGER NOT NULL,
     "nome" TEXT NOT NULL,
     "responsavelId" INTEGER,
-    "dataInicio" DATE,
-    "prazoFinal" DATE,
+    "dataInicio" TEXT,
+    "prazoFinal" TEXT,
     "status" "StatusTarefa" NOT NULL DEFAULT 'PENDENTE',
     "prioridade" INTEGER NOT NULL DEFAULT 5,
     "observacao" TEXT,
     "evidenciaUrl" TEXT,
-    "concluidaEm" TIMESTAMP(3),
+    "concluidaEm" TEXT,
 
     CONSTRAINT "tarefas_pkey" PRIMARY KEY ("id")
 );
@@ -211,13 +210,13 @@ CREATE TABLE "pagamentos" (
     "numeroParcela" INTEGER NOT NULL,
     "totalParcelas" INTEGER NOT NULL,
     "valor" DECIMAL(12,2) NOT NULL,
-    "vencimento" DATE NOT NULL,
-    "dataPagamento" DATE,
+    "vencimento" TEXT NOT NULL,
+    "dataPagamento" TEXT,
     "status" "StatusPagamento" NOT NULL DEFAULT 'PENDENTE',
     "metodo" TEXT,
     "comprovanteUrl" TEXT,
     "registradoPorId" INTEGER,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "criadoEm" TEXT NOT NULL,
 
     CONSTRAINT "pagamentos_pkey" PRIMARY KEY ("id")
 );
@@ -232,7 +231,7 @@ CREATE TABLE "documentos" (
     "tipo" TEXT,
     "url" TEXT NOT NULL,
     "visibilidade" "Visibilidade" NOT NULL,
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "criadoEm" TEXT NOT NULL,
 
     CONSTRAINT "documentos_pkey" PRIMARY KEY ("id")
 );
@@ -245,7 +244,7 @@ CREATE TABLE "mensagens" (
     "enviadoPorId" INTEGER NOT NULL,
     "texto" TEXT NOT NULL,
     "visibilidade" "Visibilidade" NOT NULL DEFAULT 'EQUIPE',
-    "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "criadoEm" TEXT NOT NULL,
 
     CONSTRAINT "mensagens_pkey" PRIMARY KEY ("id")
 );

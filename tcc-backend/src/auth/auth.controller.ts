@@ -64,8 +64,8 @@ export class AuthController {
       dtoVin
     )
     const token = jwtDecode(usuario.token);
-
-    const newtoken = this.jwtService.sign({...token, orgId: orgId});
+    const { exp, iat, ...payloadSemDatas } = token;
+    const newtoken = this.jwtService.sign({ ...payloadSemDatas, orgId: orgId });
     return{
       usuario,
       vinculo,

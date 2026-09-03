@@ -16,8 +16,6 @@ export class AuthGuard implements CanActivate {
     if(!token)throw new UnauthorizedException("Token não enviado");
     try{
       const payload = this.JwtService.verify<{
-      name:string,
-      email:string,
       orgId?:number,
       role:PapelUsuario,
       sub:number
