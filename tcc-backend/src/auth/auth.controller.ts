@@ -19,14 +19,10 @@ export class AuthController {
   @Post('login')
   async create(@Body() login: LoginDTO, @Res({passthrough:true}) response: Response) {
     const token = await this.authService.validar(login);
-    response.cookie('token',token,{
-      httpOnly:true,
-      secure:process.env.NODE_ENV === 'production',
-      sameSite:'lax',
-    })
+    response.cookie('token',token);
     return {token:token.token};
   }
-
+//correção do cadastro e da função validação
   @Post("cadastrar-funcionarios")
   async cadastrarFuncionario(
     @Body() dto: UsuarioResponseDto,
@@ -63,13 +59,11 @@ export class AuthController {
     const vinculo = await this.authService.criarVinculo(
       dtoVin
     )
-    const token = jwtDecode(usuario.token);
-    const { exp, iat, ...payloadSemDatas } = token;
-    const newtoken = this.jwtService.sign({ ...payloadSemDatas, orgId: orgId });
+    const token = jwtDecode(usuario.token.token);
     return{
       usuario,
       vinculo,
-      newtoken
+      token
     }
     
   }

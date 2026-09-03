@@ -49,9 +49,9 @@ export function RegistroEstoque() {
       return;
     }
     const payload = decodificarToken(token);
-    if (!payload || !payload.orgId) {
-      setErro("Usuário não está vinculado a uma organização.");
-      setCarregando(false);
+    if (!payload|| !payload.orgId) {
+      setErro(payload.cargo);
+      navigate("/login");
       return;
     }
     setOrgId(payload.orgId);

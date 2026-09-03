@@ -61,7 +61,7 @@ export function Login() {
       if(payloadDecode.cargo==="ADMINISTRADOR"){
         navigate("/organizacoes");
       }else if(payloadDecode.cargo==="CLIENTE"){
-        navigate("/");
+        navigate("/encomendar-evento");
       }
       //fazer o mesmo para os outros cargos
       //criar um arquivo de rotas para cada cargo

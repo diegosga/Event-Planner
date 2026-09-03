@@ -1,30 +1,12 @@
 import { Routes, Route } from 'react-router-dom'
-import { CriarEvento } from './Pages/Cliente/CriarEvento'
-import { Login } from './Pages/Login'
-import { CadastroCliente } from './Pages/Cliente/CadastroCliente'
-import { CadastroFuncionario } from './Pages/CadastroFuncionario'
-import { Organizacoes } from './Pages/Organizacoes'
-import { RegistroEstoque } from './Pages/RegistroEstoque'
-import { AdmRoutes } from './routes/AdmRoutes'
+
+import { RoutesEventos } from './routes/RoutesEventos'
+import {useState, useEffect} from 'react'
+import {jwtDecode} from 'jwt-decode'
 
 function App() {
-  const [user,setUser] = useState(null);
-  useEffect(()=>{
-    const token = localStorage.getItem("token");
-    if(token){
-      const payload = jwtDecode(token);
-      setUser(payload);
-    }else{
-      return <Login />
-    }
-  },[]);
-
-  if(user?.cargo === "ADMINISTRADOR") return <AdmRoutes/>
-  if(user?.cargo === "CLIENTE") return <ClienteRoutes/>
-
-
   return (
-  <></>  
+  <RoutesEventos />
   )
 }
 
