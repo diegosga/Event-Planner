@@ -33,6 +33,6 @@ export class ItemEstoqueController {
 
     @Delete(':id')
     async delete(@Param('id') id: number) {
-        return this.itemEstoqueService.delete(Number(id));
+        return await this.itemEstoqueService.delete(Number(id));
     }
 }

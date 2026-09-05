@@ -10,11 +10,12 @@ import {
   CardContent,
 } from "../components/ui/card";
 import { jwtDecode } from "jwt-decode";
-
+import { createClient } from '@supabase/supabase-js'
 const url = "http://localhost:3000";
 
-const CLOUDINARY_CLOUD_NAME = "SEU_CLOUD_NAME";
-const CLOUDINARY_UPLOAD_PRESET = "SEU_UPLOAD_PRESET";
+
+const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+
 
 function decodificarToken(token) {
   try {
@@ -72,19 +73,29 @@ export function RegistroEstoque() {
     }
   };
 
-  const uploadParaCloudinary = async (file) => {
+  const handleUpload = async (file) => {
     const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+    formData.append('file', file);
+    formData.append('path', `${file.name}`);
 
-    const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
-      { method: "POST", body: formData }
-    );
+    const {data:uploadData, error:uploadError} = await client.
+    storage.from('Produtos').upload(formData.get('path'), formData.get('file'));
 
-    if (!response.ok) throw new Error("Erro ao fazer upload da imagem");
-    const data = await response.json();
-    return data.secure_url;
+    
+    if (uploadError) {
+    console.error('Erro no upload:', uploadError.message)
+    return;
+  }
+
+
+  const { data: urlData } = client
+    .storage
+    .from('Produtos')
+    .getPublicUrl(uploadData.path);
+    const publicUrl = urlData.publicUrl;
+    return publicUrl;
+
+
   };
 
   const onSubmit = async (data) => {
@@ -95,7 +106,7 @@ export function RegistroEstoque() {
     try {
       let fotoUrl = null;
       if (data.foto && data.foto[0]) {
-        fotoUrl = await uploadParaCloudinary(data.foto[0]);
+        fotoUrl = await handleUpload(data.foto[0]);
       }
 
       const response = await fetch(`${url}/itens-estoque`, {
@@ -282,7 +293,7 @@ export function RegistroEstoque() {
 
                 <div className="space-y-2">
                   <label htmlFor="unidade" className="text-sm font-medium">
-                    Unidade
+                    Unidade de medida
                   </label>
                   <input
                     id="unidade"
@@ -308,7 +319,7 @@ export function RegistroEstoque() {
                     id="foto"
                     type="file"
                     accept="image/*"
-                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-amber-50 file:text-amber-700 file:font-medium file:text-sm hover:file:bg-amber-100"
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-gray-200 file:text-gray-900 file:font-medium file:text-sm hover:file:bg-gray-300 transition-colors"
                     {...register("foto")}
                     onChange={(e) => {
                       handleFotoChange(e);
@@ -325,8 +336,10 @@ export function RegistroEstoque() {
                 </div>
               </div>
 
-              <Button type="submit" disabled={uploading}>
-                {uploading ? "Cadastrando..." : "Cadastrar Item"}
+              <Button type="submit" 
+              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+              disabled={uploading}>
+                {uploading ? "Registrando..." : "Registrar Item"}
               </Button>
             </form>
           </CardContent>
@@ -389,6 +402,7 @@ export function RegistroEstoque() {
                           <div className="flex items-center justify-end">
                             <Button
                               size="sm"
+                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               variant="destructive"
                               onClick={() => excluirItem(item.id)}
                             >
