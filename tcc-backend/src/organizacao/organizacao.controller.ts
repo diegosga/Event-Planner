@@ -1,9 +1,12 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { OrganizacaoService } from './organizacao.service';
 import type { OrganizacaoResponseDto } from './dto/organizacao.dto';
 import { RequiredRoles } from 'src/auth/roles/required-roles.decorator';
 import { PapelUsuario } from '@prisma/client';
+import { AuthGuard } from 'src/auth/auth.guard';
+import { RolesGuard } from 'src/auth/roles/roles.guard';
 
+@UseGuards(AuthGuard,RolesGuard)
 @Controller('organizacoes')
 export class OrganizacaoController {
     constructor(private readonly organizacaoService: OrganizacaoService) {}

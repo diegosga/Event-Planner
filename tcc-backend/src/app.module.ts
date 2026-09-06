@@ -18,6 +18,7 @@ import { DocumentoModule } from './documento/documento.module';
 import { MensagemModule } from './mensagem/mensagem.module';
 import { AuthModule } from './auth/auth.module';
 import {ConfigModule} from '@nestjs/config'
+import { CaslModule } from './casl/casl.module';
 @Module({
   imports: [
     PrismaModule,
@@ -35,7 +36,7 @@ import {ConfigModule} from '@nestjs/config'
     PagamentoModule,
     DocumentoModule,
     MensagemModule,
-    AuthModule, ConfigModule.forRoot({isGlobal:true})
+    AuthModule, ConfigModule.forRoot({isGlobal:true}), CaslModule
   ],
   controllers: [AppController],
   providers: [AppService],

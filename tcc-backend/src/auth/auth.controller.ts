@@ -19,7 +19,6 @@ export class AuthController {
   @Post('login')
   async create(@Body() login: LoginDTO, @Res({passthrough:true}) response: Response) {
     const token = await this.authService.validar(login);
-    response.cookie('token',token);
     return {token:token.token};
   }
 //correção do cadastro e da função validação
@@ -50,7 +49,7 @@ export class AuthController {
     const usuario = await this.authService.criarConta(data);
 
     const dtoVin = {
-      usuarioId: usuario.novaConta.id,
+      usuarioId: usuario!.novaConta.id,
       organizacaoId: orgId,
       status: status,
       cadastradoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
@@ -59,7 +58,7 @@ export class AuthController {
     const vinculo = await this.authService.criarVinculo(
       dtoVin
     )
-    const token = jwtDecode(usuario.token.token);
+    const token = jwtDecode(usuario!.token.token);
     return{
       usuario,
       vinculo,

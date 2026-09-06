@@ -17,9 +17,14 @@ export class AuthService {
       }
   
       async criarConta(UsuarioResponseDto: UsuarioResponseDto) {
+        try {
+          
+        
           const senhaHash = await bcrypt.hash(UsuarioResponseDto.senhaHash, 10);
           const criadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const atualizadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
+          const usuario_existe= await this.findUser(UsuarioResponseDto.email);
+          if(usuario_existe) throw new Error("Um usuário com essas credenciais já existe");
           const novaConta = await this.prisma.usuario.create({ data:{
             ...UsuarioResponseDto,
             senhaHash,
@@ -31,6 +36,10 @@ export class AuthService {
           return {novaConta,
             token
           };
+          } 
+          catch (error) {
+          console.error(`Erro ao cadastrar: ${error}`)
+        }
       }
   
       async findUser(email:string){
@@ -62,7 +71,7 @@ export class AuthService {
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
     const senhaValida = await compare(login.senha, usuario.senhaHash);
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
-    const token = this.JwtService.sign({cargo: usuario.papel, sub: usuario.id, orgId: usuario.vinculos[0].organizacaoId});
+    const token = this.JwtService.sign({cargo: usuario.papel, sub: usuario.id, orgId: usuario.vinculos[0].organizacaoId}, {expiresIn:"1h"});
     
     return {token};
   }

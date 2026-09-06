@@ -11,7 +11,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
     inject: [ConfigService],
     useFactory: (config: ConfigService)=>({
       secret: config.getOrThrow('JWT_SECRET'),
-      signOptions: {expiresIn:"200s", algorithm:'HS256'}
+      signOptions: {expiresIn:"1h", algorithm:'HS256'}
     })
   })],
   providers: [PrismaService,AuthService],
