@@ -62,7 +62,9 @@ export function RegistroEstoque() {
   const buscarItens = async (id) => {
     setErro("");
     try {
-      const response = await fetch(`${url}/itens-estoque/organizacao/${id}`);
+      const response = await fetch(`${url}/itens-estoque/organizacao/${id}`
+        ,{headers: { "Authorization": localStorage.getItem("token")}}
+      );
       if (!response.ok) throw new Error("Erro ao buscar itens de estoque");
       const data = await response.json();
       setItens(data);

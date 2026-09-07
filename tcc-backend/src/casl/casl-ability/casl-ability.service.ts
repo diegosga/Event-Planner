@@ -1,12 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Scope } from '@nestjs/common';
 import { createPrismaAbility, Subjects } from '@casl/prisma';
 import { ItemEstoque,Documento,HistoricoEvento, Evento,
     ItemEvento, ItemEventoInsumo,Mensagem,Organizacao, Pagamento,
-    ParticipanteEvento, ServicoInsumo, Tarefa, Cronograma,Servico, PapelUsuario
+    ParticipanteEvento, ServicoInsumo, Tarefa, Cronograma,Servico, PapelUsuario,UsuarioOrganizacao
 } from '@prisma/client';
 import { Ability, Abilities, AbilityBuilder } from '@casl/ability';
-import { User } from '@supabase/supabase-js';
-
+import { Usuario } from '@prisma/client';
 export type Acoes = 'manage'|'create' |'read'| 'update'| 'delete';
 
 export type Recurso = Subjects<{ 
@@ -29,10 +28,10 @@ export type Recurso = Subjects<{
 export type AppAbility = Ability<[Acoes, Recurso]>;
 
 export type DefinePermissions = (
-    user:User,
+    user:Usuario,
     builder: AbilityBuilder<AppAbility>
 )=>void;
-
+//abac, olha pra recursos, os papeis de usuario e contexto, os atributos de cada
 const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     ADMINISTRADOR(user,{can}){
         can('manage','Organizacao');
@@ -92,8 +91,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Evento');
     can('update', 'Evento');
 
-    can('read', 'Organizacao');
-
     can('manage', 'ItemEvento');
 
     can('manage', 'ItemEventoInsumo');
@@ -145,20 +142,21 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Tarefa');
     can('update', 'Tarefa');
     can('read', 'HistoricoEvento');
-    can('create', 'HistoricoEvento');
+    can('update', 'HistoricoEvento');
     can('read', 'Mensagem');
-    can('create', 'Mensagem');
+    can('update', 'Mensagem');
     can('read', 'ItemEvento');
     can('read', 'ItemEventoInsumo');
 }
 };
-@Injectable()
+@Injectable({scope : Scope.REQUEST})
 export class CaslAbilityService {
-
-    createForUser(user:User){
+    
+    ability!: AppAbility;
+    createForUser(user:Usuario){
         const builder = new AbilityBuilder<AppAbility>(createPrismaAbility);
-        permissoesMap[user.role!](user,builder);
-        const ability = builder.build();
-        return ability;  
+        permissoesMap[user.papel](user,builder);
+        this.ability = builder.build();
+        return this.ability;  
 }
 }

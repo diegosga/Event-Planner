@@ -1,7 +1,8 @@
 import { useForm } from "react-hook-form";
-import { useState } from "react";
+import { useState,useEffect,useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/button";
+import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../../components/ui/card";
 
 const url = "http://localhost:3000";
@@ -12,6 +13,13 @@ export function CadastroCliente() {
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
 
+  const{token, role, loading} =useContext(AuthContext);
+    useEffect(()=>{
+      if(token&&role==='ADMINISTRADOR'&&!loading){
+        navigate("/registro-estoque")
+        //    FAZER ISSO PRAS OUTRAS ROLES
+      }
+    },[token, role, loading])
   const onSubmit = async (data) => {
     setErro("");
     setSucesso("");

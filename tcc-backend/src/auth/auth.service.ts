@@ -1,4 +1,4 @@
-import { Injectable, Req, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {compare} from "bcrypt"
 import * as bcrypt from 'bcrypt';
@@ -6,6 +6,8 @@ import { UsuarioResponseDto, UsuarioOrganizacaoResponseDto, LoginDTO } from  './
 import dayjs from 'dayjs';
 import { JwtService } from '@nestjs/jwt';
 import type { Response,Request } from 'express';
+import { AuthGuard } from './auth.guard';
+
 
 @Injectable()
 export class AuthService {
@@ -71,7 +73,7 @@ export class AuthService {
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
     const senhaValida = await compare(login.senha, usuario.senhaHash);
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
-    const token = this.JwtService.sign({cargo: usuario.papel, sub: usuario.id, orgId: usuario.vinculos[0].organizacaoId}, {expiresIn:"1h"});
+    const token = this.JwtService.sign({cargo: usuario.papel, sub: usuario.id, orgId: usuario.vinculos[0].organizacaoId});
     
     return {token};
   }

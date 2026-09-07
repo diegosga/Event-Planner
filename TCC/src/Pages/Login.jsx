@@ -1,7 +1,8 @@
 import { useForm } from "react-hook-form";
-import { useState } from "react";
+import { useEffect, useState,useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
+import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import {jwtDecode} from "jwt-decode";
 const url = "http://localhost:3000";
@@ -11,7 +12,14 @@ export function Login() {
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
-  
+  const{token, role, loading} =useContext(AuthContext);
+  useEffect(()=>{
+    if(token&&role==='ADMINISTRADOR'&&!loading){
+      navigate("/registro-estoque")
+      //    FAZER ISSO PRAS OUTRAS ROLES
+    }
+  },[token, role, loading])
+
   function decodificarToken(token) {
   try {
     if (!token) {
@@ -58,11 +66,7 @@ export function Login() {
       //com seu proprio header e permissoes de acesso
       const payloadDecode = decodificarToken(result.token);
        console.log("Payload decodificado:", payloadDecode);
-      if(payloadDecode.cargo==="ADMINISTRADOR"){
-        navigate("/organizacoes");
-      }else if(payloadDecode.cargo==="CLIENTE"){
-        navigate("/encomendar-evento");
-      }
+     
       //fazer o mesmo para os outros cargos
       //criar um arquivo de rotas para cada cargo
     } catch (error) {

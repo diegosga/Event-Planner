@@ -38,8 +38,11 @@ function decodificarToken(token) {
   const buscarOrganizacoes = async () => {
     setErro("");
     try {
-      const response = await fetch(`${url}/organizacoes`);
-      if (!response.ok) throw new Error("Erro ao buscar organizações");
+      const response = await fetch(`${url}/organizacoes`,{headers: {"Authorization": localStorage.getItem("token") }});
+      if (!response.ok|| response.status===401){
+        localStorage.removeItem('token');
+        navigate("/login");
+      }
       const data = await response.json();
       setOrganizacoes(data);
     } catch (error) {
@@ -69,7 +72,7 @@ function decodificarToken(token) {
     try {
       const response = await fetch(`${url}/organizacoes`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Authorization": localStorage.getItem("token") },
         body: JSON.stringify({
           nome: data.nome,
           documento: data.documento,
@@ -100,12 +103,13 @@ function decodificarToken(token) {
     try {
       const response = await fetch(`${url}/organizacoes/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Authorization": localStorage.getItem("token") },
         body: JSON.stringify({
           nome: editandoNome,
           documento: editandoDocumento,
           atualizadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
         }),
+        
       });
       if (!response.ok) {
         const text = await response.text();
@@ -125,6 +129,7 @@ function decodificarToken(token) {
     setSucesso("");
     try {
       const response = await fetch(`${url}/organizacoes/${id}`, {
+        headers: { "Authorization": localStorage.getItem("token") },
         method: "DELETE",
       });
       if (!response.ok) {

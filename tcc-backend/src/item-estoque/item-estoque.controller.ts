@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { ItemEstoqueService } from './item-estoque.service';
 import { CreateItemEstoqueDto } from './dto/item-estoque.dto';
+import { AuthGuard } from 'src/auth/auth.guard';
 
+@UseGuards(AuthGuard)
 @Controller('itens-estoque')
 export class ItemEstoqueController {
     constructor(private readonly itemEstoqueService: ItemEstoqueService) {}

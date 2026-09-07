@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
-import { CaslService } from './casl.service';
+import { Global, Module } from '@nestjs/common';
 import { CaslAbilityService } from './casl-ability/casl-ability.service';
 
+@Global()
 @Module({
-  providers: [CaslService, CaslAbilityService]
+  providers: [ CaslAbilityService],
+  exports:[CaslAbilityService]
 })
 export class CaslModule {}
