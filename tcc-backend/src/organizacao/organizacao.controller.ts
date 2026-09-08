@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { OrganizacaoService } from './organizacao.service';
 import type { OrganizacaoResponseDto } from './dto/organizacao.dto';
-import { PapelUsuario } from '@prisma/client';
 import { AuthGuard } from '../auth/auth.guard';
 
 @UseGuards(AuthGuard)

@@ -13,13 +13,7 @@ export function CadastroCliente() {
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
 
-  const{token, role, loading} =useContext(AuthContext);
-    useEffect(()=>{
-      if(token&&role==='ADMINISTRADOR'&&!loading){
-        navigate("/registro-estoque")
-        //    FAZER ISSO PRAS OUTRAS ROLES
-      }
-    },[token, role, loading])
+
   const onSubmit = async (data) => {
     setErro("");
     setSucesso("");

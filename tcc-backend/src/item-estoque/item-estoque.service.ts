@@ -21,18 +21,18 @@ export class ItemEstoqueService {
 
     async create(data: CreateItemEstoqueDto) {
         const perm = this.casl.ability;
-                if(!perm.can("create","ItemEstoque")){
-                    throw new UnauthorizedException("Processo não autorizado")
-                }
+        if(!perm.can("create","ItemEstoque")){
+                throw new UnauthorizedException("Processo não autorizado")
+            }
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         return this.prisma.itemEstoque.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
     }
 
     async findAll() {
         const perm = this.casl.ability;
-                if(!perm.can("read","ItemEstoque")){
-                    throw new UnauthorizedException("Processo não autorizado")
-                }
+        if(!perm.can("read","ItemEstoque")){
+            throw new UnauthorizedException("Processo não autorizado")
+            }
         return this.prisma.itemEstoque.findMany();
     }
 

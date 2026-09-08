@@ -7,9 +7,9 @@ import { AuthProvider } from '#hooks/useAuth.jsx'
 
 function App() {
   return (
-    <AuthProvider>
+  <AuthProvider>
     <RoutesEventos />
-</AuthProvider>
+  </AuthProvider>
   )
 }
 

@@ -1,5 +1,5 @@
 import { useForm } from "react-hook-form";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import {
@@ -9,25 +9,19 @@ import {
   CardDescription,
   CardContent,
 } from "../components/ui/card";
-import { jwtDecode } from "jwt-decode";
 import { createClient } from '@supabase/supabase-js'
+import { AuthContext } from "#hooks/useAuth.jsx";
 const url = "http://localhost:3000";
 
 
 const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 
 
-function decodificarToken(token) {
-  try {
-    if (!token) throw new Error("Token não encontrado no localStorage.");
-    return jwtDecode(token);
-  } catch (error) {
-    console.error("Token inválido:", error);
-  }
-}
+
 
 export function RegistroEstoque() {
-  const navigate = useNavigate();
+  const { token,decoded} = useContext(AuthContext);
+  const navigate = useNavigate()
   const {
     register,
     handleSubmit,
@@ -44,26 +38,24 @@ export function RegistroEstoque() {
   const [fotoPreview, setFotoPreview] = useState(null);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
     if (!token) {
       navigate("/login");
       return;
     }
-    const payload = decodificarToken(token);
-    if (!payload|| !payload.orgId) {
-      setErro(payload.cargo);
+    
+    if (!decoded.orgId) {
       navigate("/login");
       return;
     }
-    setOrgId(payload.orgId);
-    buscarItens(payload.orgId);
+    setOrgId(decoded.orgId);
+    buscarItens(decoded.orgId);
   }, []);
 
   const buscarItens = async (id) => {
     setErro("");
     try {
       const response = await fetch(`${url}/itens-estoque/organizacao/${id}`
-        ,{headers: { "Authorization": localStorage.getItem("token")}}
+        ,{headers: { "Authorization": token}}
       );
       if (!response.ok) throw new Error("Erro ao buscar itens de estoque");
       const data = await response.json();
@@ -113,7 +105,9 @@ export function RegistroEstoque() {
 
       const response = await fetch(`${url}/itens-estoque`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" 
+          ,"Authorization": token
+        },
         body: JSON.stringify({
           organizacaoId: orgId,
           nome: data.nome,
@@ -157,7 +151,9 @@ export function RegistroEstoque() {
     try {
       const response = await fetch(`${url}/itens-estoque/${id}`, {
         method: "DELETE",
-      });
+      headers:{
+        "Authorization": token
+      }});
       if (!response.ok) {
         const text = await response.text();
         throw new Error(text || "Erro ao excluir item");

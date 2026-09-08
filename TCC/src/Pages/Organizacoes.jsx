@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
 import {jwtDecode} from "jwt-decode";
+import { AuthContext } from "#hooks/useAuth.jsx";
 import dayjs from "dayjs";
 const url = "http://localhost:3000";
 
 
 export function Organizacoes() {
-  const navigate = useNavigate();
+  const { token,decoded} = useContext(AuthContext);
   const { register, handleSubmit, reset, formState: { errors } } = useForm();
 
   const [organizacoes, setOrganizacoes] = useState([]);
@@ -22,27 +23,15 @@ export function Organizacoes() {
   const [editandoNome, setEditandoNome] = useState("");
   const [editandoDocumento, setEditandoDocumento] = useState("");
 
-function decodificarToken(token) {
-  try {
-    if (!token) {
-      throw new Error("Token não encontrado no localStorage.");
-    }
-    else{
-      return jwtDecode(token);
-     
-    }
-  } catch (error) {
-      console.error("Token inválido:", error);
-  }
-}
   const buscarOrganizacoes = async () => {
     setErro("");
     try {
-      const response = await fetch(`${url}/organizacoes`,{headers: {"Authorization": localStorage.getItem("token") }});
-      if (!response.ok|| response.status===401){
-        localStorage.removeItem('token');
-        navigate("/login");
-      }
+      const response = await fetch(`${url}/organizacoes`,{
+        
+  headers: {
+    "Authorization": token
+  }
+      });
       const data = await response.json();
       setOrganizacoes(data);
     } catch (error) {
@@ -53,16 +42,6 @@ function decodificarToken(token) {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    const payloadDecode = decodificarToken(token);
-    if (!payloadDecode || payloadDecode.cargo !== "ADMINISTRADOR") {
-      //modificar essa função depois, preciso pensar em como redirecionar cada cargo
-      return;
-    }
     buscarOrganizacoes();
   }, []);
 
@@ -72,7 +51,10 @@ function decodificarToken(token) {
     try {
       const response = await fetch(`${url}/organizacoes`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": localStorage.getItem("token") },
+        headers: { "Content-Type": "application/json",
+    "Authorization": token
+  
+      } ,
         body: JSON.stringify({
           nome: data.nome,
           documento: data.documento,
@@ -103,7 +85,7 @@ function decodificarToken(token) {
     try {
       const response = await fetch(`${url}/organizacoes/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "Authorization": localStorage.getItem("token") },
+        headers: { "Content-Type": "application/json","Authorization": token },
         body: JSON.stringify({
           nome: editandoNome,
           documento: editandoDocumento,
@@ -129,7 +111,7 @@ function decodificarToken(token) {
     setSucesso("");
     try {
       const response = await fetch(`${url}/organizacoes/${id}`, {
-        headers: { "Authorization": localStorage.getItem("token") },
+        headers: { "Authorization": token },
         method: "DELETE",
       });
       if (!response.ok) {

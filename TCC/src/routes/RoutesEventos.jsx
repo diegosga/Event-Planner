@@ -1,4 +1,4 @@
-import {BrowserRouter, Route, Routes,Navigate, useLocation} from 'react-router-dom';
+import {BrowserRouter, Route, Routes,Navigate, useLocation, useNavigate} from 'react-router-dom';
 import {RegistroEstoque} from '../Pages/RegistroEstoque';
 import {Organizacoes} from '../Pages/Organizacoes';
 import { CriarEvento } from '../Pages/Cliente/CriarEvento'
@@ -11,15 +11,12 @@ import { useContext } from 'react';
 import NaoAutorizado from '@/Pages/NaoAutorizado';
 
 function CustomRoute ({children, papel}){
+    const nav = useNavigate();
     const {token, role, loading} =useContext(AuthContext);
     const location = useLocation();
-    console.log(location.pathname)
-    if(!token&& !loading){
-    return <Navigate to= "login"/>
+    if(!token&& !loading&& role!=papel){
+    nav("/login");
    }
-
-
-   if(!role === papel) return <Navigate to="/nao-autorizado"/>
     
     return children;
 }
@@ -32,24 +29,39 @@ export function RoutesEventos(){
             
                 <Route element= {<AdmHeader/>}>
                 <Route path="registro-estoque" element={
-                    <CustomRoute roles={"ADMINISTRADOR"}>
+                    <CustomRoute papel={"ADMINISTRADOR"}>
                         
                         <RegistroEstoque />
                     </CustomRoute>
                     } />
 
                 <Route path="organizacoes" element={
-                    <CustomRoute roles={"ADMINISTRADOR"}>
+                    <CustomRoute papel={"ADMINISTRADOR"}>
                     
                     <Organizacoes />
                     </CustomRoute>} />
+                    
+                    <Route path="cadastrar-funcionario" element={
+                    <CustomRoute papel = {"ADMINISTRADOR"}>
+                    <CadastroFuncionario />
+                    </CustomRoute>
+                    } />
                 </Route>
 
-                <Route path="encomendar-evento" element={<CriarEvento />} />
-                <Route path="cadastrar-funcionario" element={<CadastroFuncionario />} />
-                <Route path="cadastrar-cliente" element={<CadastroCliente />} />
+                <Route path="encomendar-evento" element={
+                    <CustomRoute papel ={"CLIENTE"}>
+                    <CriarEvento />
+                    </CustomRoute>
+                    
+                    } />
                 
-                <Route path="organizacoes" element={<Organizacoes />} />
+                <Route path="cadastrar-cliente" element={
+                    <CustomRoute>
+                        <CadastroCliente />
+                        </CustomRoute>
+                    } />
+                
+                
                 <Route path="login" element={
                     <Login />} />
                 <Route path = "*" element={<NaoAutorizado/>}/>
