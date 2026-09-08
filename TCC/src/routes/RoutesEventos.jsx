@@ -14,6 +14,7 @@ function CustomRoute ({children, papel}){
     const nav = useNavigate();
     const {token, role, loading} =useContext(AuthContext);
     const location = useLocation();
+    console.log(!token&& !loading&& role!=papel);
     if(!token&& !loading&& role!=papel){
     nav("/login");
    }

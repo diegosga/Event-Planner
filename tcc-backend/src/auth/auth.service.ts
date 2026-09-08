@@ -34,10 +34,8 @@ export class AuthService {
             atualizadoEm
 
           } });
-          const token = (await this.validar({email:UsuarioResponseDto.email, senha:UsuarioResponseDto.senhaHash}));
-          return {novaConta,
-            token
-          };
+          return novaConta;
+          
           } 
           catch (error) {
           console.error(`Erro ao cadastrar: ${error}`)

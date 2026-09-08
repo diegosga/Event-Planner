@@ -9,7 +9,6 @@ export function AuthProvider ({ children }) {
     const [role, setRole] = useState();
     const [loading, setLoad] = useState(true);
     const [decoded, setDecoded] = useState();
-    
     const logout = () => {
     localStorage.removeItem('token');
     setToken(null);
@@ -48,11 +47,11 @@ export function AuthProvider ({ children }) {
         
 
     pegarToken();
-    }, []);
+    }, [token]);
 
     return (
         <AuthContext.Provider value={{token, setToken,role, setRole, 
-        loading, setLoad,decoded, setDecoded, logout}}>
+        loading, setLoad, decoded, setDecoded, logout}}>
             {!loading&&children}
         </AuthContext.Provider>
     );

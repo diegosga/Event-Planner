@@ -12,11 +12,17 @@ export function Login() {
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
-  const{token, role, loading} =useContext(AuthContext);
+  const{token,setToken,setRole, role, loading,setDecoded} =useContext(AuthContext);
+  
+  const ROTAS_POR_CARGO = {
+    ADMINISTRADOR: "/registro-estoque",
+    CLIENTE: "/encomendar-evento",
+    //    FAZER ISSO PRAS OUTRAS ROLES
+  }
   useEffect(()=>{
-    if(token&&role==='ADMINISTRADOR'&&!loading){
-      navigate("/registro-estoque")
-      //    FAZER ISSO PRAS OUTRAS ROLES
+    if(token&&role&&!loading){
+      navigate(ROTAS_POR_CARGO[role]||"/login")
+      
     }
   },[token, role, loading])
 
@@ -51,7 +57,7 @@ export function Login() {
 
       if (!response.ok) {
         
-        throw new Error(response.status || "Credenciais inválidas");
+        throw new Error(response.message || "Credenciais inválidas");
       }
       if (!result.token) {
       throw new Error("Resposta da API não contém o token JWT.");
@@ -60,12 +66,12 @@ export function Login() {
       console.log("Status da resposta:", response.status);
       
       localStorage.setItem("token", result.token);
-     
-      setSucesso("Login realizado com sucesso!");
+      const decode=  decodificarToken(result.token);
+      setDecoded(decode);
+      setToken(result.token);
+      setRole(decode.cargo);
       //criar condicional pra navigate, dependendo do cargo do usuario, cada redirecionamento
       //com seu proprio header e permissoes de acesso
-      const payloadDecode = decodificarToken(result.token);
-       console.log("Payload decodificado:", payloadDecode);
      
       //fazer o mesmo para os outros cargos
       //criar um arquivo de rotas para cada cargo
@@ -130,7 +136,7 @@ export function Login() {
             </Button>
             <div className="text-sm text-gray-500">
               Não tem uma conta?{" "}
-              <Link to="/cadastro-cliente" className="text-amber-600 hover:underline">
+              <Link to="/cadastrar-cliente" className="text-amber-600 hover:underline">
                 Cadastre-se como cliente
               </Link>
             </div>

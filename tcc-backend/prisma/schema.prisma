@@ -91,6 +91,7 @@ model Organizacao {
   id                   Int                    @id @default(autoincrement())
   nome                 String
   documento            String?                @unique
+  contato              String
   criadoEm             String               
   atualizadoEm         String               
 
@@ -194,7 +195,7 @@ model Servico {
   descricao      String?
   precoBase      Decimal         @db.Decimal(12, 2)
   tipo           TipoServico
-  disponivel          Boolean         @default(true)
+  disponivel     Boolean         @default(true)
   fotoUrl        String?
   criadoEm       String        
   atualizadoEm   String        

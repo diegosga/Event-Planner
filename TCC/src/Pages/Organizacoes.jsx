@@ -22,6 +22,7 @@ export function Organizacoes() {
   const [editandoId, setEditandoId] = useState(null);
   const [editandoNome, setEditandoNome] = useState("");
   const [editandoDocumento, setEditandoDocumento] = useState("");
+  const [editandoContato, setEditandoContato] = useState("")
 
   const buscarOrganizacoes = async () => {
     setErro("");
@@ -58,6 +59,7 @@ export function Organizacoes() {
         body: JSON.stringify({
           nome: data.nome,
           documento: data.documento,
+          contato: data.contato
         
         }),
       });
@@ -77,6 +79,7 @@ export function Organizacoes() {
     setEditandoId(org.id);
     setEditandoNome(org.nome);
     setEditandoDocumento(org.documento ?? "");
+    setEditandoContato(org.contato);
   };
 
   const salvarEdicao = async (id) => {
@@ -89,6 +92,7 @@ export function Organizacoes() {
         body: JSON.stringify({
           nome: editandoNome,
           documento: editandoDocumento,
+          contato:editandoContato,
           atualizadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
         }),
         
@@ -200,6 +204,26 @@ export function Organizacoes() {
                   {errors.documento && (
                     <span className="text-red-500 text-xs">
                       {errors.documento.message}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="contato" className="text-sm font-medium">
+                    Contato
+                  </label>
+                  <input
+                    id="contato"
+                    type="text"
+                    placeholder="(00) 00000-0000"
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    {...register("contato", {
+                      required: "Contato é obrigatório",
+                    })}
+                  />
+                  {errors.contato && (
+                    <span className="text-red-500 text-xs">
+                      {errors.contato.message}
                     </span>
                   )}
                 </div>

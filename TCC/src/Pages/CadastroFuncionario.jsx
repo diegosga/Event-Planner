@@ -25,7 +25,10 @@ const{token, role, loading} =useContext(AuthContext);
   useEffect(() => {
     const fetchOrgs = async () => {
       try {
-        const response = await fetch(`${url}/organizacoes`);
+        const response = await fetch(`${url}/organizacoes`,{headers:
+          {
+        "Authorization": token
+      }});
         if (response.ok) {
           const data = await response.json();
           setOrganizacoes(data);
@@ -35,11 +38,8 @@ const{token, role, loading} =useContext(AuthContext);
       }
     };
     fetchOrgs();
-    if(token&&role==='ADMINISTRADOR'&&!loading){
-      navigate("/registro-estoque")
-      //    FAZER ISSO PRAS OUTRAS ROLES
-    }
-  },[token, role, loading])
+    
+  },[])
 
   const onSubmit = async (data) => {
     setErro("");
@@ -47,7 +47,9 @@ const{token, role, loading} =useContext(AuthContext);
     try {
       const response = await fetch(`${url}/auth/cadastrar-funcionarios`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json",
+        "Authorization": token
+         },
         body: JSON.stringify({
           nome: data.nome,
           documento: data.documento,

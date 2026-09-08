@@ -28,44 +28,48 @@ export class AuthController {
     @Body('status') status: StatusVinculo,
     @Body('orgId') orgId: number,
   ){
-
-    if(dto.id!=undefined){
-      throw new BadRequestException('id não deve ser enviado no cadastro');
-    }
-
-    if (!orgId || !status) {
-      throw new BadRequestException('orgId e status são obrigatórios');
-    }
-    const data = {
-      nome: dto.nome,
-      senhaHash: dto.senhaHash,
-      papel: dto.papel,
-      documento: dto.documento,
-      contato: dto.contato,
-      email: dto.email,
-      criadoEm: dto.criadoEm,
-      atualizadoEm: dto.atualizadoEm,
-    }
-    const usuario = await this.authService.criarConta(data);
-
-    const dtoVin = {
-      usuarioId: usuario!.novaConta.id,
-      organizacaoId: orgId,
-      status: status,
-      cadastradoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
-    }
-
-    const vinculo = await this.authService.criarVinculo(
-      dtoVin
-    )
-    const token = jwtDecode(usuario!.token.token);
-    return{
-      usuario,
-      vinculo,
-      token
-    }
-    
+  if (dto.id != undefined) {
+    throw new BadRequestException('id não deve ser enviado no cadastro');
   }
+
+  if (!orgId || !status) {
+    throw new BadRequestException('orgId e status são obrigatórios');
+  }
+
+  const dadosConta = {
+    nome: dto.nome,
+    senhaHash: dto.senhaHash,
+    papel: dto.papel,
+    documento: dto.documento,
+    contato: dto.contato,
+    email: dto.email,
+    criadoEm: dto.criadoEm,
+    atualizadoEm: dto.atualizadoEm,
+  };
+  console.log(orgId);
+
+  const usuario = await this.authService.criarConta(dadosConta);
+  const usuarioIdGerado = usuario?.id;
+
+  if (!usuarioIdGerado) {
+    throw new BadRequestException("Não foi possível gerar a conta do usuário");
+  }
+
+  const dtoVin = {
+    usuarioId: usuarioIdGerado,
+    organizacaoId: orgId,
+    status: status,
+    cadastradoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
+  };
+
+  const vinculo = await this.authService.criarVinculo(dtoVin);
+
+
+  return {
+    usuario,
+    vinculo
+  };
+}
   @Get()
   findAll() {
     return this.authService.findAll();

@@ -9,6 +9,8 @@ export class OrganizacaoResponseDto {
   @IsString()
   documento!: string;
   @IsString()
+  contato!: string;
+  @IsString()
   @IsOptional()
   criadoEm?: string;
   @IsString()
