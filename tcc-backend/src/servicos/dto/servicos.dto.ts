@@ -8,8 +8,6 @@ import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsEmail,
-  IsEnum,
   IsInt,
   IsNumber,
   IsOptional,
@@ -17,17 +15,7 @@ import {
   IsUrl,
   Length,
   Min,
-  MinLength,
 } from 'class-validator';
-import {
-  PapelUsuario,
-  StatusVinculo,
-  StatusEvento,
-  TipoServico,
-  StatusTarefa,
-  StatusPagamento,
-  Visibilidade,
-} from '@prisma/client';
 
 export class CreateServicoDto {
   @Type(() => Number)
@@ -47,12 +35,17 @@ export class CreateServicoDto {
     @Min(0)
     precoBase!: number;
 
-  @IsEnum(TipoServico)
-    tipo!: TipoServico;
+  @IsString()
+    @Length(2, 100)
+    tipo!: string;
 
   @IsOptional()
   @IsBoolean()
   disponivel?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  porPessoa!: boolean;
 
   @IsOptional()
   @IsUrl()

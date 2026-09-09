@@ -1,0 +1,904 @@
+import { useForm } from "react-hook-form";
+import { useState, useEffect, useContext } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "../components/ui/button";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "../components/ui/card";
+import { createClient } from "@supabase/supabase-js";
+import { AuthContext } from "#hooks/useAuth.jsx";
+
+const url = "http://localhost:3000";
+const client = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON_KEY
+);
+
+export function CadastroServico() {
+  const { token, decoded } = useContext(AuthContext);
+  const navigate = useNavigate();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    watch,
+    formState: { errors },
+  } = useForm();
+
+  const [orgId, setOrgId] = useState(null);
+  const [servicos, setServicos] = useState([]);
+  const [itensEstoque, setItensEstoque] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+  const [sucesso, setSucesso] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [fotoPreview, setFotoPreview] = useState(null);
+  const [editando, setEditando] = useState(null);
+  const disponivel = watch("disponivel");
+
+  const [modalAberto, setModalAberto] = useState(false);
+  const [itensEstoqueCarregando, setItensEstoqueCarregando] = useState(false);
+  const [itensSelecionados, setItensSelecionados] = useState({});
+  const [precosItens, setPrecosItens] = useState({});
+  const [enviandoItens, setEnviandoItens] = useState(false);
+  const [descricoesItens, setDescricoesItens] = useState({});
+
+  useEffect(() => {
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+    if (!decoded.orgId) {
+      navigate("/login");
+      return;
+    }
+    setOrgId(decoded.orgId);
+    buscarServicos();
+  }, []);
+
+  const buscarServicos = async () => {
+    setErro("");
+    try {
+      const response = await fetch(`${url}/servicos`, {
+        headers: { Authorization: token },
+      });
+      if (!response.ok) throw new Error("Erro ao buscar serviços");
+      const data = await response.json();
+      setServicos(data);
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const buscarItensEstoque = async () => {
+    setItensEstoqueCarregando(true);
+    try {
+      const response = await fetch(
+        `${url}/itens-estoque/organizacao/${orgId}`,
+        { headers: { Authorization: token } }
+      );
+      if (!response.ok) throw new Error("Erro ao buscar itens de estoque");
+      const data = await response.json();
+      setItensEstoque(data);
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setItensEstoqueCarregando(false);
+    }
+  };
+
+  const handleUpload = async (file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("path", `${file.name}`);
+
+    const { data: uploadData, error: uploadError } = await client.storage
+      .from("Servicos")
+      .upload(formData.get("path"), formData.get("file"));
+
+    if (uploadError) {
+      console.error("Erro no upload:", uploadError.message);
+      return;
+    }
+
+    const { data: urlData } = client.storage
+      .from("Servicos")
+      .getPublicUrl(uploadData.path);
+    return urlData.publicUrl;
+  };
+
+  const removerFoto = async (fotoUrl) => {
+    if (fotoUrl) {
+      const urlParts = fotoUrl.split("/storage/v1/object/public/");
+      if (urlParts.length < 2) return;
+      const caminhoTotal = urlParts[1];
+      const barra = caminhoTotal.indexOf("/");
+      if (barra < 0) return;
+      const bucket = caminhoTotal.substring(0, barra);
+      const caminho = caminhoTotal.substring(barra + 1);
+      const { error } = await client.storage.from(bucket).remove([caminho]);
+      if (error) {
+        throw new Error(`Erro ao remover a foto antiga: ${error.message}`);
+      }
+    }
+  };
+
+  const onSubmit = async (data) => {
+    setErro("");
+    setSucesso("");
+    try {
+      if (editando) {
+        setUploading(true);
+        let fotoUrl = editando.fotoUrl;
+
+        if (data.foto && data.foto[0]) {
+          const novaUrl = await handleUpload(data.foto[0]);
+          if (novaUrl) {
+            await removerFoto(fotoUrl);
+            fotoUrl = novaUrl;
+          }
+        }
+
+        const response = await fetch(`${url}/servicos/${editando.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: token,
+          },
+          body: JSON.stringify({
+            organizacaoId: orgId,
+            nome: data.nome,
+            descricao: data.descricao,
+            precoBase: Number(data.precoBase),
+            tipo: data.tipo,
+            disponivel: data.disponivel,
+            porPessoa: data.porPessoa || false,
+            fotoUrl,
+          }),
+        });
+
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(text || "Erro ao editar serviço");
+        }
+
+        setEditando(null);
+        setSucesso("Serviço atualizado com sucesso!");
+        limparForm();
+        buscarServicos();
+      } else {
+        let fotoUrl = null;
+        if (data.foto && data.foto[0]) {
+          fotoUrl = await handleUpload(data.foto[0]);
+        }
+
+        const response = await fetch(`${url}/servicos`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: token,
+          },
+          body: JSON.stringify({
+            organizacaoId: orgId,
+            nome: data.nome,
+            descricao: data.descricao,
+            precoBase: Number(data.precoBase),
+            tipo: data.tipo,
+            disponivel: true,
+            porPessoa: data.porPessoa || false,
+            fotoUrl,
+          }),
+        });
+
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(text || "Erro ao cadastrar serviço");
+        }
+
+        setSucesso("Serviço cadastrado com sucesso!");
+        limparForm();
+        buscarServicos();
+      }
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleFotoChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setFotoPreview(URL.createObjectURL(file));
+    } else {
+      setFotoPreview(null);
+    }
+  };
+
+  const limparForm = () => {
+    reset({
+      nome: "",
+      descricao: "",
+      precoBase: "",
+      tipo: "",
+      foto: null,
+      disponivel: true,
+      porPessoa: false,
+    });
+    setFotoPreview(null);
+  };
+
+  const iniciarEdicao = (serv) => {
+    setEditando(serv);
+    reset({
+      nome: serv.nome,
+      descricao: serv.descricao || "",
+      precoBase: String(serv.precoBase),
+      tipo: serv.tipo,
+      disponivel: serv.disponivel,
+      porPessoa: serv.porPessoa,
+      foto: null,
+    });
+    setFotoPreview(serv.fotoUrl || null);
+    setErro("");
+    setSucesso("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const cancelarEdicao = () => {
+    setEditando(null);
+    limparForm();
+    setErro("");
+    setSucesso("");
+  };
+
+  const excluirServico = async (id) => {
+    if (!window.confirm("Tem certeza que deseja excluir este serviço?")) return;
+    setErro("");
+    setSucesso("");
+    try {
+      const response = await fetch(`${url}/servicos/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: token },
+      });
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(text || "Erro ao excluir serviço");
+      }
+      setSucesso("Serviço excluído com sucesso!");
+      buscarServicos();
+      limparForm();
+      setEditando(null);
+    } catch (error) {
+      setErro(error.message);
+    }
+  };
+
+  const abrirModalEstoque = () => {
+    setModalAberto(true);
+    setItensSelecionados({});
+    setPrecosItens({});
+    setDescricoesItens({});
+    buscarItensEstoque();
+  };
+
+  const toggleItem = (itemId) => {
+    setItensSelecionados((prev) => ({
+      ...prev,
+      [itemId]: !prev[itemId],
+    }));
+  };
+
+  const toggleTodos = () => {
+    const todosIds = itensEstoque.map((i) => i.id);
+    const todosSelecionados = todosIds.every((id) => itensSelecionados[id]);
+    setItensSelecionados(
+      todosSelecionados ? {} : Object.fromEntries(todosIds.map((id) => [id, true]))
+    );
+  };
+
+  const atualizarPrecoItem = (itemId, preco) => {
+    setPrecosItens((prev) => ({
+      ...prev,
+      [itemId]: preco,
+    }));
+  };
+
+  const atualizarDescItem = (itemId, descricao) => {
+    setDescricoesItens((prev) => ({
+      ...prev,
+      [itemId]: descricao,
+    }));
+  };
+
+  async function downloadProdtoServ(item) {
+    const urlParts = item.fotoUrl.split('/storage/v1/object/public/');
+    if(urlParts.length>=2){
+      const caminhoTotal = urlParts[1];
+      const barra = caminhoTotal.indexOf('/');
+      const bucket = caminhoTotal.substring(0, barra);
+      const caminho = caminhoTotal.substring(barra + 1);
+      console.log(`[DEBUG] Bucket: ${bucket}, Caminho: ${caminho}`);
+
+
+      const { data:download, error: downloadError} = await client.storage.from(bucket).download(caminho);
+      if (downloadError) {
+        console.error('Erro ao baixar:', downloadError.message);
+        return;
+    }
+    const { data, error: uploadError } = await client
+    .storage
+    .from("Servicos")
+    .upload(caminho,download, {
+      upsert: true
+    });
+    
+    if (uploadError) {
+    console.error('Erro ao clonar:', uploadError.message);
+    return;
+  }
+  console.log('Arquivo duplicado com sucesso!', data);
+  const { data: urlData } = client.storage
+      .from("Servicos")
+      .getPublicUrl(caminho);
+    return urlData.publicUrl;
+  
+    }
+  }  
+
+  const enviarItensEstoque = async () => {
+    let itensParaEnviar;
+    try {
+      let itensFiltrados = itensEstoque
+        .filter((item) => itensSelecionados[item.id]);
+
+        itensParaEnviar = await Promise.all(itensFiltrados.map(async (item) => {
+          const fotoUrl = await downloadProdtoServ(item);
+          const preco = Number(precosItens[item.id]);
+          const descricoes = descricoesItens[item.id];
+          
+          if (!preco || preco <= 0) {
+            throw new Error(
+              `Informe um preço válido para o item "${item.nome}"`
+            );
+          }
+          return {
+            organizacaoId: item.organizacaoId,
+            nome: item.nome,
+            descricao: descricoes?.trim() || `${item.nome} - ${item.categoria}`,
+            precoBase: preco,
+            tipo: item.categoria,
+            disponivel: true,
+            porPessoa: false,
+            fotoUrl: fotoUrl,
+          };
+        }));
+    } catch (error) {
+      setErro(error.message);
+      return;
+    }
+
+    if (itensParaEnviar.length === 0) {
+      setErro("Selecione pelo menos um item do estoque");
+      return;
+    }
+
+    setEnviandoItens(true);
+    setErro("");
+    setSucesso("");
+    try {
+      const response = await fetch(`${url}/servicos/many`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token,
+        },
+        body: JSON.stringify(itensParaEnviar),
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(text || "Erro ao cadastrar itens como serviço");
+      }
+
+      setSucesso(
+        `${itensParaEnviar.length} item(ns) cadastrado(s) como serviço(is) com sucesso!`
+      );
+      setModalAberto(false);
+      buscarServicos();
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setEnviandoItens(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 px-4 py-8">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-slate-800">
+            Cadastro de Serviços
+          </h1>
+          <Button
+            onClick={abrirModalEstoque}
+            className="px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors"
+          >
+            Vender itens do estoque como serviço
+          </Button>
+        </div>
+
+        {erro && (
+          <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200">
+            {erro}
+          </div>
+        )}
+        {sucesso && (
+          <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
+            {sucesso}
+          </div>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xl">
+              {editando ? "Editar Serviço" : "Novo Serviço"}
+            </CardTitle>
+            <CardDescription>
+              {editando
+                ? "Altere os campos e salve as alterações do serviço"
+                : "Preencha os campos para cadastrar um novo serviço"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={handleSubmit(onSubmit)}
+              className="space-y-4"
+              encType="multipart/form-data"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label htmlFor="nome" className="text-sm font-medium">
+                    Nome do Serviço
+                  </label>
+                  <input
+                    id="nome"
+                    type="text"
+                    placeholder="Nome do serviço"
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    {...register("nome", {
+                      required: "Nome é obrigatório",
+                    })}
+                  />
+                  {errors.nome && (
+                    <span className="text-red-500 text-xs">
+                      {errors.nome.message}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="precoBase" className="text-sm font-medium">
+                    Preço (R$)
+                  </label>
+                  <input
+                    id="precoBase"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    {...register("precoBase", {
+                      required: "Preço é obrigatório",
+                      min: { value: 0, message: "Valor mínimo é 0" },
+                    })}
+                  />
+                  {errors.precoBase && (
+                    <span className="text-red-500 text-xs">
+                      {errors.precoBase.message}
+                    </span>
+                  )}
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      id="porPessoa"
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-gray-300"
+                      {...register("porPessoa")}
+                    />
+                    <label htmlFor="porPessoa" className="text-sm text-gray-700">
+                      Preço por pessoa
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="tipo" className="text-sm font-medium">
+                    Tipo
+                  </label>
+                  <input
+                    id="tipo"
+                    type="text"
+                    placeholder="Ex: Decoração, Bebida, Alimentação..."
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    {...register("tipo", {
+                      required: "Tipo é obrigatório",
+                    })}
+                  />
+                  {errors.tipo && (
+                    <span className="text-red-500 text-xs">
+                      {errors.tipo.message}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="descricao" className="text-sm font-medium">
+                    Descrição
+                  </label>
+                  <input
+                    id="descricao"
+                    type="text"
+                    placeholder="Descrição do serviço"
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    {...register("descricao")}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="foto" className="text-sm font-medium">
+                    Foto do Serviço
+                  </label>
+                  <input
+                    id="foto"
+                    type="file"
+                    accept="image/*"
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-gray-200 file:text-gray-900 file:font-medium file:text-sm hover:file:bg-gray-300 transition-colors"
+                    {...register("foto")}
+                    onChange={(e) => {
+                      handleFotoChange(e);
+                      register("foto").onChange(e);
+                    }}
+                  />
+                  {fotoPreview && (
+                    <img
+                      src={fotoPreview}
+                      alt="Preview"
+                      className="mt-2 h-24 w-24 object-cover rounded-lg border border-gray-200"
+                    />
+                  )}
+                </div>
+
+                {editando && (
+                  <div className="space-y-2">
+                    <label htmlFor="disponivel" className="text-sm font-medium">
+                      Disponível
+                    </label>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        id="disponivel"
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-gray-300"
+                        {...register("disponivel")}
+                      />
+                      <span className="text-sm text-gray-700">
+                        {disponivel ? "Sim" : "Não"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="submit"
+                  className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                  disabled={uploading}
+                >
+                  {uploading
+                    ? "Salvando..."
+                    : editando
+                    ? "Salvar Alterações"
+                    : "Cadastrar Serviço"}
+                </Button>
+                {editando && (
+                  <Button
+                    type="button"
+                    onClick={cancelarEdicao}
+                    className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+                  >
+                    Cancelar
+                  </Button>
+                )}
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xl">Serviços Cadastrados</CardTitle>
+            <CardDescription>
+              Todos os serviços cadastrados na sua organização
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {carregando ? (
+              <p className="text-sm text-gray-500">Carregando serviços...</p>
+            ) : servicos.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                Nenhum serviço cadastrado.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-gray-200">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
+                      <th className="px-4 py-3">Foto</th>
+                      <th className="px-4 py-3">Nome</th>
+                      <th className="px-4 py-3">Descrição</th>
+                      <th className="px-4 py-3">Preço</th>
+                      <th className="px-4 py-3">Por Pessoa</th>
+                      <th className="px-4 py-3">Tipo</th>
+                      <th className="px-4 py-3">Disponível</th>
+                      <th className="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 bg-white">
+                    {servicos.map((serv) => (
+                      <tr key={serv.id}>
+                        <td className="px-4 py-3">
+                          {serv.fotoUrl ? (
+                            <img
+                              src={serv.fotoUrl}
+                              alt={serv.nome}
+                              className="h-10 w-10 rounded-lg object-cover border border-gray-200"
+                            />
+                          ) : (
+                            <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs">
+                              S/F
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-medium">{serv.nome}</td>
+                        <td className="px-4 py-3 text-slate-500">
+                          {serv.descricao || "-"}
+                        </td>
+                        <td className="px-4 py-3">
+                          R$ {Number(serv.precoBase).toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
+                              serv.porPessoa
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-gray-50 text-gray-600"
+                            }`}
+                          >
+                            {serv.porPessoa ? "Sim" : "—"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">
+                          {serv.tipo}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
+                              serv.disponivel
+                                ? "bg-green-50 text-green-700"
+                                : "bg-red-50 text-red-700"
+                            }`}
+                          >
+                            {serv.disponivel ? "Sim" : "Não"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              size="sm"
+                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                              onClick={() => iniciarEdicao(serv)}
+                            >
+                              Editar
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                              variant="destructive"
+                              onClick={() => excluirServico(serv.id)}
+                            >
+                              Excluir
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {modalAberto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div
+            className="absolute inset-0 bg-black/50"
+            onClick={() => setModalAberto(false)}
+          />
+          <div className="relative bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[80vh] flex flex-col mx-4">
+            <div className="flex items-center justify-between p-6 border-b">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  Vender itens do estoque como serviço
+                </h2>
+                <p className="text-sm text-gray-500 mt-1">
+                  Selecione os itens e defina o preço para cada um
+                </p>
+              </div>
+              <button
+                onClick={() => setModalAberto(false)}
+                className="text-gray-400 hover:text-gray-600 text-xl font-bold"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto p-6">
+              {itensEstoqueCarregando ? (
+                <p className="text-sm text-gray-500">
+                  Carregando itens de estoque...
+                </p>
+              ) : itensEstoque.length === 0 ? (
+                <p className="text-sm text-gray-500">
+                  Nenhum item encontrado no estoque.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg border border-gray-200">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
+                        <th className="px-4 py-3 w-10">
+                          <input
+                            type="checkbox"
+                            checked={
+                              itensEstoque.length > 0 &&
+                              itensEstoque.every((i) => itensSelecionados[i.id])
+                            }
+                            onChange={toggleTodos}
+                            className="h-4 w-4 rounded border-gray-300"
+                          />
+                        </th>
+                        <th className="px-4 py-3">Foto</th>
+                        <th className="px-4 py-3">Nome</th>
+                        <th className="px-4 py-3">Categoria</th>
+                        <th className="px-4 py-3">Disponível</th>
+                        <th className="px-4 py-3">Descrição</th>
+                        <th className="px-4 py-3">Preço (R$)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 bg-white">
+                      {itensEstoque.map((item) => (
+                        <tr
+                          key={item.id}
+                          className={`cursor-pointer transition-colors ${
+                            itensSelecionados[item.id]
+                              ? "bg-amber-50"
+                              : "hover:bg-gray-50"
+                          }`}
+                          onClick={() => toggleItem(item.id)}
+                        >
+                          <td className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              checked={!!itensSelecionados[item.id]}
+                              onChange={() => toggleItem(item.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="h-4 w-4 rounded border-gray-300"
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            {item.fotoUrl ? (
+                              <img
+                                src={item.fotoUrl}
+                                alt={item.nome}
+                                className="h-10 w-10 rounded-lg object-cover border border-gray-200"
+                              />
+                            ) : (
+                              <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs">
+                                S/F
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-medium">{item.nome}</td>
+                          <td className="px-4 py-3 text-slate-500">
+                            {item.categoria}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
+                                item.quantidadeDisponivel > 0
+                                  ? "bg-green-50 text-green-700"
+                                  : "bg-red-50 text-red-700"
+                              }`}
+                            >
+                              {item.quantidadeDisponivel} {item.unidade}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <textarea
+                              rows={2}
+                              placeholder={`${item.nome} - ${item.categoria}`}
+                              value={descricoesItens[item.id] ?? ""}
+                              onChange={(e) => {
+                                e.stopPropagation();
+                                atualizarDescItem(item.id, e.target.value);
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              disabled={!itensSelecionados[item.id]}
+                              className="w-48 rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400 resize-none"
+                            />
+                          </td>
+
+
+
+                          <td className="px-4 py-3">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="0.00"
+                              value={precosItens[item.id] || ""}
+                              onChange={(e) => {
+                                e.stopPropagation();
+                                atualizarPrecoItem(item.id, e.target.value);
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              disabled={!itensSelecionados[item.id]}
+                              className="w-24 rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 p-6 border-t">
+              <Button
+                onClick={() => setModalAberto(false)}
+                className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                Cancelar
+              </Button>
+              <Button
+                onClick={enviarItensEstoque}
+                disabled={
+                  enviandoItens ||
+                  !Object.values(itensSelecionados).some(Boolean)
+                }
+                className="px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50"
+              >
+                {enviandoItens
+                  ? "Cadastrando..."
+                  : `Cadastrar ${
+                      Object.values(itensSelecionados).filter(Boolean).length ||
+                      ""
+                    } item(ns) como serviço(is)`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

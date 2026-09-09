@@ -1,8 +1,8 @@
 import { Injectable, Scope } from '@nestjs/common';
 import { createPrismaAbility, Subjects } from '@casl/prisma';
 import { ItemEstoque,Documento,HistoricoEvento, Evento,
-    ItemEvento, ItemEventoInsumo,Mensagem,Organizacao, Pagamento,
-    ParticipanteEvento, ServicoInsumo, Tarefa, Cronograma,Servico, PapelUsuario,UsuarioOrganizacao
+    ItemEvento,Mensagem,Organizacao, Pagamento,
+    ParticipanteEvento, Tarefa, Cronograma,Servico, PapelUsuario,UsuarioOrganizacao
 } from '@prisma/client';
 import { Ability, Abilities, AbilityBuilder } from '@casl/ability';
 import { Usuario } from '@prisma/client';
@@ -14,12 +14,10 @@ export type Recurso = Subjects<{
     HistoricoEvento: HistoricoEvento,
     Evento: Evento,
     ItemEvento: ItemEvento,
-    ItemEventoInsumo: ItemEventoInsumo,
     Mensagem: Mensagem,
     Organizacao: Organizacao,
     Pagamento: Pagamento,
     ParticipanteEvento: ParticipanteEvento,
-    ServicoInsumo: ServicoInsumo,
     Tarefa: Tarefa,
     Cronograma: Cronograma,
     Servico: Servico
@@ -42,9 +40,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         
         can('manage', 'ItemEstoque');
         can('manage', 'Servico');
-        can('manage', 'ServicoInsumo');
         can('manage', 'ItemEvento');
-        can('manage', 'ItemEventoInsumo');
         can('manage', 'Cronograma');
         can('manage', 'Tarefa');
         
@@ -78,9 +74,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 
     can('read', 'ItemEstoque');
     can('read', 'Servico');
-    can('read', 'ServicoInsumo');
     can('read', 'ItemEvento');
-    can('read', 'ItemEventoInsumo');
 
     can('read', 'Pagamento');
     can('create', 'Pagamento');
@@ -93,11 +87,9 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 
     can('manage', 'ItemEvento');
 
-    can('manage', 'ItemEventoInsumo');
 
     can('read', 'Servico');
     can('read', 'ItemEstoque');
-    can('read', 'ServicoInsumo');
 
     can('read', 'Cronograma');
     can('read', 'Tarefa');
@@ -118,12 +110,10 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 
     can('manage', 'Servico');
 
-    can('manage', 'ServicoInsumo');
 
     can('manage', 'ItemEstoque');
 
     can('read', 'ItemEvento');
-    can('read', 'ItemEventoInsumo');
     can('create', 'Documento'); 
     can('read', 'Documento');
     can('read', 'Cronograma');
@@ -146,7 +136,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Mensagem');
     can('update', 'Mensagem');
     can('read', 'ItemEvento');
-    can('read', 'ItemEventoInsumo');
 }
 };
 @Injectable({scope : Scope.REQUEST})

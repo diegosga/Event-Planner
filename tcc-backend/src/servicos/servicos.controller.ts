@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Post, Put, Param } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Post, Put, Param, UseGuards } from '@nestjs/common';
 import { CreateServicoDto } from './dto/servicos.dto';
 import { ServService } from './servicos.service';
+import { AuthGuard } from '../auth/auth.guard';
 
+@UseGuards(AuthGuard)
 @Controller('servicos')
 export class ServController {
     constructor(private readonly servService: ServService) {}

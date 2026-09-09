@@ -5,6 +5,7 @@ import { CriarEvento } from '../Pages/Cliente/CriarEvento'
 import { Login } from '../Pages/Login'
 import { CadastroCliente } from '../Pages/Cliente/CadastroCliente'
 import { CadastroFuncionario } from '../Pages/CadastroFuncionario'
+import { CadastroServico } from '../Pages/CadastroServico'
 import AdmHeader from '../components/Header/ADM/AdmHeader';
 import { AuthContext } from '#hooks/useAuth.jsx';
 import { useContext } from 'react';
@@ -28,7 +29,7 @@ export function RoutesEventos(){
             <Routes>
                 {/* Part em que divido o acesso dos adms dos demais*/}
             
-                <Route element= {<AdmHeader/>}>
+            <Route element= {<AdmHeader/>}>
                 <Route path="registro-estoque" element={
                     <CustomRoute papel={"ADMINISTRADOR"}>
                         
@@ -45,6 +46,12 @@ export function RoutesEventos(){
                     <Route path="cadastrar-funcionario" element={
                     <CustomRoute papel = {"ADMINISTRADOR"}>
                     <CadastroFuncionario />
+                    </CustomRoute>
+                    } />
+
+                    <Route path="cadastrar-servico" element={
+                    <CustomRoute papel = {"ADMINISTRADOR"}>
+                    <CadastroServico />
                     </CustomRoute>
                     } />
                 </Route>

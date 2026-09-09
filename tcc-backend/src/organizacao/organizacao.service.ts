@@ -17,12 +17,11 @@ export class OrganizacaoService {
             throw new UnauthorizedException("Processo não autorizado")
         }
         const id = data.id +1;
-        const criadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        const atualizadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const org = await this.prisma.organizacao.create({ data:{
             ...data,
-            criadoEm,
-            atualizadoEm
+            criadoEm:agora,
+            atualizadoEm:agora
         }
          });
         return org;

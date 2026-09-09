@@ -186,6 +186,7 @@ model Servico {
   precoBase      Decimal         @db.Decimal(12, 2)
   tipo           String
   disponivel     Boolean         @default(true)
+  porPessoa      Boolean
   fotoUrl        String?
   criadoEm       String        
   atualizadoEm   String        

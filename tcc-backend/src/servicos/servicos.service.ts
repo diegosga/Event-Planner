@@ -1,43 +1,100 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { CreateServicoDto } from './dto/servicos.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import dayjs from 'dayjs';
+import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 @Injectable()
 export class ServService {
-    constructor(private prisma: PrismaService) {}
+    private supabase!: SupabaseClient;
+    constructor(private prisma: PrismaService,
+        private casl:CaslAbilityService
+    ) {
+        if (!process.env.SUPABASE_URL || !process.env.SERVICE_ROLE || !process.env.SUPABASE_PUBLISHABLE_KEY) {
+        console.error('❌ ERRO CRÍTICO: Variáveis do Supabase não encontradas no .env!');
+    }
+        this.supabase = createClient(process.env.SUPABASE_URL!, 
+            process.env.SERVICE_ROLE!);
+    }
 
     async create(data: CreateServicoDto) {
+        const perm = this.casl.ability;
+        if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const serv = await this.prisma.servico.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
         return serv;
     }
 
     async createMany(data: CreateServicoDto[]) {
+        const perm = this.casl.ability;
+        if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const serv = await this.prisma.servico.createMany({ data: data.map((d) => ({ ...d, criadoEm: agora, atualizadoEm: agora })) });
         return serv;
     }
 
     async findAll() {
+        const perm = this.casl.ability;
+        if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
         return this.prisma.servico.findMany();
     }
 
     async findOne(id: number) {
+        const perm = this.casl.ability;
+        if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
         return this.prisma.servico.findUnique({ where: { id } });
     }
 
     async delete(id: number) {
-        const serv = await this.prisma.servico.delete({ where: { id } });
-        return serv;
+        try {
+                    const perm = this.casl.ability;
+                        if(!perm.can("delete","Servico")){
+                            throw new UnauthorizedException("Processo não autorizado")
+                        }
+                const item = await this.prisma.servico.findUnique({ where: { id } });
+                if (!item) throw new Error('Servico não encontrado no banco');
+        
+                if (item.fotoUrl) {
+                    const urlParts = item.fotoUrl.split('/storage/v1/object/public/');
+                    
+                    if (urlParts.length >= 2) {
+                        const caminhoTotal = urlParts[1];
+                        const barra = caminhoTotal.indexOf('/');
+                        const bucket = caminhoTotal.substring(0, barra);
+                        const caminho = caminhoTotal.substring(barra + 1);
+                        console.log(`[DEBUG] Bucket: ${bucket}, Caminho: ${caminho}`);
+                        const { data, error } = await this.supabase.storage.from(bucket).remove([caminho]);
+                        if (error) {
+                            throw new Error(`Erro ao deletar a foto do Supabase: ${error.message}`);
+                        }
+                        console.log('Resultado da remoção da foto:', data);
+        
+                    }  
+                } 
+        
+                const itemDeletado = await this.prisma.servico.delete({ where: { id } });
+                return {
+                    sucesso: true,
+                    itemDeletado,
+                };
+        
+            } catch (error: any) {
+                console.error('[DEBUG CATCH]:', error);
+                throw new BadRequestException(`Erro ao deletar: ${error?.message || error}`);
+            }
     }
 
     async update(id: number, data: CreateServicoDto) {
+        const perm = this.casl.ability;
+        if(!perm.can("update","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const serv = await this.prisma.servico.update({ where: { id }, data });
         return serv;
     }
 
     async deleteAll() {
+        const perm = this.casl.ability;
+        if(!perm.can("delete","Servico"))throw new UnauthorizedException("Processo não autorizado");
         return await this.prisma.servico.deleteMany();
     }
 }
