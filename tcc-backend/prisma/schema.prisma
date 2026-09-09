@@ -33,16 +33,6 @@ enum StatusEvento {
   CANCELADO
 }
 
-enum TipoServico {
-  DECORACAO
-  BEBIDA
-  ALIMENTACAO
-  SOM
-  ILUMINACAO
-  CERIMONIAL
-  OUTRO
-}
-
 enum StatusTarefa {
   PENDENTE
   EM_ANDAMENTO
@@ -194,15 +184,15 @@ model Servico {
   nome           String
   descricao      String?
   precoBase      Decimal         @db.Decimal(12, 2)
-  tipo           TipoServico
+  tipo           String
   disponivel     Boolean         @default(true)
   fotoUrl        String?
   criadoEm       String        
   atualizadoEm   String        
 
   organizacao    Organizacao     @relation(fields: [organizacaoId], references: [id])
-  insumos        ServicoInsumo[]
   itensEvento    ItemEvento[]
+  itemEstoque ItemEstoque[]
 
   @@index([organizacaoId])
   @@map("servicos")
@@ -221,26 +211,12 @@ model ItemEstoque {
   atualizadoEm          String        
 
   organizacao           Organizacao     @relation(fields: [organizacaoId], references: [id])
-  servicos              ServicoInsumo[]
-  insumosEvento         ItemEventoInsumo[]
+  servicos              Servico[]
 
   @@index([organizacaoId])
   @@map("itens_estoque")
 }
 
-model ServicoInsumo {
-  id                    Int          @id @default(autoincrement())
-  servicoId             Int
-  itemEstoqueId         Int
-  quantidadeNecessaria  Int
-  unidade               String
-
-  servico               Servico      @relation(fields: [servicoId], references: [id], onDelete: Cascade)
-  itemEstoque           ItemEstoque  @relation(fields: [itemEstoqueId], references: [id])
-
-  @@unique([servicoId, itemEstoqueId])
-  @@map("servico_insumos")
-}
 
 model ItemEvento {
   id                   Int                 @id @default(autoincrement())
@@ -258,27 +234,12 @@ model ItemEvento {
   evento               Evento              @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   servico              Servico             @relation(fields: [servicoId], references: [id])
   fornecedor           Organizacao?        @relation("FornecedorDoItem", fields: [fornecedorId], references: [id])
-  insumos              ItemEventoInsumo[]
-
   @@index([eventoId])
   @@index([servicoId])
   @@index([fornecedorId])
   @@map("itens_evento")
 }
 
-model ItemEventoInsumo {
-  id                    Int          @id @default(autoincrement())
-  itemEventoId          Int
-  itemEstoqueId         Int
-  quantidadePlanejada   Decimal      @db.Decimal(12, 3)
-  unidade               String
-
-  itemEvento            ItemEvento   @relation(fields: [itemEventoId], references: [id], onDelete: Cascade)
-  itemEstoque           ItemEstoque  @relation(fields: [itemEstoqueId], references: [id])
-
-  @@unique([itemEventoId, itemEstoqueId])
-  @@map("item_evento_insumos")
-}
 
 model Cronograma {
   id             Int          @id @default(autoincrement())

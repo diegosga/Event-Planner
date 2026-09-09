@@ -14,7 +14,7 @@ import { AuthContext } from "#hooks/useAuth.jsx";
 const url = "http://localhost:3000";
 
 
-const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 
 
@@ -36,6 +36,7 @@ export function RegistroEstoque() {
   const [sucesso, setSucesso] = useState("");
   const [uploading, setUploading] = useState(false);
   const [fotoPreview, setFotoPreview] = useState(null);
+  const [editando, setEditando] = useState(null);
 
   useEffect(() => {
     if (!token) {
@@ -92,42 +93,141 @@ export function RegistroEstoque() {
 
   };
 
+  const removerFoto = async (fotoUrl) => {
+    if (fotoUrl){
+      const urlParts = fotoUrl.split('/storage/v1/object/public/');
+      if (urlParts.length < 2) return;
+
+      const caminhoTotal = urlParts[1];
+      const barra = caminhoTotal.indexOf('/');
+      if (barra < 0) return;
+
+      const bucket = caminhoTotal.substring(0, barra);
+      const caminho = caminhoTotal.substring(barra + 1);
+      console.log(`[DEBUG] Bucket: ${bucket}, Caminho: ${caminho}`);
+      const {data, error } = await client.storage.from(bucket).remove([caminho]);
+      if (error) {
+        throw new Error(`Erro ao remover a foto antiga: ${error.message}`);
+      }console.log('Resultado da remoção da foto:', data);
+    }
+  };
+
+  const iniciarEdicao = (item) => {
+    setEditando(item);
+    reset({
+      nome: item.nome,
+      categoria: item.categoria,
+      quantidadeTotal: item.quantidadeTotal,
+      quantidadeDisponivel: item.quantidadeDisponivel,
+      unidade: item.unidade,
+    });
+    console.log(item.fotoUrl);
+    setFotoPreview(item.fotoUrl || null);
+    setErro("");
+    setSucesso("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const cancelarEdicao = () => {
+    setEditando(null);
+    reset();
+    setFotoPreview(null);
+    setErro("");
+    setSucesso("");
+  };
+
   const onSubmit = async (data) => {
     setErro("");
     setSucesso("");
-    setUploading(true);
 
     try {
-      let fotoUrl = null;
-      if (data.foto && data.foto[0]) {
-        fotoUrl = await handleUpload(data.foto[0]);
+      if (editando) {
+        setUploading(true);
+        let fotoUrl = editando.fotoUrl;
+
+        if (data.foto && data.foto[0]) {
+          const novaUrl = await handleUpload(data.foto[0]);
+          if (novaUrl) {
+            await removerFoto(fotoUrl);
+            fotoUrl = novaUrl;
+          }
+        }
+
+        const response = await fetch(`${url}/itens-estoque/${editando.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: token,
+          },
+          body: JSON.stringify({
+            organizacaoId: orgId,
+            nome: data.nome,
+            categoria: data.categoria,
+            quantidadeTotal: Number(data.quantidadeTotal),
+            quantidadeDisponivel: Number(data.quantidadeDisponivel),
+            unidade: data.unidade,
+            fotoUrl,
+          }),
+        });
+
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(text || "Erro ao editar item");
+        }
+
+        setEditando(null);
+        setFotoPreview(null);
+        setSucesso("Item atualizado com sucesso!");
+        buscarItens(orgId);
+        reset(
+          {nome: "",
+          categoria: "",
+          quantidadeTotal: "",
+          quantidadeDisponivel: "",
+          unidade: "",
+          foto: null
+        }
+        );
+      } else {
+        let fotoUrl = null;
+        if (data.foto && data.foto[0]) {
+          fotoUrl = await handleUpload(data.foto[0]);
+        }
+
+        const response = await fetch(`${url}/itens-estoque`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" 
+            ,"Authorization": token
+          },
+          body: JSON.stringify({
+            organizacaoId: orgId,
+            nome: data.nome,
+            categoria: data.categoria,
+            quantidadeTotal: Number(data.quantidadeTotal),
+            quantidadeDisponivel: Number(data.quantidadeDisponivel),
+            unidade: data.unidade,
+            fotoUrl,
+          }),
+        });
+
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(text || "Erro ao cadastrar item");
+        }
+
+        setSucesso("Item cadastrado com sucesso!");
+        reset(
+          {nome: "",
+          categoria: "",
+          quantidadeTotal: "",
+          quantidadeDisponivel: "",
+          unidade: "",
+          foto: null
+        }
+        );
+        setFotoPreview(null);
+        buscarItens(orgId);
       }
-
-      const response = await fetch(`${url}/itens-estoque`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" 
-          ,"Authorization": token
-        },
-        body: JSON.stringify({
-          organizacaoId: orgId,
-          nome: data.nome,
-          categoria: data.categoria,
-          quantidadeTotal: Number(data.quantidadeTotal),
-          quantidadeDisponivel: Number(data.quantidadeDisponivel),
-          unidade: data.unidade,
-          fotoUrl,
-        }),
-      });
-
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao cadastrar item");
-      }
-
-      setSucesso("Item cadastrado com sucesso!");
-      reset();
-      setFotoPreview(null);
-      buscarItens(orgId);
     } catch (error) {
       setErro(error.message);
     } finally {
@@ -187,10 +287,14 @@ export function RegistroEstoque() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-xl">Novo Item</CardTitle>
-            <CardDescription>
-              Preencha os campos para cadastrar um item no estoque
-            </CardDescription>
+<CardTitle className="text-xl">
+            {editando ? "Editar Item" : "Novo Item"}
+          </CardTitle>
+          <CardDescription>
+            {editando
+              ? "Altere os campos e salve as alterações do item"
+              : "Preencha os campos para cadastrar um item no estoque"}
+          </CardDescription>
           </CardHeader>
           <CardContent>
             <form
@@ -334,11 +438,26 @@ export function RegistroEstoque() {
                 </div>
               </div>
 
-              <Button type="submit" 
-              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
-              disabled={uploading}>
-                {uploading ? "Registrando..." : "Registrar Item"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="submit" 
+                className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                disabled={uploading}>
+                  {uploading
+                    ? "Salvando..."
+                    : editando
+                    ? "Salvar Alterações"
+                    : "Registrar Item"}
+                </Button>
+                {editando && (
+                  <Button
+                    type="button"
+                    onClick={cancelarEdicao}
+                    className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+                  >
+                    Cancelar
+                  </Button>
+                )}
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -397,7 +516,14 @@ export function RegistroEstoque() {
                           {item.unidade}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex items-center justify-end">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              size="sm"
+                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                              onClick={() => iniciarEdicao(item)}
+                            >
+                              Editar
+                            </Button>
                             <Button
                               size="sm"
                               className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"

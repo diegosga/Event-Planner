@@ -26,8 +26,6 @@ export class AuthGuard implements CanActivate {
 
     const request : Request = context.switchToHttp().getRequest();
     const token = request.headers?.['authorization'];
-    console.log('--- TOKEN RECEBIDO NO BACKEND ---');
-    console.log('Header bruto:', token);
     if(!token)throw new UnauthorizedException("Token não enviado");
       try{
       
