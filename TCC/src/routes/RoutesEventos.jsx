@@ -10,6 +10,7 @@ import AdmHeader from '../components/Header/ADM/AdmHeader';
 import { AuthContext } from '#hooks/useAuth.jsx';
 import { useContext } from 'react';
 import NaoAutorizado from '@/Pages/NaoAutorizado';
+import FornHeader from '#components/Header/FORNECEDOR/FornHeader.jsx';
 
 function CustomRoute ({children, papel}){
     const nav = useNavigate();
@@ -30,7 +31,7 @@ export function RoutesEventos(){
                 {/* Part em que divido o acesso dos adms dos demais*/}
             
             <Route element= {<AdmHeader/>}>
-                <Route path="registro-estoque" element={
+                <Route path="registro-estoque/1" element={
                     <CustomRoute papel={"ADMINISTRADOR"}>
                         
                         <RegistroEstoque />
@@ -49,12 +50,32 @@ export function RoutesEventos(){
                     </CustomRoute>
                     } />
 
-                    <Route path="cadastrar-servico" element={
+                    <Route path="cadastrar-servico/1" element={
                     <CustomRoute papel = {"ADMINISTRADOR"}>
                     <CadastroServico />
                     </CustomRoute>
                     } />
                 </Route>
+
+                {/*FORNECEDOR */}
+                <Route element= {<FornHeader/>}>
+                <Route path="registro-estoque/:orgIdUrl" element={
+                    <CustomRoute papel={"FORNECEDOR"}>
+                        
+                        <RegistroEstoque />
+                    </CustomRoute>
+                    } />
+                
+                <Route path="cadastrar-servico/:orgIdUrl" element={
+                    <CustomRoute papel = {"FORNECEDOR"}>
+                    <CadastroServico />
+                    </CustomRoute>
+                    } />
+                
+                
+                </Route>
+
+
 
                 <Route path="encomendar-evento" element={
                     <CustomRoute papel ={"CLIENTE"}>
@@ -68,7 +89,13 @@ export function RoutesEventos(){
                         <CadastroCliente />
                         </CustomRoute>
                     } />
-                
+
+                <Route path="registro-estoque/:OrgIdUrl" element={
+                    <CustomRoute papel={"FORNECEDOR"}>
+                        
+                        <RegistroEstoque />
+                    </CustomRoute>
+                    } />
                 
                 <Route path="login" element={
                     <Login />} />

@@ -17,6 +17,10 @@ export class ServController {
     async createMany(@Body() data: CreateServicoDto[]) {
         return this.servService.createMany(data);
     }
+    @Get('organizacao/:organizacaoId')
+    async findByOrganizacao(@Param('organizacaoId') organizacaoId: number) {
+        return this.servService.findByOrganizacao(Number(organizacaoId));
+    }
 
     @Get()
     async findAll() {

@@ -8,5 +8,5 @@ Content-Type: application/json
 
 ###
 
-GET http://localhost:3000/organizacoes
+GET http://localhost:3000/auth
 Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFET1IiLCJzdWIiOjIsIm9yZ0lkIjoxLCJpYXQiOjE3ODg3OTI3NDUsImV4cCI6MTc4ODc5NjM0NX0.zhk8EamHqswOTEAkPQhrl9tIObT4VDe4HCAtze3krnI

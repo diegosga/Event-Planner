@@ -11,6 +11,8 @@ import {
 } from "../components/ui/card";
 import { createClient } from '@supabase/supabase-js'
 import { AuthContext } from "#hooks/useAuth.jsx";
+import { useParams } from "react-router-dom";
+
 const url = "http://localhost:3000";
 
 
@@ -20,7 +22,9 @@ const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.V
 
 
 export function RegistroEstoque() {
+  
   const { token,decoded} = useContext(AuthContext);
+  
   const navigate = useNavigate()
   const {
     register,
@@ -38,6 +42,8 @@ export function RegistroEstoque() {
   const [fotoPreview, setFotoPreview] = useState(null);
   const [editando, setEditando] = useState(null);
 
+  const { orgId: orgIdUrl } = useParams();
+
   useEffect(() => {
     if (!token) {
       navigate("/login");
@@ -49,6 +55,8 @@ export function RegistroEstoque() {
       return;
     }
     setOrgId(decoded.orgId);
+    console.log(String(orgIdUrl) !== String(decoded.orgId));
+    
     buscarItens(decoded.orgId);
   }, []);
 

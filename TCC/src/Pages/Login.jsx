@@ -12,19 +12,22 @@ export function Login() {
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
-  const{token,setToken,setRole, role, loading,setDecoded} =useContext(AuthContext);
+  const{token,setToken,setRole, role, loading,setDecoded, decoded} =useContext(AuthContext);
   
-  const ROTAS_POR_CARGO = {
-    ADMINISTRADOR: "/registro-estoque",
+  const ROTAS_POR_CARGO= (orgId) => {
+    return{
+    ADMINISTRADOR: `/registro-estoque/${orgId}`,
     CLIENTE: "/encomendar-evento",
-    //    FAZER ISSO PRAS OUTRAS ROLES
+    FORNECEDOR: `/registro-estoque/${orgId}`,
+    }//    FAZER ISSO PRAS OUTRAS ROLES
   }
-  useEffect(()=>{
-    if(token&&role&&!loading){
-      navigate(ROTAS_POR_CARGO[role]||"/login")
-      
-    }
-  },[token, role, loading])
+  
+ useEffect(()=>{
+  if(token&&role&&!loading&&decoded){
+    navigate(ROTAS_POR_CARGO(decoded.orgId)[role]||"/login")
+          
+      }
+    },[token, role, loading,decoded])
 
   function decodificarToken(token) {
   try {
@@ -70,6 +73,7 @@ export function Login() {
       setDecoded(decode);
       setToken(result.token);
       setRole(decode.cargo);
+      
       //criar condicional pra navigate, dependendo do cargo do usuario, cada redirecionamento
       //com seu proprio header e permissoes de acesso
      

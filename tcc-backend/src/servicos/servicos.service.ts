@@ -46,6 +46,14 @@ export class ServService {
         return this.prisma.servico.findUnique({ where: { id } });
     }
 
+    async findByOrganizacao(organizacaoId: number) {
+        const perm = this.casl.ability;
+                if(!perm.can("read","Servico")){
+                    throw new UnauthorizedException("Processo não autorizado")
+                }
+        return this.prisma.servico.findMany({ where: { organizacaoId } });
+    }
+
     async delete(id: number) {
         try {
                     const perm = this.casl.ability;

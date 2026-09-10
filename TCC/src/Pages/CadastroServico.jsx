@@ -11,7 +11,7 @@ import {
 } from "../components/ui/card";
 import { createClient } from "@supabase/supabase-js";
 import { AuthContext } from "#hooks/useAuth.jsx";
-
+import { useParams } from "react-router-dom";
 const url = "http://localhost:3000";
 const client = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -47,6 +47,8 @@ export function CadastroServico() {
   const [enviandoItens, setEnviandoItens] = useState(false);
   const [descricoesItens, setDescricoesItens] = useState({});
 
+  const { orgId: orgIdUrl } = useParams();
+
   useEffect(() => {
     if (!token) {
       navigate("/login");
@@ -57,13 +59,13 @@ export function CadastroServico() {
       return;
     }
     setOrgId(decoded.orgId);
-    buscarServicos();
+    buscarServicos(decoded.orgId);
   }, []);
 
-  const buscarServicos = async () => {
+  const buscarServicos = async (id) => {
     setErro("");
     try {
-      const response = await fetch(`${url}/servicos`, {
+      const response = await fetch(`${url}/servicos/organizacao/${id}`, {
         headers: { Authorization: token },
       });
       if (!response.ok) throw new Error("Erro ao buscar serviços");
@@ -171,7 +173,7 @@ export function CadastroServico() {
         setEditando(null);
         setSucesso("Serviço atualizado com sucesso!");
         limparForm();
-        buscarServicos();
+        buscarServicos(orgId);
       } else {
         let fotoUrl = null;
         if (data.foto && data.foto[0]) {
@@ -203,7 +205,7 @@ export function CadastroServico() {
 
         setSucesso("Serviço cadastrado com sucesso!");
         limparForm();
-        buscarServicos();
+        buscarServicos(orgId);
       }
     } catch (error) {
       setErro(error.message);
@@ -272,7 +274,7 @@ export function CadastroServico() {
         throw new Error(text || "Erro ao excluir serviço");
       }
       setSucesso("Serviço excluído com sucesso!");
-      buscarServicos();
+      buscarServicos(orgId);
       limparForm();
       setEditando(null);
     } catch (error) {
@@ -411,7 +413,7 @@ export function CadastroServico() {
         `${itensParaEnviar.length} item(ns) cadastrado(s) como serviço(is) com sucesso!`
       );
       setModalAberto(false);
-      buscarServicos();
+      buscarServicos(orgId);
     } catch (error) {
       setErro(error.message);
     } finally {
