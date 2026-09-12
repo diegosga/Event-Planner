@@ -2,11 +2,16 @@ POST http://localhost:3000/auth/login
 Content-Type: application/json
 
 {
-    "email": "admin@exemplo.com",
+    "email": "admin@teste.com",
     "senha": "teste"
 }
 
 ###
 
-GET http://localhost:3000/auth
+GET http://localhost:3000/itens-evento
 Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFET1IiLCJzdWIiOjIsIm9yZ0lkIjoxLCJpYXQiOjE3ODg3OTI3NDUsImV4cCI6MTc4ODc5NjM0NX0.zhk8EamHqswOTEAkPQhrl9tIObT4VDe4HCAtze3krnI
+
+
+###
+GET http://localhost:3000/eventos
+Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkNMSUVOVEUiLCJzdWIiOjUsImlhdCI6MTc4OTE3Mzg2MywiZXhwIjoxNzg5MTc3NDYzfQ.gqCzEEVUBc2RtKQc9UQUcCi9slscm7RU1RFDGONyse8

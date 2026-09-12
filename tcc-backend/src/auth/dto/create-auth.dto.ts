@@ -14,8 +14,8 @@ export class UsuarioResponseDto {
   papel!: PapelUsuario;
   
   @IsString()
-  @IsOptional()
-  documento?: string | null;
+  
+  documento!: string;
   
   @IsOptional()
   contato?: string | null;

@@ -43,21 +43,12 @@ export function CadastroServico() {
   const [modalAberto, setModalAberto] = useState(false);
   const [itensEstoqueCarregando, setItensEstoqueCarregando] = useState(false);
   const [itensSelecionados, setItensSelecionados] = useState({});
-  const [precosItens, setPrecosItens] = useState({});
   const [enviandoItens, setEnviandoItens] = useState(false);
-  const [descricoesItens, setDescricoesItens] = useState({});
 
   const { orgId: orgIdUrl } = useParams();
 
   useEffect(() => {
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    if (!decoded.orgId) {
-      navigate("/login");
-      return;
-    }
+   
     setOrgId(decoded.orgId);
     buscarServicos(decoded.orgId);
   }, []);
@@ -285,16 +276,25 @@ export function CadastroServico() {
   const abrirModalEstoque = () => {
     setModalAberto(true);
     setItensSelecionados({});
-    setPrecosItens({});
-    setDescricoesItens({});
     buscarItensEstoque();
   };
 
-  const toggleItem = (itemId) => {
-    setItensSelecionados((prev) => ({
-      ...prev,
-      [itemId]: !prev[itemId],
-    }));
+  const toggleItem = (item) => {
+    setItensSelecionados((prev) => {
+      if (prev[item.id]) {
+        const copia = { ...prev };
+        delete copia[item.id];
+        return copia;
+      }
+      return {
+        ...prev,
+        [item.id]: {
+          item,
+          precoBase: item.precoBase,
+          descricao: item.descricao
+        },
+      };
+    });
   };
 
   const toggleTodos = () => {
@@ -305,19 +305,14 @@ export function CadastroServico() {
     );
   };
 
-  const atualizarPrecoItem = (itemId, preco) => {
-    setPrecosItens((prev) => ({
+  const atualizarCampo = (itemId, campo, valor) => {
+    setItensSelecionados((prev) => ({
       ...prev,
-      [itemId]: preco,
+      [itemId]: {...prev[itemId], [campo]:valor},
     }));
   };
 
-  const atualizarDescItem = (itemId, descricao) => {
-    setDescricoesItens((prev) => ({
-      ...prev,
-      [itemId]: descricao,
-    }));
-  };
+
 
   async function downloadProdtoServ(item) {
     const urlParts = item.fotoUrl.split('/storage/v1/object/public/');
@@ -361,10 +356,11 @@ export function CadastroServico() {
         .filter((item) => itensSelecionados[item.id]);
 
         itensParaEnviar = await Promise.all(itensFiltrados.map(async (item) => {
+          const valores = itensSelecionados[item.id];
           const fotoUrl = await downloadProdtoServ(item);
-          const preco = Number(precosItens[item.id]);
-          const descricoes = descricoesItens[item.id];
-          
+          const preco = Number(valores.precoBase);
+          const descricoes = valores.descricao;
+          console.log(item);
           if (!preco || preco <= 0) {
             throw new Error(
               `Informe um preço válido para o item "${item.nome}"`
@@ -786,21 +782,24 @@ export function CadastroServico() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 bg-white">
-                      {itensEstoque.map((item) => (
+                      {itensEstoque.map((item) =>{
+                      const sel = itensSelecionados[item.id];
+                      return (
+                        
                         <tr
                           key={item.id}
                           className={`cursor-pointer transition-colors ${
-                            itensSelecionados[item.id]
+                            sel
                               ? "bg-amber-50"
                               : "hover:bg-gray-50"
                           }`}
-                          onClick={() => toggleItem(item.id)}
+                          onClick={() => toggleItem(item)}
                         >
                           <td className="px-4 py-3">
                             <input
                               type="checkbox"
-                              checked={!!itensSelecionados[item.id]}
-                              onChange={() => toggleItem(item.id)}
+                              checked={!!sel}
+                              onChange={() => toggleItem(item)}
                               onClick={(e) => e.stopPropagation()}
                               className="h-4 w-4 rounded border-gray-300"
                             />
@@ -838,13 +837,13 @@ export function CadastroServico() {
                             <textarea
                               rows={2}
                               placeholder={`${item.nome} - ${item.categoria}`}
-                              value={descricoesItens[item.id] ?? ""}
+                              value={sel?.descricao ?? ""}
                               onChange={(e) => {
                                 e.stopPropagation();
-                                atualizarDescItem(item.id, e.target.value);
+                                atualizarCampo(item.id,"descricao", e.target.value);
                               }}
                               onClick={(e) => e.stopPropagation()}
-                              disabled={!itensSelecionados[item.id]}
+                              disabled={!sel}
                               className="w-48 rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400 resize-none"
                             />
                           </td>
@@ -857,18 +856,19 @@ export function CadastroServico() {
                               min="0"
                               step="0.01"
                               placeholder="0.00"
-                              value={precosItens[item.id] || ""}
+                              value={sel?.precoBase}
                               onChange={(e) => {
                                 e.stopPropagation();
-                                atualizarPrecoItem(item.id, e.target.value);
+                                atualizarCampo(item.id,"precoBase", e.target.value);
+                                console.log(sel.precoBase);
                               }}
                               onClick={(e) => e.stopPropagation()}
-                              disabled={!itensSelecionados[item.id]}
+                              disabled={!sel}
                               className="w-24 rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
                             />
                           </td>
                         </tr>
-                      ))}
+                      )})}
                     </tbody>
                   </table>
                 </div>

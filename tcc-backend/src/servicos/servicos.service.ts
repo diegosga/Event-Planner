@@ -37,7 +37,13 @@ export class ServService {
     async findAll() {
         const perm = this.casl.ability;
         if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
-        return this.prisma.servico.findMany();
+        return this.prisma.servico.findMany(
+      {include: {
+            organizacao:true
+                
+            }
+        
+        });
     }
 
     async findOne(id: number) {

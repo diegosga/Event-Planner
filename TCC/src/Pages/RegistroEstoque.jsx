@@ -45,15 +45,6 @@ export function RegistroEstoque() {
   const { orgId: orgIdUrl } = useParams();
 
   useEffect(() => {
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    
-    if (!decoded.orgId) {
-      navigate("/login");
-      return;
-    }
     setOrgId(decoded.orgId);
     console.log(String(orgIdUrl) !== String(decoded.orgId));
     

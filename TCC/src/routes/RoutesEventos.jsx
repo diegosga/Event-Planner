@@ -1,4 +1,4 @@
-import {BrowserRouter, Route, Routes,Navigate, useLocation, useNavigate} from 'react-router-dom';
+import {BrowserRouter, Route, Routes,Navigate} from 'react-router-dom';
 import {RegistroEstoque} from '../Pages/RegistroEstoque';
 import {Organizacoes} from '../Pages/Organizacoes';
 import { CriarEvento } from '../Pages/Cliente/CriarEvento'
@@ -13,14 +13,11 @@ import NaoAutorizado from '@/Pages/NaoAutorizado';
 import FornHeader from '#components/Header/FORNECEDOR/FornHeader.jsx';
 
 function CustomRoute ({children, papel}){
-    const nav = useNavigate();
     const {token, role, loading} =useContext(AuthContext);
-    const location = useLocation();
-    console.log(!token&& !loading&& role!=papel);
-    if(!token&& !loading&& role!=papel){
-    nav("/login");
-   }
-    
+    if(loading) return null;
+    if(!token || (papel && role!==papel)){
+        return <Navigate to="/login" replace/>
+    }
     return children;
 }
 
@@ -85,9 +82,7 @@ export function RoutesEventos(){
                     } />
                 
                 <Route path="cadastrar-cliente" element={
-                    <CustomRoute>
                         <CadastroCliente />
-                        </CustomRoute>
                     } />
 
                 <Route path="registro-estoque/:OrgIdUrl" element={

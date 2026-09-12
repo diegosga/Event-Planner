@@ -31,7 +31,7 @@ export class AuthGuard implements CanActivate {
       
         const payload = this.JwtService.verify<{
         orgId:number,
-        role:PapelUsuario,
+        cargo:PapelUsuario,
         sub:number
         }>
       (token, {algorithms:['HS256'], secret: process.env.JWT_SECRET});

@@ -26,7 +26,11 @@ export class AuthService {
           const criadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const atualizadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const usuario_existe= await this.findUser(UsuarioResponseDto.email);
-          if(usuario_existe) throw new Error("Um usuário com essas credenciais já existe");
+          const doc = UsuarioResponseDto.documento;
+          const usuario_doc = await this.findUserDoc(doc);
+          //debug ok?
+          if(usuario_existe || usuario_doc) throw new Error("Um usuário com essas credenciais já existe");
+
           const novaConta = await this.prisma.usuario.create({ data:{
             ...UsuarioResponseDto,
             senhaHash,
@@ -41,6 +45,17 @@ export class AuthService {
           console.error(`Erro ao cadastrar: ${error}`)
         }
       }
+
+      async findUserDoc(documento:string){
+      return await this.prisma.usuario.findUnique({
+        where:{
+          documento
+          
+        },
+      
+  
+      })
+    }
   
       async findUser(email:string){
       return await this.prisma.usuario.findUnique({
@@ -67,11 +82,20 @@ export class AuthService {
   }
 
   async validar(login:LoginDTO){
+    let token;
     const usuario = await this.findUser(login.email);
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
     const senhaValida = await compare(login.senha, usuario.senhaHash);
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
-    const token = this.JwtService.sign({cargo: usuario.papel, sub: usuario.id, orgId: usuario.vinculos[0].organizacaoId});
+    if(usuario.vinculos?.[0]?.organizacaoId)
+      token = this.JwtService.sign({cargo: usuario.papel, 
+    sub: usuario.id, 
+    orgId: usuario.vinculos[0].organizacaoId}
+    ,{secret: process.env.JWT_SECRET , algorithm: "HS256"}
+  );
+    else token = this.JwtService.sign({cargo:usuario.papel,
+      sub:usuario.id
+    },{secret: process.env.JWT_SECRET , algorithm: "HS256"})
     
     return {token};
   }

@@ -1,369 +1,779 @@
-import {EventosCarousel} from "../../components/carousel/index"
-import { useEffect, useState, useMemo } from "react";
-import {set, useForm} from "react-hook-form";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { jwtDecode } from "jwt-decode";
+import dayjs from "dayjs";
+import { createClient } from "@supabase/supabase-js";
+import { AuthContext } from "#hooks/useAuth.jsx";
+import { Button } from "../../components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../../components/ui/card";
 import "./CriarEventos.css";
-import {Card, CardHeader, CardTitle, CardDescription} from "../../components/ui/card";
-import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, useCarousel } from "../../components/ui/carousel";
-import plantaBaixa from "../../assets/fotos/planta_baixa_residencial.png";
-//ARRUMAR A LOGICA DOS SERVIÇOS DE SOMAR OS VALORES A QUANTIDADE TOTAL E DEPOIS
-//APLICAR ÀS OUTRAS DIVS
+
+const API_URL = "http://localhost:3000";
+const CONTRATOS_BUCKET = "Contrato";
+
+
+
+import fotoSalao1 from "../../assets/fotos/salao-para-casamento.jpg";
+import fotoSalao2 from "../../assets/fotos/images.jpg";
+import fotoSalao3 from "../../assets/fotos/6-1024x640.webp";
+import fotoFallback from "../../assets/fotos/salao-para-casamento.jpg";
+
+const FOTOS_CASA_EVENTOS = [
+  { src: fotoSalao1, alt: "Salão principal decorado para casamento", legenda: "Salão Principal" },
+  { src: fotoSalao2, alt: "Espaço amplo para eventos", legenda: "Espaço para Eventos" },
+  { src: fotoSalao3, alt: "Salão de festas iluminado", legenda: "Salão de Festas" },
+];
+
+const LOCAIS_PREDEFINIDOS = [
+  "Salão Principal",
+  "Salão Pequeno",
+  "Área Externa / Jardim",
+  "Espaço Gourmet",
+  "Terraço",
+  "Outro (descrever nas observações)",
+];
+
+const inputCls =
+  "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none";
+
+function extrairClienteId(token, decoded) {
+  const sub = decoded?.sub ?? (() => {
+    try {
+      return token ? jwtDecode(token)?.sub : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const id = Number(sub);
+  return Number.isFinite(id) && id > 0 ? id : null;
+}
+
+function gerarContratoHTML({ evento, itens, valorTotal, emitidoEm }) {
+  const linhas = itens
+    .map(
+      (i) => `
+      <tr>
+        <td>${i.descricao}</td>
+        <td>${i.quantidade} ${i.unidade}</td>
+        <td>R$ ${Number(i.precoUnitario).toFixed(2)}</td>
+        <td>R$ ${Number(i.valorTotal).toFixed(2)}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><title>Contrato — ${evento.nome}</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 40px; color: #1e293b; }
+  h1 { font-size: 22px; } table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px; font-size: 13px; text-align: left; }
+  th { background: #f1f5f9; } .total { font-size: 16px; margin-top: 16px; font-weight: bold; }
+  .meta { font-size: 13px; color: #475569; }
+</style></head>
+<body>
+  <h1>Proposta / Contrato de Evento — ${evento.nome}</h1>
+  <p class="meta">Emitido em ${emitidoEm}</p>
+  <p><strong>Local:</strong> ${evento.local}</p>
+  <p><strong>Data:</strong> ${evento.dataEvento} &nbsp; <strong>Horário:</strong> ${evento.horarioInicio} – ${evento.horarioTermino}</p>
+  <p><strong>Convidados:</strong> ${evento.quantidadeConvidados}</p>
+  <p><strong>Acessibilidade:</strong> ${evento.necessidadeAcessibilidade || "—"}</p>
+  <p><strong>Observações:</strong> ${evento.observacao || "—"}</p>
+  <table><thead><tr><th>Serviço</th><th>Qtd.</th><th>Preço unit.</th><th>Total</th></tr></thead>
+  <tbody>${linhas || '<tr><td colspan="4">Nenhum item</td></tr>'}</tbody></table>
+  <p class="total">Valor total proposto: R$ ${Number(valorTotal).toFixed(2)}</p>
+</body></html>`;
+}
 
 export function CriarEvento() {
+  const { token, decoded } = useContext(AuthContext);
 
-
-  const url ="http://localhost:3000";
-  const [serv,setServ]=useState([]);
-  const [prod, setProd] = useState([]);
-  let quantidadeItens = 0;
-  
-  
-  useEffect(()=>{
-    const fetchServ = async ()=>{
-    try {
-      const response = await fetch(`${url}/servicos`);
-      if(!response.ok)throw new Error("Erro ao buscar estoque");
-      const data = await response.json();
-      setServ(data);
-    } catch (error) {
-      console.error("Erro ao carregar estoque: ", error.message);
-
+  const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  {
+  global:{
+    headers:{
+      Authorization: token 
     }
   }
-  const fetchProd = async ()=>{
-    try {
-      const response = await fetch(`${url}/prod`);
-      if(!response.ok)throw new Error("Erro ao buscar estoque");
-      const data = await response.json();
-      setProd(data);
-      
-    } catch (error) {
-      console.error("Erro ao carregar estoque: ", error.message);
-
-    }
   }
-    fetchServ();
-    fetchProd();
+);
 
-  },[])
-
-  const { register, handleSubmit, setValue, watch } = useForm({
+  const {
+    register,
+    handleSubmit,
+    watch,
+    reset,
+    formState: { errors },
+  } = useForm({
     defaultValues: {
-      servico:{
-        nome:"Aluguel do espaço",
-        valor_total: 4500,
-        origem:"proprietario"
+      nome: "",
+      qtd_conv: "",
+      local: LOCAIS_PREDEFINIDOS[0],
+      dataEvento: "",
+      hora_inicio: "",
+      hora_termino: "",
+      acessibilidade: "",
+      observacao: "",
+    },
+  });
 
-      },
-      valor:4500
-  }});
-  const valorBase = watch("valor");
-  const servicosContratados = watch("servico") || {};
-  const decoracoesContratadas = watch("decoracao") || {};
-  const bebidasContratadas = watch("bebida") || {};
+  const [servicos, setServicos] = useState([]);
+  const [carregandoServicos, setCarregandoServicos] = useState(true);
+  const [selecionados, setSelecionados] = useState({});
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [sucesso, setSucesso] = useState("");
+  const [contratoUrl, setContratoUrl] = useState("");
+  const [fotoAtual, setFotoAtual] = useState(0);
 
-  const valorTotalCalculado = useMemo(() => {
-    let total = Number(valorBase) || 0;
 
-    // Soma serviços
-    Object.values(servicosContratados).forEach((s) => {
-      if (s?.valor_total) {
-        total += Number(s.valor_total) || 0;
+  useEffect(() => {
+    const id = setInterval(
+      () => setFotoAtual((prev) => (prev + 1) % FOTOS_CASA_EVENTOS.length),
+      4000
+    );
+    return () => clearInterval(id);
+  }, []);
+
+  const qtdConvidados = Number(watch("qtd_conv")) || 0;
+
+  useEffect(() => {
+    const buscarServicos = async () => {
+      setCarregandoServicos(true);
+      try {
+        const response = await fetch(`${API_URL}/servicos`, {
+          headers: token ? { Authorization: token } : {},
+        });
+        if (!response.ok) throw new Error("Erro ao buscar serviços");
+        const data = await response.json();
+        setServicos(Array.isArray(data) ? data.filter((s) => s.disponivel !== false) : []);
+      } catch (e) {
+        setErro(e.message);
+      } finally {
+        setCarregandoServicos(false);
       }
-    });
-
-    // Soma decorações
-    Object.values(decoracoesContratadas).forEach((d) => {
-      if (d?.valor_total) {
-        total += Number(d.valor_total) || 0;
-      }
-    });
-
-    // Soma bebidas
-    Object.values(bebidasContratadas).forEach((b) => {
-      if (b?.valor_total) {
-        total += Number(b.valor_total) || 0;
-      }
-    });
-
-    return total;
-  }, [valorBase, servicosContratados, decoracoesContratadas, bebidasContratadas]);
-
-const totalItens = useMemo(() => {
-    let count = 0;
-
-    Object.values(servicosContratados).forEach((s) => {
-      if (s) count += Number(s.quantidade) || 0;
-    });
-
-    Object.values(decoracoesContratadas).forEach((d) => {
-      if (d?.quantidade) count += Number(d.quantidade) || 0;
-    });
-
-    Object.values(bebidasContratadas).forEach((b) => {
-      if (b?.quantidade) count += Number(b.quantidade) || 0;
-    });
-
-    return count;
-  }, [servicosContratados, decoracoesContratadas, bebidasContratadas]);
-
-
-
-  const onSubmit = async(data) => {
-    /*try {
-      const response = await fetch(`${url}/eventos`,{
-        method:"POST",
-        headers:{
-          "Content-Type": "application/json",
-        },
-        body:JSON.stringify(data),
-      })
-    } catch (error) {
-      console.log("Não foi possível organizar o evento", error.message);
-    }*/
-   const payload = {
-      ...data,
-      valor: valorTotalCalculado,
     };
-    console.log("Dados do Evento:", payload);
+    buscarServicos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const toggleServico = (servico) => {
+    setSelecionados((prev) => {
+      if (prev[servico.id]) {
+        const copia = { ...prev };
+        delete copia[servico.id];
+        return copia;
+      }
+      return {
+        ...prev,
+        [servico.id]: {
+          servico,
+          quantidade: 1,
+          unidade: servico.porPessoa ? "pessoa" : "un",
+          descricao: "",
+        },
+      };
+    });
   };
 
+  const atualizarItem = (id, campo, valor) => {
+    setSelecionados((prev) => ({
+      ...prev,
+      [id]: { ...prev[id], [campo]: valor },
+    }));
+  };
 
+  const itensCalculados = useMemo(
+    () =>
+      Object.values(selecionados).map(({ servico, quantidade, unidade, descricao }) => {
+        const qtd = Math.max(0, Number(quantidade) || 0);
+        const precoUnitario = Number(servico.precoBase) || 0;
+        const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : 1;
+        const valorTotal = precoUnitario * qtd * multiplicador;
+        return {
+          servicoId: servico.id,
+          fornecedorId: servico.organizacaoId,
+          descricao: descricao?.trim() ? descricao.trim() : servico.nome,
+          quantidade: qtd,
+          unidade: unidade || "un",
+          precoUnitario,
+          valorTotal,
+        };
+      }),
+    [selecionados, qtdConvidados]
+  );
+
+  // Valor Total do evento (valorProposto): soma em tempo real dos serviços.
+  const valorProposto = useMemo(
+    () => itensCalculados.reduce((acc, i) => acc + i.valorTotal, 0),
+    [itensCalculados]
+  );
+
+  const uploadContrato = async (html) => {
+    const nomeArquivo = `contratos/contrato-${Date.now()}.html`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const { error } = await supabase.storage
+      .from(CONTRATOS_BUCKET)
+      .upload(nomeArquivo, blob, { contentType: "text/html", upsert: true });
+    if (error) throw new Error(`Falha no upload do contrato: ${error.message}`);
+    const { data } = await supabase.storage.from(CONTRATOS_BUCKET).
+    createSignedUrl(nomeArquivo,30 * 24 * 60 * 60);
+    return data.signedUrl;
+  };
+
+  const onSubmit = async (data) => {
+    setErro("");
+    setSucesso("");
+    setContratoUrl("");
+
+    const clienteId = extrairClienteId(token, decoded);
+    if (!clienteId) {
+      setErro("Sessão inválida: não foi possível identificar o cliente (sub do token).");
+      return;
+    }
+    if (itensCalculados.length === 0) {
+      setErro("Selecione pelo menos um serviço para o evento.");
+      return;
+    }
+    if (data.hora_inicio && data.hora_termino && data.hora_termino <= data.hora_inicio) {
+      setErro("O horário de término deve ser posterior ao horário de início.");
+      return;
+    }
+
+    setEnviando(true);
+    try {
+      const agora = dayjs().format("DD/MM/YYYY HH:mm:ss");
+      const dataEventoFmt = dayjs(data.dataEvento).format("YYYY-MM-DD");
+
+      // Pré-monta os itens (sem eventoId) para gerar o contrato antes de persistir.
+      const itensBase = itensCalculados.map((i) => ({
+        servicoId: i.servicoId,
+        fornecedorId: Number(i.fornecedorId) ,
+        descricao: i.descricao,
+        quantidade: i.quantidade,
+        unidade: i.unidade,
+        precoUnitario: i.precoUnitario,
+        total: i.valorTotal,
+        criadoEm: agora,
+      }));
+
+      const eventoResumo = {
+        nome: data.nome,
+        local: data.local,
+        dataEvento: dataEventoFmt,
+        horarioInicio: data.hora_inicio,
+        horarioTermino: data.hora_termino,
+        quantidadeConvidados: Number(data.qtd_conv),
+        necessidadeAcessibilidade: data.acessibilidade || "",
+        observacao: data.observacao || "",
+      };
+
+      const contratoHtml = gerarContratoHTML({
+        evento: eventoResumo,
+        itens: itensCalculados,
+        valorTotal: valorProposto,
+        emitidoEm: agora,
+      });
+      const urlContrato = await uploadContrato(contratoHtml);
+      setContratoUrl(urlContrato);
+
+      // A. Criação do evento principal.
+      // "valorProposta" (com T) é o nome do campo no backend; o backend
+      // gera criadoEm/atualizadoEm automaticamente (enviamos junto por
+      // compatibilidade com o contrato do prompt).
+      const eventoPayload = {
+        clienteId,
+        nome: data.nome,
+        quantidadeConvidados: Number(data.qtd_conv),
+        local: data.local,
+        dataEvento: dataEventoFmt,
+        horarioInicio: data.hora_inicio,
+        horarioTermino: data.hora_termino,
+        necessidadeAcessibilidade: data.acessibilidade || "",
+        status: "RASCUNHO",
+        observacao: data.observacao || "",
+        valorProposto: Number(valorProposto.toFixed(2)),
+        contratoUrl: urlContrato,
+        criadoEm: agora,
+        atualizadoEm: agora,
+      };
+
+      const respEvento = await fetch(`${API_URL}/eventos`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: token } : {}),
+        },
+        body: JSON.stringify(eventoPayload),
+      });
+      if (!respEvento.ok) {
+        const text = await respEvento.text();
+        throw new Error(text || "Erro ao criar o evento");
+      }
+      const eventoCriado = await respEvento.json();
+      const eventoId = Number(eventoCriado.id);
+      if (!Number.isFinite(eventoId)) throw new Error("API não retornou o id do evento criado.");
+
+      // B. Vinculação dos itens/serviços (uma requisição por item, pois
+      // o endpoint POST /itens-evento persiste um item por vez).
+      await Promise.all(
+        itensBase.map(async (item) => {
+          const resp = await fetch(`${API_URL}/itens-evento`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: token } : {}),
+            },
+            body: JSON.stringify({ ...item, eventoId }),
+          });
+          if (!resp.ok) {
+            const text = await resp.text();
+            throw new Error(text || `Erro ao vincular o item "${item.descricao}"`);
+          }
+          return resp.json();
+        })
+      );
+
+      setSucesso(`Evento #${eventoId} criado com sucesso! Contrato disponível.`);
+      reset();
+      setSelecionados({});
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   return (
-  <div>
-    <HeaderEvento valorTotal = {valorTotalCalculado} qtdItens = {totalItens}></HeaderEvento>
-  <form onSubmit={handleSubmit(onSubmit)} className="max-w-7xl mx-auto space-y-12 bg-white p-8 rounded-2xl shadow-xl border border-slate-100">
-  <EventosCarousel /> 
-  
-  <label htmlFor="clientNome" >Digite seu nome</label> 
-  <input id="clientNome" type="text" {...register("nome")} />
-
-  <label htmlFor="clientDoc">Digite seu documento</label>
-  <input type="text" id="clientDoc" placeholder="Documento do cliente" {...register("documento")} />
-  
-  <label htmlFor="eventDate">Data do evento</label>
-  <input type="date" id="eventDate" {...register("data")} />
-  <label htmlFor="conv">Quantidade de convidados</label>
-  <input type="number" id="conv" {...register("qtd_pessoas")} />
-  
-  <label htmlFor="servicos">Quais serviços deseja contratar?</label>
-
-  <div id="servicos"className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 ">
-
-    {serv.map((s)=>{
-    const atual = watch(`servico.${s.id}`);
-    const qtd = atual?.quantidade || 0;
-    const conv = watch ("qtd_pessoas")
-    {
-        
-        return(
-        
-        <Card key={s.id}>
-          <Carousel>
-
-            <CarouselContent>
-              {s.foto.map((f, index) => (
-                <CarouselItem key={index}>
-                  <img src={f} alt={`${s.nome} - ${index + 1}`} />
-                </CarouselItem>
-              ))}
-            </CarouselContent>
-
-          </Carousel>
+    <div className="min-h-screen bg-gray-50 px-4 py-8">
+      {/* Barra fixa no topo com o valor proposto */}
+      <div className="max-w-5xl mx-auto mb-4 sticky top-2 z-20">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-4 shadow-lg text-white">
+          <div>
+            <p className="text-xs uppercase tracking-widest text-amber-100">
+              Valor proposto
+            </p>
+            <p className="text-3xl font-extrabold">
+              R$ {valorProposto.toFixed(2)}
+            </p>
+            <p className="text-xs text-amber-100">
+              {itensCalculados.length === 0
+                ? "Nenhum serviço selecionado"
+                : `${itensCalculados.length} ${
+                    itensCalculados.length === 1 ? "serviço" : "serviços"
+                  } selecionado(s)${
+                    qtdConvidados > 0 ? ` · ${qtdConvidados} convidados` : ""
+                  }`}
+            </p>
+          </div>
           
-        {
-        
-         s.qtd_bool&&(
-          <>
-          <CardHeader>
-            <CardTitle>{s.nome}</CardTitle>
-            <CardDescription>R$ {parseFloat(s.preco).toFixed(2)} por unidade</CardDescription>
-          </CardHeader>
-          <input type="number" min="0"value={qtd} onChange={(e)=>
-          {
-            const quantidade = Number(e.target.value);
-            if(quantidade>0){
-              setValue(`servico.${s.id}`,{
-                nome: s.nome,
-                quantidade: quantidade,
-                valor_total: s.preco*quantidade,
-                origem: s.origem
-              });
+        </div>
+      </div>
 
-            }else{
-              setValue(`servico.${s.id}`, undefined);
-            }
-          }
-          }/></>
-         )}
-         {
-         !s.qtd_bool&&(
-         <>
-         <CardHeader>
-            <CardTitle>{s.nome}</CardTitle>
-            <CardDescription>R$ {parseFloat(s.preco).toFixed(2)}</CardDescription>
-          </CardHeader>
-         <input type="checkbox"
-          id={`serv-${s.nome}`}
-          onChange={(e) => {
-            if (e.target.checked) {
-              setValue(`servico.${s.id}`, {
-                nome: s.nome,
-                valor_total: s.preco,
-                origem: s.origem
-              });
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        className="max-w-5xl mx-auto space-y-6 bg-white p-6 rounded-2xl shadow-xl border border-slate-100"
+      >
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">Criar Evento</h1>
+          <p className="text-sm text-gray-500">
+            Preencha os dados, selecione os serviços e envie a solicitação.
+          </p>
+        </div>
 
-            }
-            else{
-              setValue(`servico.${s.id}`, undefined);
-              
-            }
-          }}
+        {erro && (
+          <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200">
+            {erro}
+          </div>
+        )}
+        {sucesso && (
+          <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
+            {sucesso}
+            {contratoUrl && (
+              <a
+                href={contratoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="block mt-1 text-amber-700 underline"
+              >
+                Ver contrato gerado
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* Carrossel com fotos genéricas da casa de eventos — antes do formulário */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+          <div className="relative">
+            <img
+              src={FOTOS_CASA_EVENTOS[fotoAtual].src}
+              alt={FOTOS_CASA_EVENTOS[fotoAtual].alt}
+              className="h-64 sm:h-80 w-full object-cover transition-all duration-500"
             />
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-10">
+              <p className="text-white text-lg font-bold">
+                {FOTOS_CASA_EVENTOS[fotoAtual].legenda}
+              </p>
+              <p className="text-white/80 text-xs">
+                Conheça nossos espaços — escolha o local ideal para seu evento
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Foto anterior"
+              onClick={() =>
+                setFotoAtual(
+                  (prev) =>
+                    (prev - 1 + FOTOS_CASA_EVENTOS.length) %
+                    FOTOS_CASA_EVENTOS.length
+                )
+              }
+              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 text-white w-10 h-10 text-xl hover:bg-black/70"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              aria-label="Próxima foto"
+              onClick={() =>
+                setFotoAtual((prev) => (prev + 1) % FOTOS_CASA_EVENTOS.length)
+              }
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 text-white w-10 h-10 text-xl hover:bg-black/70"
+            >
+              ›
+            </button>
+          </div>
+          <div className="flex items-center justify-center gap-2 bg-slate-50 py-3">
+            {FOTOS_CASA_EVENTOS.map((f, idx) => (
+              <button
+                key={f.legenda}
+                type="button"
+                aria-label={`Ir para ${f.legenda}`}
+                onClick={() => setFotoAtual(idx)}
+                className={`h-2.5 rounded-full transition-all ${
+                  idx === fotoAtual
+                    ? "w-8 bg-amber-500"
+                    : "w-2.5 bg-slate-300 hover:bg-slate-400"
+                }`}
+              />
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-2 p-2 bg-slate-50 pt-0">
+            {FOTOS_CASA_EVENTOS.map((f, idx) => (
+              <button key={f.legenda} type="button" onClick={() => setFotoAtual(idx)}>
+                <img
+                  src={f.src}
+                  alt={f.alt}
+                  className={`h-16 sm:h-20 w-full object-cover rounded-lg border-2 transition ${
+                    idx === fotoAtual
+                      ? "border-amber-500 ring-2 ring-amber-200"
+                      : "border-transparent opacity-70 hover:opacity-100"
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
 
-            </>)}
-            
-
-        
-        
-          {
-          s.por_pessoa&&s.qtd_bool&&(
-            <>
-             <CardHeader>
-            <CardTitle>{s.nome}</CardTitle>
-            <CardDescription>R$ {parseFloat(s.preco).toFixed(2)} por unidade</CardDescription>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xl">Dados do evento</CardTitle>
+            <CardDescription>Informações básicas da solicitação</CardDescription>
           </CardHeader>
-             <input type="checkbox"
-          id={`serv-${s.nome}`}
-          onChange={(e) => {
-            if (e.target.checked) {
-              setValue(`servico.${s.id}`, {
-                nome: s.nome,
-                qtd_conv: conv,
-                valor_total: s.preco*conv,
-                origem: s.origem
-              });
+          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2 sm:col-span-2">
+              <label htmlFor="nome" className="text-sm font-medium">
+                Nome do Evento
+              </label>
+              <input
+                id="nome"
+                type="text"
+                placeholder="Ex: Aniversário de 50 anos"
+                className={inputCls}
+                {...register("nome", { required: "Nome é obrigatório" })}
+              />
+              {errors.nome && (
+                <span className="text-red-500 text-xs">{errors.nome.message}</span>
+              )}
+            </div>
 
-            }
-            else{
-              setValue(`servico.${s.id}`, undefined);
-              
-            }
-          }}
-            /> 
+            <div className="space-y-2">
+              <label htmlFor="qtd_conv" className="text-sm font-medium">
+                Número de Convidados
+              </label>
+              <input
+                id="qtd_conv"
+                type="number"
+                min="1"
+                placeholder="Ex: 100"
+                className={inputCls}
+                {...register("qtd_conv", {
+                  required: "Informe a quantidade de convidados",
+                  min: { value: 1, message: "Mínimo de 1 convidado" },
+                })}
+              />
+              {errors.qtd_conv && (
+                <span className="text-red-500 text-xs">{errors.qtd_conv.message}</span>
+              )}
+            </div>
 
-            </>)}
-          
+            <div className="space-y-2">
+              <label htmlFor="local" className="text-sm font-medium">
+                Local do Evento
+              </label>
+              <select id="local" className={inputCls} {...register("local", { required: true })}>
+                {LOCAIS_PREDEFINIDOS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          
-          
-          
-      </Card>
-     
-      )
-      
-      
-     
-}})
-  }
-  
-  </div>
-  <label htmlFor="detalhes_evento">Detalhes do evento</label>
-  <textarea id="detalhes_evento"  {...register("detalhes")}></textarea>
-  
-  
-  <img src={plantaBaixa} className="w-200 items-center mx-auto"alt="Planta baixa do local" />
+            <div className="space-y-2">
+              <label htmlFor="dataEvento" className="text-sm font-medium">
+                Data do Evento
+              </label>
+              <input
+                id="dataEvento"
+                type="date"
+                className={inputCls}
+                {...register("dataEvento", { required: "Data é obrigatória" })}
+              />
+              {errors.dataEvento && (
+                <span className="text-red-500 text-xs">{errors.dataEvento.message}</span>
+              )}
+            </div>
 
-  <label htmlFor="selectedDecorations">Decorações disponíveis</label>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label htmlFor="hora_inicio" className="text-sm font-medium">
+                  Horário de Início
+                </label>
+                <input
+                  id="hora_inicio"
+                  type="time"
+                  className={inputCls}
+                  {...register("hora_inicio", { required: "Início é obrigatório" })}
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="hora_termino" className="text-sm font-medium">
+                  Horário de Término
+                </label>
+                <input
+                  id="hora_termino"
+                  type="time"
+                  className={inputCls}
+                  {...register("hora_termino", { required: "Término é obrigatório" })}
+                />
+              </div>
+            </div>
 
-  <div id="selectedDecorations" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 ">
-    {prod.filter(p => p.decoracaoBool).map((p) => {
-      const atual = watch(`decoracao.${p.id}`);
-      const qtd = atual?.quantidade || 0;
-      return (
-      <div key={p.id}>
-        <Card>
-        <img src={p.foto} alt={p.nome} />
-        <CardHeader>
-          <CardTitle>{p.nome}</CardTitle>
-        </CardHeader>
-        <input type="number" id={`prod-${p.nome}`} value={qtd} onChange={e=>{
-          const quantidade = Number(e.target.value);
-          if(quantidade>0){
-            setValue(`decoracao.${p.id}`,{
-              nome:p.nome,
-              quantidade: quantidade,
-              valor_total: p.preco*quantidade
-            })
+            <div className="space-y-2 sm:col-span-2">
+              <label htmlFor="acessibilidade" className="text-sm font-medium">
+                Acessibilidade
+              </label>
+              <textarea
+                id="acessibilidade"
+                rows={3}
+                placeholder="Descreva necessidades de acessibilidade (rampa, intérprete de Libras, etc.)"
+                className={inputCls}
+                {...register("acessibilidade")}
+              />
+            </div>
 
-          }else{
-              setValue(`decoracao.${p.id}`, undefined);
-            }
-        }}/>
-        <textarea id={`prod-${p.nome}-notes`} placeholder="Notas sobre a decoração" {...register(`decoracao.${p.id}.notas`)}></textarea>
-
+            <div className="space-y-2 sm:col-span-2">
+              <label htmlFor="observacao" className="text-sm font-medium">
+                Observações
+              </label>
+              <textarea
+                id="observacao"
+                rows={3}
+                placeholder="Notas adicionais sobre o evento"
+                className={inputCls}
+                {...register("observacao")}
+              />
+            </div>
+          </CardContent>
         </Card>
-        
-        
-      </div>
-    )})}
-  </div>
-  
-  
-  <label htmlFor="bebida">Escolha as bebidas</label>
-  <div id="bebida" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 ">
-    {
-    prod.filter(p => p.bebidaBool).map((p) =>{
-      const atual = watch(`bebida.${p.id}`);
-      const qtd = atual?.quantidade || 0;
-      return (
-      <div key={p.id}>
+
         <Card>
-        <img src={p.foto} alt={p.nome} />
-        <CardHeader>
-          <CardTitle>{p.nome}</CardTitle>
-        </CardHeader>
-        <input type="number" id={`prod-${p.nome}`} value={qtd} onChange={e=>{
-          const quantidade = Number(e.target.value);
-          if(quantidade>0){
-            setValue(`bebida.${p.id}`,{
-              nome:p.nome,
-              quantidade: quantidade,
-              valor_total: p.preco*quantidade
-            })
- 
-          }else{
-              setValue(`bebida.${p.id}`, undefined);
-            }
-        }}/>
- 
+          <CardHeader>
+            <CardTitle className="text-xl">Serviços</CardTitle>
+            <CardDescription>
+              Selecione os serviços e defina quantidade/unidade. O valor total é
+              calculado em tempo real.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {carregandoServicos ? (
+              <p className="text-sm text-gray-500">Carregando serviços...</p>
+            ) : servicos.length === 0 ? (
+              <p className="text-sm text-gray-500">Nenhum serviço disponível.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {servicos.map((s) => {
+                  const sel = selecionados[s.id];
+                  const calc = itensCalculados.find((i) => i.servicoId === s.id);
+                  const foto = s.fotoUrl || fotoFallback;
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => toggleServico(s)}
+                      className={`cursor-pointer overflow-hidden rounded-2xl border-2 bg-white shadow-md transition-all hover:shadow-xl hover:-translate-y-0.5 ${
+                        sel
+                          ? "border-amber-500 ring-2 ring-amber-200"
+                          : "border-slate-200"
+                      }`}
+                    >
+                      {/* Foto em destaque — campo grande */}
+                      <div className="relative">
+                        <img
+                          src={foto}
+                          alt={s.nome}
+                          onError={(e) => {
+                            e.currentTarget.src = fotoFallback;
+                          }}
+                          className="h-52 w-full object-cover"
+                        />
+                        <span
+                          className={`absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-bold shadow ${
+                            sel
+                              ? "bg-amber-500 text-white"
+                              : "bg-black/60 text-white"
+                          }`}
+                        >
+                          {sel ? "✓ Selecionado" : s.tipo || "Serviço"}
+                        </span>
+                        {s.porPessoa && (
+                          <span className="absolute top-3 right-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 shadow">
+                            por pessoa
+                          </span>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-4 pt-8 pb-3">
+                          <p className="text-white text-lg font-bold leading-tight">
+                            {s.nome}
+                          </p>
+                          <p className="text-white/80 text-xs">
+                            {s.organizacao?.nome || "Fornecedor"}
+                          </p>
+                        </div>
+                      
 
-        
-        <textarea id={`prod-${p.nome}-notes`} placeholder="Notas sobre a bebida" {...register(`bebida.${p.id}.notas`)}></textarea>
+                      {/* Corpo do card */}
+                      <div
+                        className={`p-4 space-y-3 ${sel ? "bg-amber-50/60" : ""}`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-between">
+                          <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!sel}
+                              onChange={() => toggleServico(s)}
+                              className="h-5 w-5 accent-amber-500"
+                            />
+                            Incluir serviço
+                          </label>
+                          <span className="text-sm font-bold text-slate-800">
+                            R$ {Number(s.precoBase).toFixed(2)}
+                            {s.porPessoa ? (
+                              <span className="font-normal text-slate-500"> /pessoa</span>
+                            ) : null}
+                          </span>
+                        </div>
 
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <span className="text-xs font-medium text-slate-600">
+                              Qtd.
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              disabled={!sel}
+                              value={sel?.quantidade ?? 1}
+                              onChange={(e) =>
+                                atualizarItem(s.id, "quantidade", e.target.value)
+                              }
+                              className="w-full rounded-lg border border-gray-300 p-2 text-sm disabled:bg-gray-100"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <span className="text-xs font-medium text-slate-600">
+                              Unidade
+                            </span>
+                            <input
+                              type="text"
+                              disabled={!sel}
+                              value={sel?.unidade ?? "un"}
+                              onChange={(e) =>
+                                atualizarItem(s.id, "unidade", e.target.value)
+                              }
+                              className="w-full rounded-lg border border-gray-300 p-2 text-sm disabled:bg-gray-100"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-xs font-medium text-slate-600">
+                            Especifique os detalhes do serviço
+                          </span>
+                          <textarea
+                            rows={3}
+                            disabled={!sel}
+                            value={sel?.descricao ?? ""}
+                            placeholder={
+                              `Ex: Detalhes do serviço ${s.nome}...`
+                            }
+                            onChange={(e) =>
+                              atualizarItem(s.id, "descricao", e.target.value)
+                            }
+                            className="w-full rounded-lg border border-gray-300 p-2 text-sm resize-y focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100"
+                          />
+                        </div>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-slate-200 pt-3">
+                          <span className="text-xs text-slate-500">Subtotal</span>
+                          <span className="text-base font-extrabold text-amber-700">
+                            {calc ? `R$ ${calc.valorTotal.toFixed(2)}` : "—"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end">
+              <p className="text-lg font-bold text-slate-800">
+                Valor Total: R$ {valorProposto.toFixed(2)}
+              </p>
+            </div>
+          </CardContent>
         </Card>
-        
-        
-      </div>
-    )})}
-  </div>
-    <div id="pagamento">
-  <label htmlFor="payment">Forma de pagamento</label>
-  <select id="payment" 
-  className="rounded-lg border border-gray-500 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white m-0.5" 
-  {...register("forma_pagamento")}>
-    <option value="boleto">Boleto</option>
-    <option value="pix">Pix</option>
-    <option value="cartao">Cartão</option>
-  </select>
-  <label htmlFor="installments">Número de parcelas</label>
-  <input type="number" id="installments" placeholder="Número de parcelas" {...register("parcelas")} />
-  <button onClick={() => handleSubmit}>Gerar contrato</button>
-</div>
-  
-  </form>
-  </div>
+
+        <Button
+            type="button"
+            disabled={enviando}
+            onClick={handleSubmit(onSubmit)}
+            className="bg-white text-amber-700 hover:bg-amber-50 font-bold shadow"
+          >
+            {enviando ? "Enviando..." : "Solicitar evento"}
+          </Button>
+      </form>
+    </div>
   );
-    
-
 }

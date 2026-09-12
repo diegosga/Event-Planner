@@ -1,12 +1,14 @@
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { useContext } from "react";
-import { Link, Outlet } from "react-router-dom";
-import { useNavigate,useParams } from "react-router-dom";
+import { Link, Navigate, Outlet, useNavigate } from "react-router-dom";
 export default function FornHeader() {
 
-  const{setToken, decoded} = useContext(AuthContext);
-  const orgId = decoded.orgId;
+  const{logout, decoded, loading} = useContext(AuthContext);
+  const navigate = useNavigate();
+  if(!decoded) return <Navigate to="/login" replace/>;
   
+  const orgId = decoded.orgId;
+
   console.log(orgId)
   return (
 
@@ -27,8 +29,8 @@ export default function FornHeader() {
             Cadastrar Serviço
           </Link>
           <button onClick={()=>{
-            localStorage.removeItem("token");
-            setToken(null);
+            logout();
+            navigate("/login");
             }
           }
           className="px-4 py-2 text-sm font-medium text-red-500 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"

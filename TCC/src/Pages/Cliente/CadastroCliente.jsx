@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../../components/ui/card";
-
+import { jwtDecode } from "jwt-decode";
 const url = "http://localhost:3000";
 
 export function CadastroCliente() {
@@ -12,6 +12,63 @@ export function CadastroCliente() {
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const navigate = useNavigate();
+  const{token,setToken,setRole, role, loading,setDecoded, decoded} =useContext(AuthContext);
+
+  function decodificarToken(token) {
+    try {
+      if (!token) {
+        throw new Error("Token não encontrado no localStorage.");
+      }
+      else{
+        return jwtDecode(token);
+       
+      }
+    } catch (error) {
+        console.error("Token inválido:", error);
+    }
+  }
+
+  const login = async (email, senha) =>{
+    try {
+      const response = await fetch(`${url}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email,
+          senha: senha,
+        }),
+      });
+      const text = await response.text();
+      const result = text ? JSON.parse(text) : {};
+
+      if (!response.ok) {
+        
+        throw new Error(response.message || "Credenciais inválidas");
+      }
+      if (!result.token) {
+      throw new Error("Resposta da API não contém o token JWT.");
+    }
+      console.log("Resposta da API:", text); 
+      console.log("Status da resposta:", response.status);
+      
+      localStorage.setItem("token", result.token);
+      const decode=  decodificarToken(result.token);
+      setDecoded(decode);
+      setToken(result.token);
+      setRole(decode.cargo);
+  }
+  catch (error) {
+      setErro(error.message);
+    }
+}
+
+useEffect(()=>{
+  if(token&&role&&!loading&&decoded){
+    navigate("/encomendar-evento")
+          
+      }
+    },[token, role, loading,decoded])
+
 
 
   const onSubmit = async (data) => {
@@ -31,20 +88,12 @@ export function CadastroCliente() {
         }),
       });
 
-      const text = await response.text();
-      const result = text ? JSON.parse(text) : {};
+      await login(data.email, data.senha)
 
       if (!response.ok) {
         throw new Error(result.message || text || "Erro ao cadastrar");
       }
 
-      if (!result.token) {
-        throw new Error("Resposta da API não contém o token JWT.");
-      }
-
-      localStorage.setItem("token", result.token);
-      setSucesso("Conta criada e login realizado com sucesso!");
-      setTimeout(() => navigate("/"), 1500);
     } catch (error) {
       setErro(error.message);
     }
