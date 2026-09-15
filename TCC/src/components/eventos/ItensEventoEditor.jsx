@@ -9,7 +9,7 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
   const [servicosDisponiveis, setServicosDisponiveis] = useState([]);
   const [servicoSelecionado, setServicoSelecionado] = useState("");
   const [erro, setErro] = useState("");
-
+  const [desc, setDesc] = useState("");
   useEffect(() => {
     if (!editable) return;
     // Chamada real: GET /servicos — catálogo para adicionar novos itens.
@@ -75,7 +75,8 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
           eventoId,
           servicoId: servico.id,
           fornecedorId: servico.organizacaoId,
-          descricao: servico.nome,
+          nome: servico.nome,
+          descricao: desc,
           quantidade: 1,
           unidade: servico.porPessoa ? "pessoa" : "un",
           precoUnitario: Number(servico.precoBase),
@@ -84,6 +85,7 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
       });
       onItensChange([...itens, novo]);
       setServicoSelecionado("");
+      setDesc("")
     } catch (err) {
       setErro(err.message || "Erro ao adicionar item.");
     }
@@ -114,7 +116,7 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
               {itens.map((item) => (
                 <tr key={item.id}>
                   <td className="px-4 py-3">
-                    <p className="font-medium">{item.servico.nome}</p>
+                    <p className="font-medium">{item.nome}</p>
                     <p className="text-xs text-slate-500">{item.unidade}</p>
                   </td>
                   <td className="px-4 py-3">
@@ -180,7 +182,19 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
                 {s.nome} — R$ {Number(s.precoBase).toFixed(2)}
               </option>
             ))}
+            
           </select>
+          {servicoSelecionado!== ""&&(
+              <textarea
+              rows={3}
+              disabled={!servicoSelecionado}
+              value={desc}
+              placeholder={
+              `Ex: Detalhes do serviço`
+              }
+              onChange={e=>setDesc(e.target.value)}
+            ></textarea>
+            )}
           <button
             type="button"
             onClick={adicionarItem}

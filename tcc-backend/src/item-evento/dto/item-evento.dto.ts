@@ -15,6 +15,11 @@ export class CreateItemEventoDto {
     @IsInt()
     fornecedorId?: number;
 
+    @IsOptional()
+    @IsString()
+    @Length(2, 255)
+    nome?: string;
+
     @IsString()
     @Length(2, 255)
     descricao!: string;

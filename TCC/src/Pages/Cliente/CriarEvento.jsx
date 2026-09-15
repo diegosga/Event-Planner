@@ -150,7 +150,6 @@ export function CriarEvento() {
       }
     };
     buscarServicos();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const toggleServico = (servico) => {
@@ -271,13 +270,13 @@ export function CriarEvento() {
         observacao: data.observacao || "",
       };
 
-      const contrato = <gerarContrato 
-      evento ={eventoResumo}
-      itens = {itensCalculados}
-      valorTotal = {valorProposto}
-      emitidoEm = {agora}
-      />
-      
+      const contrato = gerarContrato({
+        evento: eventoResumo,
+        itens: itensCalculados,
+        valorTotal: valorProposto,
+        emitidoEm: agora,
+      });
+
       const urlContrato = await uploadContrato(contrato);
       setContrato(contrato);
 

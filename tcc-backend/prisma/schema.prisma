@@ -23,8 +23,6 @@ enum StatusVinculo {
 
 enum StatusEvento {
   RASCUNHO
-  SOLICITACAO_ENVIADA
-  EM_ANALISE
   AGUARDANDO_APROVACAO
   CONTRATADO
   EM_PLANEJAMENTO
@@ -222,6 +220,7 @@ model ItemEvento {
   eventoId             Int
   servicoId            Int
   fornecedorId         Int?
+  nome                 String?
   descricao            String
   quantidade           Int             
   unidade              String

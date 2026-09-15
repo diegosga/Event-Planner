@@ -2,12 +2,7 @@
 // no schema do Prisma). Todos os componentes de lista/detalhe de eventos
 // devem importar daqui em vez de duplicar essas listas/condicionais.
 
-export const FASE_PROPOSTA = [
-  "RASCUNHO",
-  "SOLICITACAO_ENVIADA",
-  "EM_ANALISE",
-  "AGUARDANDO_APROVACAO",
-];
+export const FASE_PROPOSTA = ["RASCUNHO", "AGUARDANDO_APROVACAO"];
 
 export const FASE_EXECUCAO = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO"];
 
@@ -33,10 +28,26 @@ export function canEditEvento(status) {
   return !FASE_FINALIZADA.includes(status);
 }
 
+// Máquina de estados do evento. Espelha as transições validadas no backend
+// (EventosService.update) — qualquer novo botão de ação na UI deve checar
+// esse mapa antes de oferecer a transição, para não mostrar uma ação que o
+// backend vai rejeitar.
+export const TRANSICOES_VALIDAS = {
+  RASCUNHO: ["AGUARDANDO_APROVACAO", "CANCELADO"],
+  AGUARDANDO_APROVACAO: ["CONTRATADO", "CANCELADO"],
+  CONTRATADO: ["EM_PLANEJAMENTO", "CANCELADO"],
+  EM_PLANEJAMENTO: ["EM_EXECUCAO", "CANCELADO"],
+  EM_EXECUCAO: ["ENCERRADO", "CANCELADO"],
+  ENCERRADO: [],
+  CANCELADO: [],
+};
+
+export function podeTransicionar(statusAtual, statusNovo) {
+  return Boolean(TRANSICOES_VALIDAS[statusAtual]?.includes(statusNovo));
+}
+
 export const STATUS_LABELS = {
   RASCUNHO: "Rascunho",
-  SOLICITACAO_ENVIADA: "Solicitação enviada",
-  EM_ANALISE: "Em análise",
   AGUARDANDO_APROVACAO: "Aguardando aprovação",
   CONTRATADO: "Contratado",
   EM_PLANEJAMENTO: "Em planejamento",

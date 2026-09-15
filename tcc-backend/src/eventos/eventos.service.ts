@@ -1,12 +1,27 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateEventoDto } from './dto/eventos.dto';
+import { StatusEvento } from '@prisma/client';
 import dayjs from 'dayjs';
 
 export interface FiltrosEventos {
     clienteId?: number;
     participanteUsuarioId?: number;
 }
+
+// Máquina de estados do evento. Espelhada em TCC/src/lib/eventoFase.js
+// (TRANSICOES_VALIDAS) para a UI poder decidir quais ações mostrar, mas a
+// validação de verdade é sempre feita aqui, já que o endpoint PUT /eventos/:id
+// aceita qualquer subconjunto de campos e não deve permitir pular fases.
+const TRANSICOES_VALIDAS: Record<StatusEvento, StatusEvento[]> = {
+    RASCUNHO: ['AGUARDANDO_APROVACAO', 'CANCELADO'],
+    AGUARDANDO_APROVACAO: ['CONTRATADO', 'CANCELADO'],
+    CONTRATADO: ['EM_PLANEJAMENTO', 'CANCELADO'],
+    EM_PLANEJAMENTO: ['EM_EXECUCAO', 'CANCELADO'],
+    EM_EXECUCAO: ['ENCERRADO', 'CANCELADO'],
+    ENCERRADO: [],
+    CANCELADO: [],
+};
 
 @Injectable()
 export class EventosService {
@@ -62,6 +77,15 @@ export class EventosService {
     }
 
     async update(id: number, data: CreateEventoDto) {
+        if (data.status) {
+            const atual = await this.prisma.evento.findUnique({ where: { id }, select: { status: true } });
+            if (!atual) throw new NotFoundException('Evento não encontrado.');
+            if (data.status !== atual.status && !TRANSICOES_VALIDAS[atual.status].includes(data.status)) {
+                throw new BadRequestException(
+                    `Transição de status inválida: ${atual.status} -> ${data.status}.`,
+                );
+            }
+        }
         const eventos = await this.prisma.evento.update({ where: { id }, data });
         return eventos;
     }
