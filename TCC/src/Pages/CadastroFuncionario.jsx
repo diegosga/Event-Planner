@@ -68,7 +68,7 @@ const{token, role, loading} =useContext(AuthContext);
       }
 
       setSucesso("Funcionário cadastrado com sucesso!");
-      setTimeout(() => navigate("/login"), 1500);
+      setTimeout(() => navigate("/"), 1500);
     } catch (error) {
       setErro(error.message);
     }
@@ -215,7 +215,7 @@ const{token, role, loading} =useContext(AuthContext);
             </Button>
             <div className="text-sm text-gray-500">
               Já tem uma conta?{" "}
-              <Link to="/login" className="text-amber-600 hover:underline">
+              <Link to="/" className="text-amber-600 hover:underline">
                 Faça login
               </Link>
             </div>

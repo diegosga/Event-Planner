@@ -8,8 +8,8 @@ export class CreateTarefaDto {
     cronogramaId!: number;
 
     @IsString()
-    @Length(2, 150)
-    nome!: string;
+    @Length(2, 500)
+    descricao!: string;
 
     @IsOptional()
     @Type(() => Number)

@@ -1,7 +1,7 @@
 import { Injectable, Scope } from '@nestjs/common';
 import { createPrismaAbility, Subjects } from '@casl/prisma';
 import { ItemEstoque,Documento,HistoricoEvento, Evento,
-    ItemEvento,Mensagem,Organizacao, Pagamento,
+    ItemEvento,Organizacao, Pagamento,
     ParticipanteEvento, Tarefa, Cronograma,Servico, PapelUsuario,UsuarioOrganizacao
 } from '@prisma/client';
 import { Ability, Abilities, AbilityBuilder } from '@casl/ability';
@@ -14,7 +14,6 @@ export type Recurso = Subjects<{
     HistoricoEvento: HistoricoEvento,
     Evento: Evento,
     ItemEvento: ItemEvento,
-    Mensagem: Mensagem,
     Organizacao: Organizacao,
     Pagamento: Pagamento,
     ParticipanteEvento: ParticipanteEvento,
@@ -45,7 +44,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('manage', 'Tarefa');
         
         can('read', 'HistoricoEvento');
-        can('manage', 'Mensagem');
         can('read', 'Documento');
         can('create', 'Documento');
         can('create', 'Pagamento');
@@ -68,8 +66,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 
     can('read', 'HistoricoEvento');
     can('create', 'HistoricoEvento');
-    can('read', 'Mensagem');
-    can('create', 'Mensagem');
     can('read', 'Documento');
 
     can('read', 'ItemEstoque');
@@ -94,8 +90,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Cronograma');
     can('read', 'Tarefa');
     can('read', 'HistoricoEvento');
-    can('create', 'Mensagem');
-    can('read', 'Mensagem');
 
     can('read', 'Documento');
     can('update', 'Documento');
@@ -119,8 +113,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Cronograma');
     can('read', 'Tarefa');
     can('read', 'HistoricoEvento');
-    can('create', 'Mensagem');
-    can('read', 'Mensagem');
     can('create', 'Pagamento');
     can('read', 'Pagamento');
   },
@@ -133,8 +125,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('update', 'Tarefa');
     can('read', 'HistoricoEvento');
     can('update', 'HistoricoEvento');
-    can('read', 'Mensagem');
-    can('update', 'Mensagem');
     can('read', 'ItemEvento');
 }
 };

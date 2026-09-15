@@ -34,6 +34,13 @@ export default function AdmHeader() {
           >
             Cadastrar Serviço
           </Link>
+
+          <Link
+            to="/eventos"
+            className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            Acompanhar Eventos
+          </Link>
           <button onClick={()=>{
             localStorage.removeItem("token");
             setToken(null);

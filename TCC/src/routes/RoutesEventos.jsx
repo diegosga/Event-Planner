@@ -1,7 +1,9 @@
-import {BrowserRouter, Route, Routes,Navigate} from 'react-router-dom';
+import {BrowserRouter, Route, Routes,Navigate, Outlet} from 'react-router-dom';
 import {RegistroEstoque} from '../Pages/RegistroEstoque';
 import {Organizacoes} from '../Pages/Organizacoes';
 import { CriarEvento } from '../Pages/Cliente/CriarEvento'
+import { ListaEventos } from '../Pages/Eventos/ListaEventos'
+import { DetalheEvento } from '../Pages/Eventos/DetalheEvento'
 import { Login } from '../Pages/Login'
 import { CadastroCliente } from '../Pages/Cliente/CadastroCliente'
 import { CadastroFuncionario } from '../Pages/CadastroFuncionario'
@@ -11,14 +13,25 @@ import { AuthContext } from '#hooks/useAuth.jsx';
 import { useContext } from 'react';
 import NaoAutorizado from '@/Pages/NaoAutorizado';
 import FornHeader from '#components/Header/FORNECEDOR/FornHeader.jsx';
-
+import ClienteHeader from '#components/Header/CLIENTE/ClienteHeader.jsx';
 function CustomRoute ({children, papel}){
     const {token, role, loading} =useContext(AuthContext);
     if(loading) return null;
-    if(!token || (papel && role!==papel)){
-        return <Navigate to="/login" replace/>
+    const papeisPermitidos = Array.isArray(papel) ? papel : papel ? [papel] : null;
+    if(!token || (papeisPermitidos && !papeisPermitidos.includes(role))){
+        return <Navigate to="/" replace/>
     }
     return children;
+}
+
+// "/eventos" é compartilhado por vários cargos, então o header exibido
+// depende do cargo logado em vez de ficar preso a uma única rota pai.
+function EventosLayout(){
+    const {role} = useContext(AuthContext);
+    if(role==="ADMINISTRADOR") return <AdmHeader/>;
+    if(role==="FORNECEDOR") return <FornHeader/>;
+    if(role==="CLIENTE") return <ClienteHeader/>;
+    return <Outlet/>;
 }
 
 export function RoutesEventos(){
@@ -51,7 +64,12 @@ export function RoutesEventos(){
                     <CustomRoute papel = {"ADMINISTRADOR"}>
                     <CadastroServico />
                     </CustomRoute>
+
+                    
                     } />
+                   
+                    
+
                 </Route>
 
                 {/*FORNECEDOR */}
@@ -73,14 +91,33 @@ export function RoutesEventos(){
                 </Route>
 
 
-
+                <Route element= {<ClienteHeader/>}>
                 <Route path="encomendar-evento" element={
                     <CustomRoute papel ={"CLIENTE"}>
                     <CriarEvento />
                     </CustomRoute>
-                    
                     } />
-                
+                </Route>
+
+                {/* Acompanhar eventos: uma única rota compartilhada por vários
+                    cargos. O EventosLayout escolhe o header certo (ou nenhum,
+                    no caso do ORGANIZADOR) de acordo com o cargo logado — a
+                    própria página decide o que mostrar/editar com base no
+                    cargo (decoded.cargo) e no id (decoded.sub) do token. */}
+                <Route element={<EventosLayout/>}>
+                <Route path="eventos" element={
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR"]}>
+                    <ListaEventos />
+                    </CustomRoute>
+                    } />
+
+                <Route path="eventos/:id" element={
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR"]}>
+                    <DetalheEvento />
+                    </CustomRoute>
+                    } />
+                </Route>
+
                 <Route path="cadastrar-cliente" element={
                         <CadastroCliente />
                     } />
@@ -92,7 +129,7 @@ export function RoutesEventos(){
                     </CustomRoute>
                     } />
                 
-                <Route path="login" element={
+                <Route path="/" element={
                     <Login />} />
                 <Route path = "*" element={<NaoAutorizado/>}/>
            

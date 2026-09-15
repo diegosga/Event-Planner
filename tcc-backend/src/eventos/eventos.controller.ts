@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { EventosService } from './eventos.service';
 import { CreateEventoDto } from './dto/eventos.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
@@ -13,9 +13,18 @@ export class EventosController {
         return this.eventosService.create(data);
     }
 
+    // ?clienteId=  -> eventos de um cliente específico (tela do Cliente)
+    // ?participanteUsuarioId= -> eventos em que o usuário participa (tela de Fornecedor/Técnico)
+    // sem query params -> todos os eventos (tela de Organizador/Administrador)
     @Get()
-    async findAll() {
-        return this.eventosService.findAll();
+    async findAll(
+        @Query('clienteId') clienteId?: string,
+        @Query('participanteUsuarioId') participanteUsuarioId?: string,
+    ) {
+        return this.eventosService.findAll({
+            clienteId: clienteId ? Number(clienteId) : undefined,
+            participanteUsuarioId: participanteUsuarioId ? Number(participanteUsuarioId) : undefined,
+        });
     }
 
     @Get(':id')

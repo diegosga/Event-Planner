@@ -5,7 +5,7 @@ export default function FornHeader() {
 
   const{logout, decoded, loading} = useContext(AuthContext);
   const navigate = useNavigate();
-  if(!decoded) return <Navigate to="/login" replace/>;
+  if(!decoded) return <Navigate to="/" replace/>;
   
   const orgId = decoded.orgId;
 
@@ -28,9 +28,16 @@ export default function FornHeader() {
           >
             Cadastrar Serviço
           </Link>
+
+          <Link
+            to="/eventos"
+            className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            Acompanhar Eventos
+          </Link>
           <button onClick={()=>{
             logout();
-            navigate("/login");
+            navigate("/");
             }
           }
           className="px-4 py-2 text-sm font-medium text-red-500 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"

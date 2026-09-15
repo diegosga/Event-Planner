@@ -200,7 +200,7 @@ useEffect(()=>{
             </Button>
             <div className="text-sm text-gray-500">
               Já tem uma conta?{" "}
-              <Link to="/login" className="text-amber-600 hover:underline">
+              <Link to="/" className="text-amber-600 hover:underline">
                 Faça login
               </Link>
             </div>

@@ -13,7 +13,6 @@ import { CronogramaModule } from './cronograma/cronograma.module';
 import { TarefaModule } from './tarefa/tarefa.module';
 import { PagamentoModule } from './pagamento/pagamento.module';
 import { DocumentoModule } from './documento/documento.module';
-import { MensagemModule } from './mensagem/mensagem.module';
 import { AuthModule } from './auth/auth.module';
 import {ConfigModule} from '@nestjs/config'
 import { CaslModule } from './casl/casl.module';
@@ -31,7 +30,6 @@ import { CaslModule } from './casl/casl.module';
     TarefaModule,
     PagamentoModule,
     DocumentoModule,
-    MensagemModule,
     AuthModule, ConfigModule.forRoot({isGlobal:true}), CaslModule
   ],
   controllers: [AppController],

@@ -19,12 +19,13 @@ export function Login() {
     ADMINISTRADOR: `/registro-estoque/${orgId}`,
     CLIENTE: "/encomendar-evento",
     FORNECEDOR: `/registro-estoque/${orgId}`,
+    ORGANIZADOR: `/eventos`
     }//    FAZER ISSO PRAS OUTRAS ROLES
   }
   
  useEffect(()=>{
   if(token&&role&&!loading&&decoded){
-    navigate(ROTAS_POR_CARGO(decoded.orgId)[role]||"/login")
+    navigate(ROTAS_POR_CARGO(decoded.orgId)[role]||"/")
           
       }
     },[token, role, loading,decoded])

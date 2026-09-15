@@ -48,7 +48,7 @@ Teremos os seguintes cargos e permissões:
 Cliente
 Permissões:
 
-O cliente pode criar seus próprios eventos, visualizar sua lista de eventos e acessar o acompanhamento de cada evento. Pode editar dados em fases iniciais. Depois da proposta aprovada ou do contrato, alterações devem virar solicitações formais a proprietaria ou ao fornecedor por meio de seus contatos.
+O cliente pode criar seus próprios eventos, visualizar sua lista de eventos e acessar o acompanhamento de cada evento. Pode editar dados em fases iniciais. Depois do contrato assinado, alterações devem virar solicitações formais a proprietaria ou ao fornecedor por meio de seus contatos.
 O cliente deve aprovar proposta, mudanças de escopo, alterações de preço, programação ou contrato conforme a regra definida. Não deve visualizar tarefas internas, estoque interno detalhado ou dados comerciais de outros fornecedores.
 
 - Após a criação de conta ou login ele será redirecionado ao formulário de encomenda do evento
@@ -68,7 +68,7 @@ O organizador cria e gerencia cronogramas, acompanha eventos, coordena tarefas e
 Administrador da proprietária
 
 Permissões:
-Controla catálogo oficial, estoque, regras comerciais, equipe e permissões e acompanha o progresso do evento.
+Controla catálogo oficial, estoque, regras comerciais, equipe e permissões, acompanha o progresso do evento, e cadastra funcionarios.
 
 - Ao criar a conta é redirecionado à pagiina de eventos a serem realizados, podendo ter controle do cronograma de cada evento e fazer comentários sobre cada etapa e registrar pagamentos que foram ou não recebidos.
 - Ele pode, pelo header, navegar até a área de registrar serviços e controlar os insumos para cada.

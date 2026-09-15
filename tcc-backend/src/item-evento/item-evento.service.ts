@@ -16,7 +16,8 @@ export class ItemEventoService {
     }
 
     async findOne(id: number) {
-        return this.prisma.itemEvento.findUnique({ where: { id } });
+        return this.prisma.itemEvento.findUnique({ where: { id },
+         });
     }
 
     async findByEvento(eventoId: number) {

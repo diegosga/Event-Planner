@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "../../components/ui/card";
 import "./CriarEventos.css";
+import gerarContrato from "./gerarContrato";
 
 const API_URL = "http://localhost:3000";
 const CONTRATOS_BUCKET = "Contrato";
@@ -42,6 +43,12 @@ const LOCAIS_PREDEFINIDOS = [
 const inputCls =
   "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none";
 
+const FORMAS_PAGAMENTO = [
+  { value: "PIX", label: "Pix", permiteParcelas: false },
+  { value: "BOLETO", label: "Boleto", permiteParcelas: true },
+  { value: "CARTAO", label: "Cartão", permiteParcelas: true },
+];
+
 function extrairClienteId(token, decoded) {
   const sub = decoded?.sub ?? (() => {
     try {
@@ -54,42 +61,6 @@ function extrairClienteId(token, decoded) {
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
-function gerarContratoHTML({ evento, itens, valorTotal, emitidoEm }) {
-  const linhas = itens
-    .map(
-      (i) => `
-      <tr>
-        <td>${i.descricao}</td>
-        <td>${i.quantidade} ${i.unidade}</td>
-        <td>R$ ${Number(i.precoUnitario).toFixed(2)}</td>
-        <td>R$ ${Number(i.valorTotal).toFixed(2)}</td>
-      </tr>`
-    )
-    .join("");
-
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="utf-8" /><title>Contrato — ${evento.nome}</title>
-<style>
-  body { font-family: Arial, sans-serif; margin: 40px; color: #1e293b; }
-  h1 { font-size: 22px; } table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-  th, td { border: 1px solid #cbd5e1; padding: 8px; font-size: 13px; text-align: left; }
-  th { background: #f1f5f9; } .total { font-size: 16px; margin-top: 16px; font-weight: bold; }
-  .meta { font-size: 13px; color: #475569; }
-</style></head>
-<body>
-  <h1>Proposta / Contrato de Evento — ${evento.nome}</h1>
-  <p class="meta">Emitido em ${emitidoEm}</p>
-  <p><strong>Local:</strong> ${evento.local}</p>
-  <p><strong>Data:</strong> ${evento.dataEvento} &nbsp; <strong>Horário:</strong> ${evento.horarioInicio} – ${evento.horarioTermino}</p>
-  <p><strong>Convidados:</strong> ${evento.quantidadeConvidados}</p>
-  <p><strong>Acessibilidade:</strong> ${evento.necessidadeAcessibilidade || "—"}</p>
-  <p><strong>Observações:</strong> ${evento.observacao || "—"}</p>
-  <table><thead><tr><th>Serviço</th><th>Qtd.</th><th>Preço unit.</th><th>Total</th></tr></thead>
-  <tbody>${linhas || '<tr><td colspan="4">Nenhum item</td></tr>'}</tbody></table>
-  <p class="total">Valor total proposto: R$ ${Number(valorTotal).toFixed(2)}</p>
-</body></html>`;
-}
 
 export function CriarEvento() {
   const { token, decoded } = useContext(AuthContext);
@@ -122,6 +93,8 @@ export function CriarEvento() {
       hora_termino: "",
       acessibilidade: "",
       observacao: "",
+      formaPagamento: "PIX",
+      parcelas: "1",
     },
   });
 
@@ -131,8 +104,23 @@ export function CriarEvento() {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
-  const [contratoUrl, setContratoUrl] = useState("");
+  const [contrato, setContrato] = useState("");
+  const [contratoAberto, setContratoAberto] = useState(false);
   const [fotoAtual, setFotoAtual] = useState(0);
+
+  const formaPagamento = watch("formaPagamento");
+  const permiteParcelas =
+    FORMAS_PAGAMENTO.find((f) => f.value === formaPagamento)?.permiteParcelas ?? false;
+
+  // Abre o contrato gerado em uma nova aba renderizado como página HTML de
+  // verdade (via Blob local), em vez de depender do content-type devolvido
+  // pelo storage remoto — o que antes fazia o navegador exibir o código cru.
+  const visualizarContratoEmNovaAba = (html) => {
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  };
 
 
   useEffect(() => {
@@ -232,7 +220,8 @@ export function CriarEvento() {
   const onSubmit = async (data) => {
     setErro("");
     setSucesso("");
-    setContratoUrl("");
+    setContrato("");
+    setContratoAberto(false);
 
     const clienteId = extrairClienteId(token, decoded);
     if (!clienteId) {
@@ -245,6 +234,12 @@ export function CriarEvento() {
     }
     if (data.hora_inicio && data.hora_termino && data.hora_termino <= data.hora_inicio) {
       setErro("O horário de término deve ser posterior ao horário de início.");
+      return;
+    }
+    const formaPagamentoInfo = FORMAS_PAGAMENTO.find((f) => f.value === data.formaPagamento);
+    const totalParcelas = formaPagamentoInfo?.permiteParcelas ? Number(data.parcelas) : 1;
+    if (formaPagamentoInfo?.permiteParcelas && (!totalParcelas || totalParcelas < 1)) {
+      setErro("Informe o total de parcelas para boleto ou cartão.");
       return;
     }
 
@@ -276,19 +271,16 @@ export function CriarEvento() {
         observacao: data.observacao || "",
       };
 
-      const contratoHtml = gerarContratoHTML({
-        evento: eventoResumo,
-        itens: itensCalculados,
-        valorTotal: valorProposto,
-        emitidoEm: agora,
-      });
-      const urlContrato = await uploadContrato(contratoHtml);
-      setContratoUrl(urlContrato);
+      const contrato = <gerarContrato 
+      evento ={eventoResumo}
+      itens = {itensCalculados}
+      valorTotal = {valorProposto}
+      emitidoEm = {agora}
+      />
+      
+      const urlContrato = await uploadContrato(contrato);
+      setContrato(contrato);
 
-      // A. Criação do evento principal.
-      // "valorProposta" (com T) é o nome do campo no backend; o backend
-      // gera criadoEm/atualizadoEm automaticamente (enviamos junto por
-      // compatibilidade com o contrato do prompt).
       const eventoPayload = {
         clienteId,
         nome: data.nome,
@@ -342,7 +334,33 @@ export function CriarEvento() {
         })
       );
 
-      setSucesso(`Evento #${eventoId} criado com sucesso! Contrato disponível.`);
+      // C. Registro da forma de pagamento escolhida (tabela Pagamento).
+      // Representa o método/parcelamento combinado na contratação; as
+      // cobranças de cada parcela em si são solicitadas depois, durante a
+      // fase de execução do evento (ver tela "Acompanhar evento").
+      const pagamentoPayload = {
+        eventoId,
+        numeroParcela: 1,
+        totalParcelas,
+        valor: Number(valorProposto.toFixed(2)),
+        status: "PENDENTE",
+        metodo: formaPagamentoInfo?.label ?? data.formaPagamento,
+        registradoPorId: clienteId,
+      };
+      const respPagamento = await fetch(`${API_URL}/pagamentos`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: token } : {}),
+        },
+        body: JSON.stringify(pagamentoPayload),
+      });
+      if (!respPagamento.ok) {
+        const text = await respPagamento.text();
+        throw new Error(text || "Erro ao registrar a forma de pagamento");
+      }
+
+      setSucesso(`Evento #${eventoId} criado com sucesso! Contrato e forma de pagamento registrados.`);
       reset();
       setSelecionados({});
     } catch (e) {
@@ -395,17 +413,32 @@ export function CriarEvento() {
           </div>
         )}
         {sucesso && (
-          <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
-            {sucesso}
-            {contratoUrl && (
-              <a
-                href={contratoUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="block mt-1 text-amber-700 underline"
-              >
-                Ver contrato gerado
-              </a>
+          <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200 space-y-2">
+            <p>{sucesso}</p>
+            {contrato && (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => visualizarContratoEmNovaAba(contrato)}
+                  className="text-amber-700 underline font-medium"
+                >
+                  Abrir contrato em nova aba
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContratoAberto((prev) => !prev)}
+                  className="text-amber-700 underline font-medium"
+                >
+                  {contratoAberto ? "Ocultar prévia do contrato" : "Ver prévia do contrato aqui"}
+                </button>
+              </div>
+            )}
+            {contratoAberto && contrato && (
+              <iframe
+                title="Prévia do contrato"
+                srcDoc={contrato}
+                className="w-full h-[70vh] rounded-lg border border-green-200 bg-white"
+              />
             )}
           </div>
         )}
@@ -635,8 +668,16 @@ export function CriarEvento() {
                           : "border-slate-200"
                       }`}
                     >
-                      {/* Foto em destaque — campo grande */}
+
                       <div className="relative">
+                        <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/80 to-transparent px-4 pt-10 pb-10">
+                          <p className="text-white text-lg font-bold absolute bottom-12 leading-tight">
+                            {s.nome}
+                          </p>
+                          <p className="text-white/80 text-xs absolute bottom-8">
+                            {s.organizacao?.nome || "Fornecedor"}
+                          </p>
+                        </div>
                         <img
                           src={foto}
                           alt={s.nome}
@@ -646,27 +687,20 @@ export function CriarEvento() {
                           className="h-52 w-full object-cover"
                         />
                         <span
-                          className={`absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-bold shadow ${
+                          className={`absolute top-43 left-3 rounded-full px-3 py-1 text-s font-bold shadow ${
                             sel
                               ? "bg-amber-500 text-white"
                               : "bg-black/60 text-white"
                           }`}
                         >
-                          {sel ? "✓ Selecionado" : s.tipo || "Serviço"}
+                          {sel ? "✓ Selecionado" : "Incluir Serviço"}
                         </span>
                         {s.porPessoa && (
                           <span className="absolute top-3 right-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 shadow">
                             por pessoa
                           </span>
                         )}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-4 pt-8 pb-3">
-                          <p className="text-white text-lg font-bold leading-tight">
-                            {s.nome}
-                          </p>
-                          <p className="text-white/80 text-xs">
-                            {s.organizacao?.nome || "Fornecedor"}
-                          </p>
-                        </div>
+                        
                       
 
                       {/* Corpo do card */}
@@ -675,15 +709,7 @@ export function CriarEvento() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex items-center justify-between">
-                          <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!sel}
-                              onChange={() => toggleServico(s)}
-                              className="h-5 w-5 accent-amber-500"
-                            />
-                            Incluir serviço
-                          </label>
+                          
                           <span className="text-sm font-bold text-slate-800">
                             R$ {Number(s.precoBase).toFixed(2)}
                             {s.porPessoa ? (
@@ -745,8 +771,8 @@ export function CriarEvento() {
                         </div>
 
                         <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-                          <span className="text-xs text-slate-500">Subtotal</span>
-                          <span className="text-base font-extrabold text-amber-700">
+                          <span className="text-xs text-slate-500 pl-5 pb-2">Subtotal</span>
+                          <span className="text-base font-extrabold text-amber-700 pr-5 pb-2">
                             {calc ? `R$ ${calc.valorTotal.toFixed(2)}` : "—"}
                           </span>
                         </div>
@@ -762,6 +788,61 @@ export function CriarEvento() {
                 Valor Total: R$ {valorProposto.toFixed(2)}
               </p>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xl">Forma de pagamento</CardTitle>
+            <CardDescription>
+              Escolha como pretende pagar o valor proposto. Se optar por boleto ou
+              cartão, informe também o total de parcelas.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {FORMAS_PAGAMENTO.map((forma) => (
+                <label
+                  key={forma.value}
+                  className={`flex items-center gap-2 cursor-pointer rounded-lg border-2 p-3 text-sm font-medium transition-colors ${
+                    formaPagamento === forma.value
+                      ? "border-amber-500 bg-amber-50 text-amber-800"
+                      : "border-gray-200 text-slate-700 hover:border-gray-300"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    value={forma.value}
+                    className="h-4 w-4 accent-amber-500"
+                    {...register("formaPagamento", { required: true })}
+                  />
+                  {forma.label}
+                </label>
+              ))}
+            </div>
+
+            {permiteParcelas && (
+              <div className="space-y-2 sm:max-w-xs">
+                <label htmlFor="parcelas" className="text-sm font-medium">
+                  Total de parcelas
+                </label>
+                <input
+                  id="parcelas"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="Ex: 3"
+                  className={inputCls}
+                  {...register("parcelas", {
+                    required: permiteParcelas ? "Informe o total de parcelas" : false,
+                    min: { value: 1, message: "Mínimo de 1 parcela" },
+                  })}
+                />
+                {errors.parcelas && (
+                  <span className="text-red-500 text-xs">{errors.parcelas.message}</span>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
