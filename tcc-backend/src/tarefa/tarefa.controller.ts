@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { TarefaService } from './tarefa.service';
 import { CreateTarefaDto } from './dto/tarefa.dto';
+import { AuthGuard } from 'src/auth/auth.guard';
 
+@UseGuards(AuthGuard)
 @Controller('tarefas')
 export class TarefaController {
     constructor(private readonly tarefaService: TarefaService) {}

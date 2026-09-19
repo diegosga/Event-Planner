@@ -525,21 +525,9 @@ export function DetalheEvento() {
               onItensChange={(itens) => setEvento((prev) => ({ ...prev, itens }))}
             />
           </div>
-
-          {editavelCamposBasicos && (
-            <div className="flex justify-end border-t border-slate-100 pt-4">
-              <Button
-                type="button"
-                disabled={salvando}
-                onClick={salvarAlteracoes}
-                className="bg-amber-600 text-white hover:bg-amber-700"
-              >
-                {salvando ? "Salvando..." : "Salvar alterações"}
-              </Button>
-            </div>
-          )}
-          {podeCancelar && (
-            <div className="flex justify-end">
+          <div className="flex">
+            {podeCancelar && (
+            <div className=" justify-start border-t border-slate-100 pt-4">
               <Button
                 type="button"
                 disabled={transicionando}
@@ -551,6 +539,20 @@ export function DetalheEvento() {
             </div>
             
             )}
+          {editavelCamposBasicos && (
+            <div className="border-t border-slate-100 pt-4 ml-145">
+              <Button
+                type="button"
+                disabled={salvando}
+                onClick={salvarAlteracoes}
+                className="bg-amber-600 text-white hover:bg-amber-700 "
+              >
+                {salvando ? "Salvando..." : "Salvar alterações"}
+              </Button>
+            </div>
+          )}
+          
+            </div>
         </section>
 
         {mostrarAcompanhamento && (

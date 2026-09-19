@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { ParticipanteEventoService } from './participante-evento.service';
 import { CreateParticipanteEventoDto } from './dto/participante-evento.dto';
+import { AuthGuard } from 'src/auth/auth.guard';
 
+@UseGuards(AuthGuard)
 @Controller('participantes-evento')
 export class ParticipanteEventoController {
     constructor(private readonly participanteEventoService: ParticipanteEventoService) {}

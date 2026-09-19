@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { CronogramaService } from './cronograma.service';
 import { CreateCronogramaDto } from './dto/cronograma.dto';
+import { AuthGuard } from 'src/auth/auth.guard';
 
+@UseGuards(AuthGuard)
 @Controller('cronogramas')
 export class CronogramaController {
     constructor(private readonly cronogramaService: CronogramaService) {}

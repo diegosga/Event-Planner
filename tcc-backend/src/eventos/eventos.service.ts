@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateEventoDto } from './dto/eventos.dto';
 import { StatusEvento } from '@prisma/client';
 import dayjs from 'dayjs';
+import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
 export interface FiltrosEventos {
     clienteId?: number;
@@ -21,9 +22,13 @@ const TRANSICOES_VALIDAS: Record<StatusEvento, StatusEvento[]> = {
 
 @Injectable()
 export class EventosService {
-    constructor(private prisma: PrismaService) {}
+    constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
 
     async create(data: CreateEventoDto) {
+        const perm = this.casl.ability;
+        if(!perm.can("create","Evento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const eventos = await this.prisma.evento.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
         return eventos;
@@ -33,6 +38,10 @@ export class EventosService {
     // participanteUsuarioId -> usado por Fornecedor/Técnico (só eventos em que participam).
     // Sem filtros -> usado por Organizador/Administrador (todos os eventos).
     async findAll(filtros: FiltrosEventos = {}) {
+        const perm = this.casl.ability;
+        if(!perm.can("read","Evento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
         const where: Record<string, unknown> = {};
         if (filtros.clienteId) where.clienteId = filtros.clienteId;
         if (filtros.participanteUsuarioId) {
@@ -47,6 +56,10 @@ export class EventosService {
     }
 
     async findOne(id: number) {
+        const perm = this.casl.ability;
+        if(!perm.can("read","Evento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
         return this.prisma.evento.findUnique({
             where: { id },
             include: {
@@ -73,6 +86,10 @@ export class EventosService {
     }
 
     async update(id: number, dado: CreateEventoDto) {
+        const perm = this.casl.ability;
+        if(!perm.can("update","Evento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
         const atual = await this.prisma.evento.findUnique({ where: { id } });
         if (!atual) throw new NotFoundException('Evento não encontrado.');
         if (dado.status && dado.status !== atual.status && !TRANSICOES_VALIDAS[atual.status].includes(dado.status)) {
@@ -98,6 +115,10 @@ export class EventosService {
     }
 
     async delete(id: number) {
+        const perm = this.casl.ability;
+        if(!perm.can("delete","Evento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
         const eventos = await this.prisma.evento.delete({ where: { id } });
         return eventos;
     }

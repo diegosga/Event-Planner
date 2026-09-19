@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { HistoricoEventoService } from './historico-evento.service';
 import { CreateHistoricoEventoDto } from './dto/historico-evento.dto';
+import { AuthGuard } from 'src/auth/auth.guard';
 
+@UseGuards(AuthGuard)
 @Controller('historico-evento')
 export class HistoricoEventoController {
     constructor(private readonly historicoEventoService: HistoricoEventoService) {}
