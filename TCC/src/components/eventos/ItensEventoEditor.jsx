@@ -1,42 +1,56 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "#lib/api.js";
-
-// Editor de itens do evento na fase de proposta (Cliente/Organizador/
-// Administrador). O valor proposto é sempre derivado da soma dos itens —
-// nunca editado diretamente — e é recalculado em tempo real a cada
-// alteração (adicionar, remover, mudar quantidade/preço).
-export function ItensEventoEditor({ eventoId, token, itens, editable, onItensChange }) {
+export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdConvidados, onItensChange }) {
   const [servicosDisponiveis, setServicosDisponiveis] = useState([]);
   const [servicoSelecionado, setServicoSelecionado] = useState("");
   const [erro, setErro] = useState("");
   const [desc, setDesc] = useState("");
+  const [totalpPessoa, setTotalPPessoa]= useState(0)
   useEffect(() => {
     if (!editable) return;
-    // Chamada real: GET /servicos — catálogo para adicionar novos itens.
     apiFetch("/servicos", { token })
       .then((data) => setServicosDisponiveis(Array.isArray(data) ? data.filter((s) => s.disponivel !== false) : []))
       .catch(() => setServicosDisponiveis([]));
-  }, [editable, token]);
+      
+}, [editable, token]);
 
   const valorTotal = useMemo(
     () => itens.reduce((acc, i) => acc + Number(i.total), 0),
     [itens]
   );
 
+  useEffect(() => {
+    if (!editable) return;
+    const itensPorPessoa = itens.filter((item) => item.unidade === "por pessoa");
+    if (itensPorPessoa.length === 0) return;
+
+      itensPorPessoa.forEach((item) => {
+        const novoTotal = Number(
+          (Number(item.quantidade) * Number(item.precoUnitario) * Math.max(0, qtdConvidados)).toFixed(2)
+        );
+          salvarItem(item, "total", novoTotal);
+
+      });
+
+  }, [qtdConvidados]);
+
+
   const salvarItem = async (item, campo, valor) => {
     setErro("");
+    
     const quantidade = campo === "quantidade" ? Number(valor) : Number(item.quantidade);
     const precoUnitario = campo === "precoUnitario" ? Number(valor) : Number(item.precoUnitario);
-    const total = Number((quantidade * precoUnitario).toFixed(2));
+    const totalPorPessoa = campo ==="total" ? Number(valor): Number(item.total)
+    const total= item.unidade==="por pessoa"? totalPorPessoa: quantidade * precoUnitario
+    console.log(item.total);
+    
+
     try {
-      // Chamada real: PUT /itens-evento/:id.
       const atualizado = await apiFetch(`/itens-evento/${item.id}`, {
         token,
         method: "PUT",
         body: {
-          eventoId,
-          servicoId: item.servicoId,
-          fornecedorId: item.fornecedorId,
+
           descricao: item.descricao,
           quantidade,
           unidade: item.unidade,
@@ -66,6 +80,9 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
     setErro("");
     const servico = servicosDisponiveis.find((s) => String(s.id) === servicoSelecionado);
     if (!servico) return;
+    const precoUnitario = Number(servico.precoBase) || 0;
+    const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : 1;
+    const valorTotal = precoUnitario * multiplicador;
     try {
       // Chamada real: POST /itens-evento.
       const novo = await apiFetch("/itens-evento", {
@@ -78,9 +95,9 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
           nome: servico.nome,
           descricao: desc,
           quantidade: 1,
-          unidade: servico.porPessoa ? "pessoa" : "un",
+          unidade: servico.porPessoa ? "por pessoa" : "un",
           precoUnitario: Number(servico.precoBase),
-          total: Number(servico.precoBase),
+          total: valorTotal,
         },
       });
       onItensChange([...itens, novo]);
@@ -124,12 +141,15 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
                   </td>
                   <td className="px-4 py-3">
                     {editable ? (
+                      
                       <input
                         type="number"
                         min="0"
                         step="1"
+                        disabled= {role !=="CLIENTE"|| item.unidade==="por pessoa"}
                         defaultValue={item.quantidade}
-                        onBlur={(e) => salvarItem(item, "quantidade", e.target.value)}
+                        onChange={(e) => {salvarItem(item, "quantidade", e.target.value)
+                        }}
                         className="w-20 rounded-lg border border-gray-300 p-1.5 text-sm"
                       />
                     ) : (
@@ -142,14 +162,16 @@ export function ItensEventoEditor({ eventoId, token, itens, editable, onItensCha
                         type="number"
                         min="0"
                         step="0.01"
+                        disabled = {role==="CLIENTE"}
                         defaultValue={item.precoUnitario}
-                        onBlur={(e) => salvarItem(item, "precoUnitario", e.target.value)}
+                        onChange={(e) => salvarItem(item, "precoUnitario", e.target.value)}
                         className="w-28 rounded-lg border border-gray-300 p-1.5 text-sm"
                       />
                     ) : (
                       `R$ ${Number(item.precoUnitario).toFixed(2)}`
                     )}
                   </td>
+                  
                   <td className="px-4 py-3 font-semibold">R$ {Number(item.total).toFixed(2)}</td>
                   {editable && (
                     <td className="px-4 py-3 text-right">

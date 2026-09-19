@@ -15,6 +15,8 @@ import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoM
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
 import { Button } from "../../components/ui/button";
 import { createClient } from "@supabase/supabase-js";
+import gerarContrato from "../Cliente/gerarContrato";
+import { detectarTipoDoTexto } from "#lib/supabaseStorage.js";
 const CONTRATOS_BUCKET = "Contrato";
 const inputCls =
   "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500";
@@ -49,11 +51,6 @@ export function DetalheEvento() {
   const [transicionando, setTransicionando] = useState(false);
   const encerramentoAutomaticoRef = useRef(false);
 
-  // Ponto único de transição de fase do evento (PUT /eventos/:id — o backend
-  // valida se a transição de status é permitida). Usado pelas ações de
-  // assinatura de contrato, confirmação, aprovação de cronograma e
-  // cancelamento, e também pelo encerramento automático ao concluir todas as
-  // tarefas.
   const atualizarStatus = async (novoStatus, extra = {}) => {
     setErro("");
     setSucesso("");
@@ -75,9 +72,8 @@ export function DetalheEvento() {
   };
 
   const visualizarContrato = async (url) =>{
-    
-    const urlParts = url.split('/storage/v1/object/');
-    if(urlParts.length>=2){
+      const urlParts = url.split('/storage/v1/object/');
+      if(urlParts.length>=2){
       const caminhoTotal = urlParts[1];
       const barra = caminhoTotal.indexOf('/');
       const bucket = caminhoTotal.substring(0, barra);
@@ -87,14 +83,15 @@ export function DetalheEvento() {
         console.error('Erro ao baixar:', downloadError.message);
         return;
     }
-      
-      const html = await download.text();
-      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, "_blank", "noopener,noreferrer");
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    }
-  }
+      const texto = await download.text();
+      const tipo = detectarTipoDoTexto(texto);
+      const blob = new Blob([download], {type: tipo});
+      const urlBlob = URL.createObjectURL(blob);
+
+      window.open(urlBlob, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    
+  }}
 
   const carregarEvento = () => {
     setCarregando(true);
@@ -104,10 +101,12 @@ export function DetalheEvento() {
         setEvento(data);
         setCampos({
           nome: data.nome ?? "",
+          qtd_conv: data.quantidadeConvidados ?? "",
           dataEvento: data.dataEvento ?? "",
           horarioInicio: data.horarioInicio ?? "",
           horarioTermino: data.horarioTermino ?? "",
           observacao: data.observacao ?? "",
+          necessidadeAcessibilidade: data.necessidadeAcessibilidade ?? "",
           horarioMontagem: data.horarioMontagem ?? "",
           horarioDesmontagem: data.horarioDesmontagem ?? "",
         });
@@ -179,13 +178,23 @@ export function DetalheEvento() {
     ["ORGANIZADOR", "ADMINISTRADOR", "FORNECEDOR", "TECNICO"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
 
-  // Fluxo de assinatura do contrato: o cliente assina (sai de RASCUNHO para
-  // AGUARDANDO_APROVACAO) e a organização confirma essa assinatura (sai de
-  // AGUARDANDO_APROVACAO para CONTRATADO).
+  // Fluxo de assinatura do contrato: o cliente envia o contrato assinado
+  // (sai de RASCUNHO para AGUARDANDO_APROVACAO) e a organização confirma
+  // essa assinatura (sai de AGUARDANDO_APROVACAO para CONTRATADO). O input
+  // de envio continua disponível em AGUARDANDO_APROVACAO para o cliente
+  // poder substituir o arquivo enviado antes da confirmação.
   const podeAssinarContrato =
-    role === "CLIENTE" && evento.status === "RASCUNHO" && Boolean(evento.contratoUrl);
+    role === "CLIENTE" &&
+    ["RASCUNHO", "AGUARDANDO_APROVACAO"].includes(evento.status) &&
+    Boolean(evento.contratoUrl);
   const podeConfirmarAssinatura =
     PODE_EDITAR_ORGANIZACAO.includes(role) && evento.status === "AGUARDANDO_APROVACAO";
+  // Enquanto o evento está em fase de proposta (RASCUNHO ou aguardando a
+  // confirmação da organização), "ver contrato" ainda aponta pro contrato
+  // original. Assim que a organização confirma a assinatura, passa a
+  // apontar pro contrato assinado enviado pelo cliente.
+  const contratoAssinadoDisponivel = Boolean(evento.contratoAssinadoUrl);
+  const contratoParaVisualizar = contratoAssinadoDisponivel ? evento.contratoAssinadoUrl : evento.contratoUrl;
   // Cancelamento é sempre iniciativa do cliente e vale a partir de qualquer
   // fase que ainda não tenha sido finalizada.
   const podeCancelar = role === "CLIENTE" && !FASE_FINALIZADA.includes(evento.status);
@@ -205,13 +214,30 @@ export function DetalheEvento() {
         horarioTermino: campos.horarioTermino,
         observacao: campos.observacao,
       };
+      if(role==="CLIENTE"){
+        payload.quantidadeConvidados = Number(campos.qtd_conv);
+        payload.necessidadeAcessibilidade = campos.necessidadeAcessibilidade
+      }
       if (editavelCamposOrganizacao) {
         payload.horarioMontagem = campos.horarioMontagem;
         payload.horarioDesmontagem = campos.horarioDesmontagem;
       }
-      // Chamada real: PUT /eventos/:id.
+      
+
+      
+
+
       const atualizado = await apiFetch(`/eventos/${id}`, { token, method: "PUT", body: payload });
       setEvento((prev) => ({ ...prev, ...atualizado }));
+
+      const contratoNovo = gerarContrato({
+        evento:atualizado,
+        itens:atualizado.itens,
+        valorTotal:atualizado.valorProposto,
+        emitidoEm: dayjs().format("DD/MM/YYYY HH:mm:ss")
+      });
+      
+      substituirContrato(contratoNovo);
       setSucesso("Alterações salvas com sucesso.");
     } catch (err) {
       setErro(err.message || "Erro ao salvar alterações.");
@@ -225,26 +251,53 @@ export function DetalheEvento() {
       token,
       bucket: CONTRATOS_BUCKET,
       pasta: `contratos/${evento.id}`,
-      file,
+      arquivo:file,
     });
+    console.log(file);
     // Chamada real: PUT /eventos/:id (apenas o campo contratoUrl).
     const atualizado = await apiFetch(`/eventos/${id}`, {
       token,
       method: "PUT",
       body: { contratoUrl: url },
     });
+    console.log(url);
     setEvento((prev) => ({ ...prev, ...atualizado }));
   };
 
-  // Cliente assina o contrato: RASCUNHO -> AGUARDANDO_APROVACAO.
-  const assinarContrato = () =>
-    atualizarStatus("AGUARDANDO_APROVACAO", {
+  // Cliente envia o contrato assinado: RASCUNHO -> AGUARDANDO_APROVACAO.
+  const enviarContratoAssinado = async (file) => {
+    const url = await uploadArquivoPublico({
+      token,
+      bucket: CONTRATOS_BUCKET,
+      pasta: `contratos-assinados/${evento.id}`,
+      arquivo:file,
+    });
+    await atualizarStatus("AGUARDANDO_APROVACAO", {
+      contratoAssinadoUrl: url,
       contratoAceitoEm: dayjs().format("DD/MM/YYYY HH:mm:ss"),
-    }).then(() => setSucesso("Contrato assinado. Aguardando confirmação da organização."));
+    });
+    setSucesso("Contrato assinado enviado. Aguardando confirmação da organização.");
+  };
 
   // Organizador/Administrador confirma a assinatura: AGUARDANDO_APROVACAO -> CONTRATADO.
   const confirmarAssinatura = () =>
     atualizarStatus("CONTRATADO").then(() => setSucesso("Assinatura confirmada. Evento contratado."));
+
+  // Organizador/Administrador invalida a assinatura enviada pelo cliente:
+  // AGUARDANDO_APROVACAO -> RASCUNHO. O cliente precisa enviar o contrato
+  // assinado novamente antes que a organização possa confirmar de novo.
+  const invalidarAssinatura = () => {
+    if (
+      !window.confirm(
+        "Tem certeza que deseja invalidar a assinatura? O evento volta para rascunho e o cliente precisará enviar o contrato assinado novamente."
+      )
+    ) {
+      return;
+    }
+    atualizarStatus("RASCUNHO", { contratoAssinadoUrl: null, contratoAceitoEm: null }).then(() =>
+      setSucesso("Assinatura invalidada. O evento voltou para rascunho.")
+    );
+  };
 
   // Organizador aprova o cronograma e inicia a execução: EM_PLANEJAMENTO -> EM_EXECUCAO.
   const aprovarCronograma = () =>
@@ -278,16 +331,7 @@ export function DetalheEvento() {
           </div>
           <div className="flex items-center gap-3">
             <StatusBadge status={evento.status} />
-            {podeCancelar && (
-              <button
-                type="button"
-                onClick={cancelarEvento}
-                disabled={transicionando}
-                className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
-              >
-                Cancelar evento
-              </button>
-            )}
+            
           </div>
         </div>
 
@@ -312,6 +356,16 @@ export function DetalheEvento() {
                 disabled={!editavelCamposBasicos}
                 value={campos.nome}
                 onChange={atualizarCampo("nome")}
+                className={inputCls}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Qtd. convidados</label>
+              <input
+                type="number"
+                disabled={role!=="CLIENTE"}
+                value={campos.qtd_conv}
+                onChange={atualizarCampo("qtd_conv")}
                 className={inputCls}
               />
             </div>
@@ -381,19 +435,29 @@ export function DetalheEvento() {
                 className={inputCls}
               />
             </div>
+            <div className="space-y-2 sm:col-span-2">
+              <label className="text-sm font-medium">Acessibilidade</label>
+              <textarea
+                rows={3}
+                disabled={!editavelCamposBasicos}
+                value={campos.necessidadeAcessibilidade}
+                onChange={atualizarCampo("necessidadeAcessibilidade")}
+                className={inputCls}
+              />
+            </div>
           </div>
 
           {(PODE_EDITAR_ORGANIZACAO.includes(role) || evento.contratoUrl) && (
             <div className="space-y-2 border-t border-slate-100 pt-4">
               <label className="text-sm font-medium">Contrato</label>
               <div className="flex flex-wrap items-center gap-3">
-                {evento.contratoUrl && (
+                {contratoParaVisualizar && (
                   <button
-                    onClick={()=>visualizarContrato(evento.contratoUrl)}
+                    onClick={()=>visualizarContrato(contratoParaVisualizar)}
                     type="button"
                     className="text-amber-700 bg-amber-200 text-sm cursor-pointer border rounded-sm border-black px-3 py-1.5"
                   >
-                    Ver contrato atual
+                    {contratoAssinadoDisponivel ? "Ver contrato assinado" : "Ver contrato atual"}
                   </button>
                 )}
                 {editavelCamposOrganizacao && (
@@ -407,31 +471,42 @@ export function DetalheEvento() {
               </div>
               {podeAssinarContrato && (
                 <div className="pt-1">
-                  <Button
-                    type="button"
+                  <ComprovanteUpload
+                    label={evento.contratoAssinadoUrl ? "Substituir contrato assinado" : "Enviar contrato assinado"}
+                    formatosAceitos={["application/pdf", "text/html", "image/png", "image/jpeg", "image/webp"]}
+                    accept=".pdf,.html,.png,.jpg,.jpeg,.webp"
                     disabled={transicionando}
-                    onClick={assinarContrato}
-                    className="bg-amber-600 text-white hover:bg-amber-700"
-                  >
-                    Assinar contrato
-                  </Button>
+                    onUpload={enviarContratoAssinado}
+                  />
                   <p className="text-xs text-gray-500 mt-1">
-                    Ao assinar, o evento aguarda a confirmação da organização.
+                    {evento.contratoAssinadoUrl
+                      ? "Você pode enviar outro arquivo para substituir o contrato assinado enquanto a organização não confirmar."
+                      : "Envie o arquivo do contrato assinado. O evento aguardará a confirmação da organização."}
                   </p>
                 </div>
               )}
               {podeConfirmarAssinatura && (
                 <div className="pt-1">
-                  <Button
-                    type="button"
-                    disabled={transicionando}
-                    onClick={confirmarAssinatura}
-                    className="bg-amber-600 text-white hover:bg-amber-700"
-                  >
-                    Confirmar assinatura do cliente
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      disabled={transicionando}
+                      onClick={confirmarAssinatura}
+                      className="bg-amber-600 text-white hover:bg-amber-700"
+                    >
+                      Confirmar assinatura do cliente
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={invalidarAssinatura}
+                      disabled={transicionando}
+                      className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+                    >
+                      Invalidar assinatura
+                    </button>
+                  </div>
                   <p className="text-xs text-gray-500 mt-1">
-                    Confirma a assinatura do contrato e efetiva a contratação do evento.
+                    Confirme para efetivar a contratação, ou invalide para que o cliente envie o contrato assinado novamente.
                   </p>
                 </div>
               )}
@@ -443,8 +518,10 @@ export function DetalheEvento() {
             <ItensEventoEditor
               eventoId={evento.id}
               token={token}
+              role={role}
               itens={evento.itens ?? []}
               editable={editavelCamposBasicos}
+              qtdConvidados={evento.qtdConvidados??campos.qtd_conv}
               onItensChange={(itens) => setEvento((prev) => ({ ...prev, itens }))}
             />
           </div>
@@ -461,6 +538,19 @@ export function DetalheEvento() {
               </Button>
             </div>
           )}
+          {podeCancelar && (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                disabled={transicionando}
+                onClick={cancelarEvento}
+                className="text-sm text-red-600 flex justify-end  border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+              >
+                Cancelar evento
+              </Button>
+            </div>
+            
+            )}
         </section>
 
         {mostrarAcompanhamento && (

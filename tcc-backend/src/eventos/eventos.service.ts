@@ -9,13 +9,9 @@ export interface FiltrosEventos {
     participanteUsuarioId?: number;
 }
 
-// Máquina de estados do evento. Espelhada em TCC/src/lib/eventoFase.js
-// (TRANSICOES_VALIDAS) para a UI poder decidir quais ações mostrar, mas a
-// validação de verdade é sempre feita aqui, já que o endpoint PUT /eventos/:id
-// aceita qualquer subconjunto de campos e não deve permitir pular fases.
 const TRANSICOES_VALIDAS: Record<StatusEvento, StatusEvento[]> = {
     RASCUNHO: ['AGUARDANDO_APROVACAO', 'CANCELADO'],
-    AGUARDANDO_APROVACAO: ['CONTRATADO', 'CANCELADO'],
+    AGUARDANDO_APROVACAO: ['CONTRATADO', 'RASCUNHO', 'CANCELADO'],
     CONTRATADO: ['EM_PLANEJAMENTO', 'CANCELADO'],
     EM_PLANEJAMENTO: ['EM_EXECUCAO', 'CANCELADO'],
     EM_EXECUCAO: ['ENCERRADO', 'CANCELADO'],
@@ -76,17 +72,28 @@ export class EventosService {
         });
     }
 
-    async update(id: number, data: CreateEventoDto) {
-        if (data.status) {
-            const atual = await this.prisma.evento.findUnique({ where: { id }, select: { status: true } });
-            if (!atual) throw new NotFoundException('Evento não encontrado.');
-            if (data.status !== atual.status && !TRANSICOES_VALIDAS[atual.status].includes(data.status)) {
-                throw new BadRequestException(
-                    `Transição de status inválida: ${atual.status} -> ${data.status}.`,
-                );
-            }
+    async update(id: number, dado: CreateEventoDto) {
+        const atual = await this.prisma.evento.findUnique({ where: { id } });
+        if (!atual) throw new NotFoundException('Evento não encontrado.');
+        if (dado.status && dado.status !== atual.status && !TRANSICOES_VALIDAS[atual.status].includes(dado.status)) {
+            throw new BadRequestException(
+                `Transição de status inválida: ${atual.status} -> ${dado.status}.`,
+            );
         }
-        const eventos = await this.prisma.evento.update({ where: { id }, data });
+        const qtdConv = dado.quantidadeConvidados ?? atual.quantidadeConvidados;
+        const itensPorPessoa = await this.prisma.itemEvento.findMany({
+            where: { eventoId: id, unidade: 'por pessoa' },
+        });
+        const [eventos] = await this.prisma.$transaction([
+            this.prisma.evento.update({ where: { id }, data: dado,include:{itens:true} }),
+            ...itensPorPessoa.map((item) =>
+                this.prisma.itemEvento.update({
+                    where: { id: item.id },
+                    data: { total: item.precoUnitario * item.quantidade * qtdConv },
+                }),
+            ),
+        ]);
+
         return eventos;
     }
 

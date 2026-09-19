@@ -11,18 +11,44 @@ export function criarClienteStorage(token) {
     token ? { global: { headers: { Authorization: token } } } : undefined
   );
 }
+export function detectarTipoDoTexto(texto) {
+  const textoLimpo = texto.trim();
+  if (
+    textoLimpo.toLowerCase().startsWith('<!doctype html') || 
+    textoLimpo.toLowerCase().startsWith('<html') ||
+    textoLimpo.toLowerCase().startsWith('<div')
+  ) {
+    return { tipo: 'text/html', extensao: 'html' };
+  }
 
-// Sobe um arquivo para um bucket do Supabase Storage e devolve a URL
-// pública. Usado pelo ComprovanteUpload em conjunto com a criação do
-// Documento/Pagamento correspondente via API.
-export async function uploadArquivoPublico({ token, bucket, pasta, file }) {
+  if (textoLimpo.startsWith('%PDF-') || textoLimpo.includes('%PDF-')) {
+    return { tipo: 'application/pdf', extensao: 'pdf' };
+  }
+}
+
+
+export async function uploadArquivoPublico({ token, bucket, pasta, arquivo }) {
   const client = criarClienteStorage(token);
-  const nomeArquivo = `${pasta}/${Date.now()}-${file.name}`;
+  let tipo;
+  let extensao;
+  let file = arquivo;
+  if(arquivo.type===undefined){
+  tipo =detectarTipoDoTexto(arquivo).tipo;
+  extensao = detectarTipoDoTexto(arquivo).extensao;
+  file = new Blob([arquivo], {type : tipo});
+  console.log(arquivo.type);
+}
+  const nomeArquivo = `${pasta}/${Date.now()}.${extensao}`;
   const { error } = await client.storage.from(bucket).upload(nomeArquivo, file, {
-    contentType: file.type || undefined,
+    contentType: tipo|| undefined,
+    cacheControl: '3600',
     upsert: true,
   });
+  console.log(nomeArquivo);
   if (error) throw new Error(`Falha no upload: ${error.message}`);
-  const { data } = client.storage.from(bucket).getPublicUrl(nomeArquivo);
-  return data.publicUrl;
+  const { data } = await client.storage.from(bucket).createSignedUrl(nomeArquivo,30 * 24 * 60 * 60,{
+    download:false
+  });
+  return data.signedUrl;
 }
+

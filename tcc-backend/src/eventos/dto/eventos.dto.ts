@@ -81,6 +81,10 @@ export class CreateEventoDto {
   contratoUrl?: string;
 
   @IsOptional()
+  @IsUrl()
+  contratoAssinadoUrl?: string;
+
+  @IsOptional()
   @IsString()
   contratoAceitoEm?: string;
 }

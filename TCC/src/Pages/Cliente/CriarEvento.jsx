@@ -14,7 +14,7 @@ import {
 } from "../../components/ui/card";
 import "./CriarEventos.css";
 import gerarContrato from "./gerarContrato";
-
+import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 const API_URL = "http://localhost:3000";
 const CONTRATOS_BUCKET = "Contrato";
 
@@ -164,7 +164,7 @@ export function CriarEvento() {
         [servico.id]: {
           servico,
           quantidade: 1,
-          unidade: servico.porPessoa ? "pessoa" : "un",
+          unidade: servico.porPessoa ? "por pessoa" : "un",
           descricao: "",
         },
       };
@@ -188,7 +188,8 @@ export function CriarEvento() {
         return {
           servicoId: servico.id,
           fornecedorId: servico.organizacaoId,
-          descricao: descricao?.trim() ? descricao.trim() : servico.nome,
+          nome:servico.nome,
+          descricao: descricao?.trim() ?? "",
           quantidade: qtd,
           unidade: unidade || "un",
           precoUnitario,
@@ -204,17 +205,6 @@ export function CriarEvento() {
     [itensCalculados]
   );
 
-  const uploadContrato = async (html) => {
-    const nomeArquivo = `contratos/contrato-${Date.now()}.html`;
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const { error } = await supabase.storage
-      .from(CONTRATOS_BUCKET)
-      .upload(nomeArquivo, blob, { contentType: "text/html", upsert: true });
-    if (error) throw new Error(`Falha no upload do contrato: ${error.message}`);
-    const { data } = await supabase.storage.from(CONTRATOS_BUCKET).
-    createSignedUrl(nomeArquivo,30 * 24 * 60 * 60);
-    return data.signedUrl;
-  };
 
   const onSubmit = async (data) => {
     setErro("");
@@ -251,6 +241,7 @@ export function CriarEvento() {
       const itensBase = itensCalculados.map((i) => ({
         servicoId: i.servicoId,
         fornecedorId: Number(i.fornecedorId) ,
+        nome:i.nome,
         descricao: i.descricao,
         quantidade: i.quantidade,
         unidade: i.unidade,
@@ -277,7 +268,7 @@ export function CriarEvento() {
         emitidoEm: agora,
       });
 
-      const urlContrato = await uploadContrato(contrato);
+      const urlContrato = await uploadArquivoPublico(contrato);
       setContrato(contrato);
 
       const eventoPayload = {
@@ -694,11 +685,7 @@ export function CriarEvento() {
                         >
                           {sel ? "✓ Selecionado" : "Incluir Serviço"}
                         </span>
-                        {s.porPessoa && (
-                          <span className="absolute top-3 right-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 shadow">
-                            por pessoa
-                          </span>
-                        )}
+                        
                         
                       
 
@@ -719,11 +706,15 @@ export function CriarEvento() {
 
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
+                            
+                            {
+                              !s.porPessoa&&(
                             <span className="text-xs font-medium text-slate-600">
                               Qtd.
-                            </span>
+                            </span>)
+                            }
                             <input
-                              type="number"
+                              type={s.porPessoa?"hidden":"number"}
                               min="0"
                               step="1"
                               disabled={!sel}
@@ -735,11 +726,14 @@ export function CriarEvento() {
                             />
                           </div>
                           <div className="space-y-1">
+                            {
+                              !s.porPessoa&&(
                             <span className="text-xs font-medium text-slate-600">
                               Unidade
-                            </span>
+                            </span>)
+                            }
                             <input
-                              type="text"
+                              type={s.porPessoa?"hidden":"text"}
                               disabled={!sel}
                               value={sel?.unidade ?? "un"}
                               onChange={(e) =>
