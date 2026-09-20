@@ -31,6 +31,14 @@ export class EventosService {
         }
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const eventos = await this.prisma.evento.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
+        await this.prisma.historicoEvento.create({data:{
+            eventoId:eventos.id,
+            usuarioId:data.clienteId,
+            statusNovo:data.status,
+            observacao: data.observacao,
+            criadoEm:agora
+
+        }})
         return eventos;
     }
 
@@ -81,6 +89,10 @@ export class EventosService {
                     include: { enviadoPor: { select: { id: true, nome: true, papel: true } } },
                     orderBy: { id: 'desc' },
                 },
+                historico: {
+                    include: { usuario: { select: { id: true, nome: true, papel: true } } },
+                    orderBy: { id: 'desc' },
+                },
             },
         });
     }
@@ -101,8 +113,20 @@ export class EventosService {
         const itensPorPessoa = await this.prisma.itemEvento.findMany({
             where: { eventoId: id, unidade: 'por pessoa' },
         });
+        
         const [eventos] = await this.prisma.$transaction([
             this.prisma.evento.update({ where: { id }, data: dado,include:{itens:true} }),
+
+            this.prisma.historicoEvento.create({
+                data: {
+                    eventoId:atual.id,
+                    usuarioId:this.casl.usuario.id,
+                    statusNovo:dado.status ?? atual.status,
+                    statusAnterior: atual.status,
+                    observacao: dado.observacao,
+                    criadoEm:dayjs().format('DD/MM/YYYY HH:mm:ss')
+                },
+            }),
             ...itensPorPessoa.map((item) =>
                 this.prisma.itemEvento.update({
                     where: { id: item.id },

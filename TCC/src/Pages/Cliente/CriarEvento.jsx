@@ -108,13 +108,11 @@ export function CriarEvento() {
   const [contratoAberto, setContratoAberto] = useState(false);
   const [fotoAtual, setFotoAtual] = useState(0);
 
+
   const formaPagamento = watch("formaPagamento");
   const permiteParcelas =
     FORMAS_PAGAMENTO.find((f) => f.value === formaPagamento)?.permiteParcelas ?? false;
 
-  // Abre o contrato gerado em uma nova aba renderizado como página HTML de
-  // verdade (via Blob local), em vez de depender do content-type devolvido
-  // pelo storage remoto — o que antes fazia o navegador exibir o código cru.
   const visualizarContratoEmNovaAba = (html) => {
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const blobUrl = URL.createObjectURL(blob);
@@ -268,7 +266,13 @@ export function CriarEvento() {
         emitidoEm: agora,
       });
 
-      const urlContrato = await uploadArquivoPublico(contrato);
+      const urlContrato = await uploadArquivoPublico({
+        token,
+        bucket:CONTRATOS_BUCKET,
+        arquivo:contrato,
+        pasta: `contratos/${clienteId}`
+
+      });
       setContrato(contrato);
 
       const eventoPayload = {

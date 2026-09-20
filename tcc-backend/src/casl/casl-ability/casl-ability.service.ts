@@ -130,12 +130,14 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 };
 @Injectable({scope : Scope.REQUEST})
 export class CaslAbilityService {
-    
+
     ability!: AppAbility;
+    usuario!: Usuario;
     createForUser(user:Usuario){
         const builder = new AbilityBuilder<AppAbility>(createPrismaAbility);
         permissoesMap[user.papel](user,builder);
         this.ability = builder.build();
-        return this.ability;  
+        this.usuario = user;
+        return this.ability;
 }
 }

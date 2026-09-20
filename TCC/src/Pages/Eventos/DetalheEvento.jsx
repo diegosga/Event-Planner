@@ -10,6 +10,7 @@ import { ItensEventoEditor } from "#components/eventos/ItensEventoEditor.jsx";
 import { CronogramaView } from "#components/eventos/CronogramaView.jsx";
 import { CriarCronogramaForm } from "#components/eventos/CriarCronogramaForm.jsx";
 import { ComprovantesList } from "#components/eventos/ComprovantesList.jsx";
+import { HistoricoEvento } from "#components/eventos/HistoricoEvento.jsx";
 import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
 import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoModal.jsx";
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
@@ -118,10 +119,9 @@ export function DetalheEvento() {
   useEffect(() => {
     if (!id || !token) return;
     carregarEvento();
-  }, [id, token]);
+  }, [id, token,transicionando]);
+  
 
-  // EM_EXECUCAO -> ENCERRADO é automático: assim que a última tarefa do
-  // cronograma é concluída, o evento se encerra sozinho (sem ação manual).
   useEffect(() => {
     if (!evento || evento.status !== "EM_EXECUCAO") return;
     const tarefas = evento.cronograma?.tarefas ?? [];
@@ -250,7 +250,7 @@ export function DetalheEvento() {
     const url = await uploadArquivoPublico({
       token,
       bucket: CONTRATOS_BUCKET,
-      pasta: `contratos/${evento.id}`,
+      pasta: `contratos/${evento.clienteId}`,
       arquivo:file,
     });
     console.log(file);
@@ -648,6 +648,10 @@ export function DetalheEvento() {
             />
           </section>
         )}
+
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
+          <HistoricoEvento historico={evento.historico} />
+        </section>
       </div>
     </div>
   );

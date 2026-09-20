@@ -13,6 +13,7 @@ import {
 import { StatusEvento } from '@prisma/client';
 
 export class CreateEventoDto {
+
   @Type(() => Number)
   @IsInt()
   clienteId!: number;
@@ -50,9 +51,9 @@ export class CreateEventoDto {
   @IsString()
   necessidadeAcessibilidade?: string;
 
-  @IsOptional()
+  
   @IsEnum(StatusEvento)
-  status?: StatusEvento;
+  status!: StatusEvento;
 
   @IsOptional()
   @IsString()

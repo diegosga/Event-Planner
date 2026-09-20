@@ -13,5 +13,5 @@ Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFE
 
 
 ###
-GET http://localhost:3000/servicos
+GET http://localhost:3000/historico-evento
 Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFET1IiLCJzdWIiOjEsIm9yZ0lkIjoxLCJpYXQiOjE3ODk3Nzk5MzMsImV4cCI6MTc4OTc4MzUzM30._yBw98194K9fu8VFCOYntG-GfonSbpfScekZzjxQ378
