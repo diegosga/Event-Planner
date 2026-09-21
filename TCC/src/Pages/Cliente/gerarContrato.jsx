@@ -39,7 +39,7 @@ export default function gerarContrato({ evento, itens, valorTotal, emitidoEm }) 
   <p><strong>Data:</strong> ${evento.dataEvento} &nbsp; <strong>Horário:</strong> ${evento.horarioInicio} – ${evento.horarioTermino}</p>
   <p><strong>Convidados:</strong> ${evento.quantidadeConvidados}</p>
   <p><strong>Acessibilidade:</strong> ${evento.necessidadeAcessibilidade || "—"}</p>
-  <p><strong>Observações:</strong> ${evento.observacao || "—"}</p>
+  <p><strong>Detalhes:</strong> ${evento.detalhes || "—"}</p>
   <table><thead><tr><th>Serviço</th><th>Qtd.</th><th>Preço unit.</th><th>Total</th></tr></thead>
   <tbody>${linhas || '<tr><td colspan="4">Nenhum item</td></tr>'}</tbody></table>
   <p class="total">Valor total proposto: R$ ${Number(valorTotal).toFixed(2)}</p>

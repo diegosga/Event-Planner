@@ -106,13 +106,13 @@ export function RoutesEventos(){
                     cargo (decoded.cargo) e no id (decoded.sub) do token. */}
                 <Route element={<EventosLayout/>}>
                 <Route path="eventos" element={
-                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR"]}>
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR","FORNECEDOR", "TECNICO"]}>
                     <ListaEventos />
                     </CustomRoute>
                     } />
 
                 <Route path="eventos/:id" element={
-                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR"]}>
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR","FORNECEDOR", "TECNICO"]}>
                     <DetalheEvento />
                     </CustomRoute>
                     } />

@@ -51,6 +51,15 @@ export class CreateServicoDto {
   @IsUrl()
   fotoUrl?: string;
 
+  // Quando o serviço nasce de um item do estoque (tela "Cadastrar itens do
+  // estoque como serviço"), esse campo conecta o Servico ao ItemEstoque de
+  // origem — é o que permite ao backend depois checar se o serviço está
+  // vinculado ao estoque.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  itemEstoqueId?: number;
+
   @IsOptional()
   @IsString()
   criadoEm?: string;

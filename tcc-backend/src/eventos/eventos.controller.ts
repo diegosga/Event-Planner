@@ -21,6 +21,7 @@ export class EventosController {
         @Query('clienteId') clienteId?: string,
         @Query('participanteUsuarioId') participanteUsuarioId?: string,
     ) {
+       
         return this.eventosService.findAll({
             clienteId: clienteId ? Number(clienteId) : undefined,
             participanteUsuarioId: participanteUsuarioId ? Number(participanteUsuarioId) : undefined,

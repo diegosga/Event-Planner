@@ -58,6 +58,7 @@ export class EventosService {
         return this.prisma.evento.findMany({
             where,
             include: { cliente: { select: { id: true, nome: true } },
+            participantes:{select:{usuarioId:true, organizacaoId:true}},
             itens: { include: { servico: true } }},
             orderBy: { dataEvento: 'desc' },
         });

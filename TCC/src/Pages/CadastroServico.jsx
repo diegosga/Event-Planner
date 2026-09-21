@@ -375,6 +375,7 @@ export function CadastroServico() {
             disponivel: true,
             porPessoa: false,
             fotoUrl: fotoUrl,
+            itemEstoqueId: item.id,
           };
         }));
     } catch (error) {

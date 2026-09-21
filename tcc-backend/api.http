@@ -8,10 +8,8 @@ Content-Type: application/json
 
 ###
 
-GET http://localhost:3000/itens-evento
-Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFET1IiLCJzdWIiOjIsIm9yZ0lkIjoxLCJpYXQiOjE3ODg3OTI3NDUsImV4cCI6MTc4ODc5NjM0NX0.zhk8EamHqswOTEAkPQhrl9tIObT4VDe4HCAtze3krnI
-
-
+GET http://localhost:3000/participantes-evento
+Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFET1IiLCJzdWIiOjEsIm9yZ0lkIjoxLCJpYXQiOjE3OTAwMTU0NDcsImV4cCI6MTc5MDAxOTA0N30.jBzgYZwLBMusmldEnDssWVmGhApBB4AeeDc9kiIfKyo
 ###
 GET http://localhost:3000/historico-evento
 Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJnbyI6IkFETUlOSVNUUkFET1IiLCJzdWIiOjEsIm9yZ0lkIjoxLCJpYXQiOjE3ODk3Nzk5MzMsImV4cCI6MTc4OTc4MzUzM30._yBw98194K9fu8VFCOYntG-GfonSbpfScekZzjxQ378

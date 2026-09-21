@@ -61,6 +61,13 @@ export class DocumentoService {
         if(!perm.can("delete","Documento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        const documento = await this.prisma.documento.findUnique({ where: { id } });
+        if (!documento) {
+            throw new UnauthorizedException("Comprovante não encontrado");
+        }
+        if (this.casl.usuario.papel !== "ADMINISTRADOR" && documento.enviadoPorId !== this.casl.usuario.id) {
+            throw new UnauthorizedException("Só é possível remover comprovantes enviados por você");
+        }
         return this.prisma.documento.delete({ where: { id } });
     }
 }

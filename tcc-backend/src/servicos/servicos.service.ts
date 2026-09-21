@@ -22,7 +22,15 @@ export class ServService {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        const serv = await this.prisma.servico.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
+        const { itemEstoqueId, ...resto } = data;
+        const serv = await this.prisma.servico.create({
+            data: {
+                ...resto,
+                criadoEm: agora,
+                atualizadoEm: agora,
+                ...(itemEstoqueId ? { itemEstoque: { connect: { id: itemEstoqueId } } } : {}),
+            },
+        });
         return serv;
     }
 
@@ -30,26 +38,52 @@ export class ServService {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        const serv = await this.prisma.servico.createMany({ data: data.map((d) => ({ ...d, criadoEm: agora, atualizadoEm: agora })) });
-        return serv;
+        // createMany não suporta relações (connect) — quando o serviço nasce
+        // de um item do estoque (itemEstoqueId), precisamos criar um a um
+        // para poder vincular o Servico ao ItemEstoque de origem.
+        return this.prisma.$transaction(
+            data.map(({ itemEstoqueId, ...resto }) =>
+                this.prisma.servico.create({
+                    data: {
+                        ...resto,
+                        criadoEm: agora,
+                        atualizadoEm: agora,
+                        ...(itemEstoqueId ? { itemEstoque: { connect: { id: itemEstoqueId } } } : {}),
+                    },
+                }),
+            ),
+        );
+    }
+
+    // Um serviço "controla estoque" quando está vinculado a pelo menos um
+    // ItemEstoque — nesse caso ele representa um item físico do estoque, e o
+    // front deve pedir quantidade. Sem vínculo, é um serviço avulso e só
+    // faz sentido pedir a descrição.
+    private comFlagDeEstoque<T extends { itemEstoque?: { id: number }[] }>(servico: T) {
+        return { ...servico, controlaEstoque: (servico.itemEstoque?.length ?? 0) > 0 };
     }
 
     async findAll() {
         const perm = this.casl.ability;
         if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
-        return this.prisma.servico.findMany(
+        const servicos = await this.prisma.servico.findMany(
       {include: {
-            organizacao:true
-                
+            organizacao:true,
+            itemEstoque: { select: { id: true } },
             }
-        
+
         });
+        return servicos.map((s) => this.comFlagDeEstoque(s));
     }
 
     async findOne(id: number) {
         const perm = this.casl.ability;
         if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
-        return this.prisma.servico.findUnique({ where: { id } });
+        const servico = await this.prisma.servico.findUnique({
+            where: { id },
+            include: { itemEstoque: { select: { id: true } } },
+        });
+        return servico ? this.comFlagDeEstoque(servico) : servico;
     }
 
     async findByOrganizacao(organizacaoId: number) {
@@ -57,7 +91,11 @@ export class ServService {
                 if(!perm.can("read","Servico")){
                     throw new UnauthorizedException("Processo não autorizado")
                 }
-        return this.prisma.servico.findMany({ where: { organizacaoId } });
+        const servicos = await this.prisma.servico.findMany({
+            where: { organizacaoId },
+            include: { itemEstoque: { select: { id: true } } },
+        });
+        return servicos.map((s) => this.comFlagDeEstoque(s));
     }
 
     async delete(id: number) {
@@ -102,7 +140,14 @@ export class ServService {
     async update(id: number, data: CreateServicoDto) {
         const perm = this.casl.ability;
         if(!perm.can("update","Servico"))throw new UnauthorizedException("Processo não autorizado");
-        const serv = await this.prisma.servico.update({ where: { id }, data });
+        const { itemEstoqueId, ...resto } = data;
+        const serv = await this.prisma.servico.update({
+            where: { id },
+            data: {
+                ...resto,
+                ...(itemEstoqueId ? { itemEstoque: { connect: { id: itemEstoqueId } } } : {}),
+            },
+        });
         return serv;
     }
 

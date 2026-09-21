@@ -57,6 +57,10 @@ export class CreateEventoDto {
 
   @IsOptional()
   @IsString()
+  detalhes?: string;
+
+  @IsOptional()
+  @IsString()
   observacao?: string;
 
   @IsOptional()

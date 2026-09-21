@@ -46,6 +46,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('read', 'HistoricoEvento');
         can('read', 'Documento');
         can('create', 'Documento');
+        can('delete', 'Documento');
         can('create', 'Pagamento');
         can('read', 'Pagamento');
         can('update', 'Pagamento');
@@ -66,7 +67,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 
     can('read', 'HistoricoEvento');
     can('create', 'HistoricoEvento');
-    can('read', 'Documento');
+    can('manage', 'Documento');
 
     can('read', 'ItemEstoque');
     can('read', 'Servico');
@@ -88,18 +89,21 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'ItemEstoque');
 
     can('read', 'Cronograma');
-    can('read', 'Tarefa');
+     can('read', 'Tarefa');
+    can('update', 'Tarefa');
     can('read', 'HistoricoEvento');
 
     can('read', 'Documento');
     can('update', 'Documento');
     can('create', 'Pagamento');
     can('read', 'Pagamento');
+    can('update',"Pagamento")
   },
 
   FORNECEDOR(user, { can }) {
     can('read', 'Organizacao');
     can('read', 'Evento');
+    can('update', 'Evento');
     can('read', 'ParticipanteEvento');
 
     can('manage', 'Servico');
@@ -108,10 +112,12 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('manage', 'ItemEstoque');
 
     can('read', 'ItemEvento');
-    can('create', 'Documento'); 
+    can('create', 'Documento');
     can('read', 'Documento');
+    can('delete', 'Documento');
     can('read', 'Cronograma');
     can('read', 'Tarefa');
+    can('update', 'Tarefa');
     can('read', 'HistoricoEvento');
     can('create', 'Pagamento');
     can('read', 'Pagamento');
@@ -120,12 +126,15 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
   TECNICO(user, { can }) {
     
     can('read', 'Evento');
+    can('update', 'Evento');
     can('read', 'Cronograma');
     can('read', 'Tarefa');
     can('update', 'Tarefa');
     can('read', 'HistoricoEvento');
     can('update', 'HistoricoEvento');
     can('read', 'ItemEvento');
+    can('create', 'Pagamento');
+    can('read', 'Pagamento');
 }
 };
 @Injectable({scope : Scope.REQUEST})

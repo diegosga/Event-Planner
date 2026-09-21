@@ -120,6 +120,7 @@ model Evento {
   horarioDesmontagem    String?              
   necessidadeAcessibilidade String?
   status                StatusEvento            @default(RASCUNHO)
+  detalhes              String?
   observacao            String?
   valorProposto         Float?
   contratoUrl           String?
@@ -145,15 +146,18 @@ model Evento {
 
 model ParticipanteEvento {
   id             Int           @id @default(autoincrement())
+  eventoId       Int
   usuarioId      Int?
   organizacaoId  Int?
-  ativo          Boolean       @default(false)
-  criadoEm       String      
+  ativo          Boolean       @default(true)
+  criadoEm       String
 
-  evento         Evento[] //multiplos eventos podem ter multiplos participantes
+  evento         Evento        @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   usuario        Usuario?      @relation(fields: [usuarioId], references: [id])
   organizacao    Organizacao?  @relation(fields: [organizacaoId], references: [id])
 
+  @@unique([eventoId, usuarioId])
+  @@index([eventoId])
   @@index([usuarioId])
   @@index([organizacaoId])
   @@map("participantes_evento")
@@ -242,9 +246,8 @@ model ItemEvento {
 model Cronograma {
   id             Int          @id @default(autoincrement())
   eventoId       Int          @unique
-  observacao     String?
-  criadoEm       String     
-  atualizadoEm   String     
+  criadoEm       String
+  atualizadoEm   String
 
   evento         Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   tarefas        Tarefa[]

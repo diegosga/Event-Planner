@@ -4,18 +4,13 @@ import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { ComprovanteUpload } from "./ComprovanteUpload";
 
-const COMPROVANTES_BUCKET = "Contrato";
+const COMPROVANTES_BUCKET = "Comprovantes";
 
 const STATUS_TAREFA_LABELS = {
   PENDENTE: "Pendente",
   EM_ANDAMENTO: "Em andamento",
   CONCLUIDA: "Concluída",
   CANCELADA: "Cancelada",
-};
-
-const PROXIMO_STATUS = {
-  PENDENTE: "EM_ANDAMENTO",
-  EM_ANDAMENTO: "CONCLUIDA",
 };
 
 const VISIBILIDADE_POR_PAPEL = {
@@ -107,15 +102,26 @@ function CamposTarefa({ valores, onChange, candidatos }) {
   );
 }
 
-function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditarCronograma, candidatos, onAtualizada }) {
+function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditarCronograma, candidatos, documentos, onAtualizada }) {
   const [enviando, setEnviando] = useState(false);
   const [editando, setEditando] = useState(false);
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const [erroEdicao, setErroEdicao] = useState("");
   const [campos, setCampos] = useState(null);
+  const [statusSelecionado, setStatusSelecionado] = useState(tarefa.status);
+  const [comprovanteArquivo, setComprovanteArquivo] = useState(null);
   const destacada = dependeDoUsuario(tarefa, role, userId);
   const podeAgir = canEdit && tarefa.responsavelId === userId;
-  const proximoStatus = PROXIMO_STATUS[tarefa.status];
+  // Mesma regra de visibilidade da lista de comprovantes: organizador/admin
+  // veem tudo, os demais só o que eles próprios enviaram.
+  const veTodosComprovantes = role === "ORGANIZADOR" || role === "ADMINISTRADOR";
+  const comprovantes = (documentos ?? []).filter(
+    (d) => d.tarefaId === tarefa.id && d.tipo === "COMPROVANTE" && (veTodosComprovantes || d.enviadoPorId === userId)
+  );
+
+  useEffect(() => {
+    setStatusSelecionado(tarefa.status);
+  }, [tarefa.status]);
 
   const iniciarEdicao = () => {
     setCampos({
@@ -173,56 +179,78 @@ function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditar
     onAtualizada?.();
   };
 
-  const darProgresso = async () => {
-    if (!proximoStatus) return;
+  // Só quem enviou o comprovante (ou o administrador) pode removê-lo — o
+  // backend valida o mesmo, aqui só decide se o botão aparece.
+  const podeRemoverComprovante = (doc) =>
+    role === "ADMINISTRADOR" || doc.enviadoPorId === userId;
+
+  const removerComprovante = async (doc) => {
+    if (!window.confirm("Remover este comprovante?")) return;
+    await apiFetch(`/documentos/${doc.id}`, { token, method: "DELETE" });
+    onAtualizada?.();
+  };
+
+  // Selecionar o arquivo só guarda ele localmente — o upload de fato (e a
+  // criação do Documento) só acontece quando o status é salvo, para que o
+  // comprovante vá junto da mesma ação.
+  const selecionarComprovante = async (file) => {
+    setComprovanteArquivo(file);
+  };
+
+  const salvarStatus = async () => {
+    const statusMudou = statusSelecionado !== tarefa.status;
+    if (!statusMudou && !comprovanteArquivo) return;
     setEnviando(true);
     try {
-      // Chamada real: PUT /tarefas/:id — avança o status da tarefa.
-      const atualizada = await apiFetch(`/tarefas/${tarefa.id}`, {
-        token,
-        method: "PUT",
-        body: {
-          cronogramaId: tarefa.cronogramaId,
-          descricao: tarefa.descricao,
-          responsavelId: tarefa.responsavelId,
-          dataInicio: tarefa.dataInicio,
-          prazoFinal: tarefa.prazoFinal,
-          prioridade: tarefa.prioridade,
-          observacao: tarefa.observacao,
-          evidenciaUrl: tarefa.evidenciaUrl,
-          status: proximoStatus,
-          concluidaEm: proximoStatus === "CONCLUIDA" ? dayjs().format("DD/MM/YYYY HH:mm:ss") : tarefa.concluidaEm,
-        },
-      });
-      onAtualizada?.(atualizada);
+      let atualizada = tarefa;
+      if (statusMudou) {
+        atualizada = await apiFetch(`/tarefas/${tarefa.id}`, {
+          token,
+          method: "PUT",
+          body: {
+            cronogramaId: tarefa.cronogramaId,
+            descricao: tarefa.descricao,
+            responsavelId: tarefa.responsavelId,
+            dataInicio: tarefa.dataInicio,
+            prazoFinal: tarefa.prazoFinal,
+            prioridade: tarefa.prioridade,
+            observacao: tarefa.observacao,
+            evidenciaUrl: tarefa.evidenciaUrl,
+            status: statusSelecionado,
+            concluidaEm:
+              statusSelecionado === "CONCLUIDA" ? dayjs().format("DD/MM/YYYY HH:mm:ss") : tarefa.concluidaEm,
+          },
+        });
+      }
+
+      let documento;
+      if (comprovanteArquivo) {
+        const url = await uploadArquivoPublico({
+          token,
+          bucket: COMPROVANTES_BUCKET,
+          pasta: `comprovantes-tarefa/${eventoId}`,
+          arquivo: comprovanteArquivo,
+        });
+        documento = await apiFetch("/documentos", {
+          token,
+          method: "POST",
+          body: {
+            eventoId,
+            tarefaId: tarefa.id,
+            enviadoPorId: userId,
+            nomeArquivo: comprovanteArquivo.name,
+            tipo: "COMPROVANTE",
+            url,
+            visibilidade: VISIBILIDADE_POR_PAPEL[role] ?? "EQUIPE",
+          },
+        });
+        setComprovanteArquivo(null);
+      }
+
+      onAtualizada?.(atualizada, documento);
     } finally {
       setEnviando(false);
     }
-  };
-
-  const enviarComprovante = async (file) => {
-    // Upload do comprovante (documento ou pagamento, conforme a tarefa) e
-    // criação real do registro em Documento (POST /documentos).
-    const url = await uploadArquivoPublico({
-      token,
-      bucket: COMPROVANTES_BUCKET,
-      pasta: `comprovantes-tarefa/${eventoId}`,
-      file,
-    });
-    const documento = await apiFetch("/documentos", {
-      token,
-      method: "POST",
-      body: {
-        eventoId,
-        tarefaId: tarefa.id,
-        enviadoPorId: userId,
-        nomeArquivo: file.name,
-        tipo: "COMPROVANTE",
-        url,
-        visibilidade: VISIBILIDADE_POR_PAPEL[role] ?? "EQUIPE",
-      },
-    });
-    onAtualizada?.(tarefa, documento);
   };
 
   if (editando) {
@@ -273,37 +301,98 @@ function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditar
         </span>
       </div>
 
-      {(podeAgir || podeEditarCronograma) && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {podeAgir && proximoStatus && (
-            <button
-              type="button"
-              onClick={darProgresso}
-              disabled={enviando}
-              className="px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
-            >
-              {enviando ? "Atualizando..." : "Dar progresso"}
-            </button>
-          )}
-          {podeAgir && <ComprovanteUpload label="Enviar comprovante" onUpload={enviarComprovante} />}
-          {podeEditarCronograma && (
-            <>
-              <button
-                type="button"
-                onClick={iniciarEdicao}
-                className="px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+      {(podeAgir || podeEditarCronograma || comprovantes.length > 0) && (
+        <div className="space-y-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {podeAgir && (
+              <select
+                value={statusSelecionado}
+                onChange={(e) => setStatusSelecionado(e.target.value)}
+                disabled={enviando}
+                className="rounded-lg border border-gray-300 p-1.5 text-xs disabled:opacity-50"
               >
-                Editar
-              </button>
-              <button
-                type="button"
-                onClick={removerTarefa}
-                className="px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
-              >
-                Remover
-              </button>
-            </>
+                {Object.entries(STATUS_TAREFA_LABELS).map(([valor, label]) => (
+                  <option key={valor} value={valor}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {podeAgir && (
+              <div className="flex flex-col gap-1">
+                <ComprovanteUpload label="Enviar comprovante" onUpload={selecionarComprovante} />
+                {comprovanteArquivo && (
+                  <p className="text-xs text-slate-500">
+                    {comprovanteArquivo.name} selecionado — será enviado ao salvar o status.{" "}
+                    <button
+                      type="button"
+                      onClick={() => setComprovanteArquivo(null)}
+                      className="text-red-600 underline"
+                    >
+                      remover
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
+            {podeEditarCronograma && (
+              <>
+                <button
+                  type="button"
+                  onClick={iniciarEdicao}
+                  className="px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={removerTarefa}
+                  className="px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+                >
+                  Remover
+                </button>
+              </>
+            )}
+          </div>
+
+          {comprovantes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {comprovantes.map((doc) => (
+                <span key={doc.id} className="inline-flex items-center gap-1">
+                  <a
+                    href={doc.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
+                  >
+                    Ver comprovante{comprovantes.length > 1 ? ` — ${doc.nomeArquivo}` : ""}
+                  </a>
+                  {podeRemoverComprovante(doc) && (
+                    <button
+                      type="button"
+                      onClick={() => removerComprovante(doc)}
+                      className="px-2 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+                    >
+                      Remover
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
           )}
+        </div>
+      )}
+
+      {podeAgir && (
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            onClick={salvarStatus}
+            disabled={enviando || (statusSelecionado === tarefa.status && !comprovanteArquivo)}
+            className="px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
+          >
+            {enviando ? "Salvando..." : "Salvar status"}
+          </button>
         </div>
       )}
     </li>
@@ -404,6 +493,7 @@ export function CronogramaView({
   eventoId,
   canEdit,
   podeEditarCronograma,
+  documentos,
   onTarefaAtualizada,
 }) {
   const [candidatos, setCandidatos] = useState([]);
@@ -438,6 +528,7 @@ export function CronogramaView({
               canEdit={canEdit}
               podeEditarCronograma={podeEditarCronograma}
               candidatos={candidatos}
+              documentos={documentos}
               onAtualizada={onTarefaAtualizada}
             />
           ))}

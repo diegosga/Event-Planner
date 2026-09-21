@@ -92,7 +92,7 @@ export function CriarEvento() {
       hora_inicio: "",
       hora_termino: "",
       acessibilidade: "",
-      observacao: "",
+      detalhes: "",
       formaPagamento: "PIX",
       parcelas: "1",
     },
@@ -150,7 +150,28 @@ export function CriarEvento() {
     buscarServicos();
   }, [token]);
 
+  // Aluguel do espaço é obrigatório: assim que os serviços chegam, qualquer
+  // serviço do tipo "Aluguel" já entra pré-selecionado.
+  useEffect(() => {
+    const aluguel = servicos.filter((s) => s.tipo === "Aluguel");
+    if (aluguel.length === 0) return;
+    setSelecionados((prev) => {
+      let mudou = false;
+      const novo = { ...prev };
+      for (const s of aluguel) {
+        if (!novo[s.id]) {
+          novo[s.id] = { servico: s, quantidade: 1, unidade: "un", descricao: "" };
+          mudou = true;
+        }
+      }
+      return mudou ? novo : prev;
+    });
+  }, [servicos]);
+
   const toggleServico = (servico) => {
+    // Aluguel do espaço é obrigatório: já entra selecionado assim que os
+    // serviços carregam e não pode ser desmarcado pelo cliente.
+    if (servico.tipo === "Aluguel") return;
     setSelecionados((prev) => {
       if (prev[servico.id]) {
         const copia = { ...prev };
@@ -162,7 +183,7 @@ export function CriarEvento() {
         [servico.id]: {
           servico,
           quantidade: 1,
-          unidade: servico.porPessoa ? "por pessoa" : "un",
+          unidade: servico.tipo === "Aluguel" ? "un" : servico.porPessoa ? "por pessoa" : "un",
           descricao: "",
         },
       };
@@ -179,9 +200,12 @@ export function CriarEvento() {
   const itensCalculados = useMemo(
     () =>
       Object.values(selecionados).map(({ servico, quantidade, unidade, descricao }) => {
-        const qtd = Math.max(0, Number(quantidade) || 0);
+        // Serviço do tipo "Aluguel" entra direto no valor proposto: não tem
+        // quantidade/unidade editável, o preço base já é o total do item.
+        const isAluguel = servico.tipo === "Aluguel";
+        const qtd = isAluguel ? 1 : Math.max(0, Number(quantidade) || 0);
         const precoUnitario = Number(servico.precoBase) || 0;
-        const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : 1;
+        const multiplicador = isAluguel ? 1 : servico.porPessoa ? Math.max(0, qtdConvidados) : 1;
         const valorTotal = precoUnitario * qtd * multiplicador;
         return {
           servicoId: servico.id,
@@ -189,7 +213,7 @@ export function CriarEvento() {
           nome:servico.nome,
           descricao: descricao?.trim() ?? "",
           quantidade: qtd,
-          unidade: unidade || "un",
+          unidade: isAluguel ? "un" : unidade || "un",
           precoUnitario,
           valorTotal,
         };
@@ -256,7 +280,7 @@ export function CriarEvento() {
         horarioTermino: data.hora_termino,
         quantidadeConvidados: Number(data.qtd_conv),
         necessidadeAcessibilidade: data.acessibilidade || "",
-        observacao: data.observacao || "",
+        detalhes: data.detalhes || "",
       };
 
       const contrato = gerarContrato({
@@ -285,7 +309,7 @@ export function CriarEvento() {
         horarioTermino: data.hora_termino,
         necessidadeAcessibilidade: data.acessibilidade || "",
         status: "RASCUNHO",
-        observacao: data.observacao || "",
+        detalhes: data.detalhes || "",
         valorProposto: Number(valorProposto.toFixed(2)),
         contratoUrl: urlContrato,
         criadoEm: agora,
@@ -619,15 +643,15 @@ export function CriarEvento() {
             </div>
 
             <div className="space-y-2 sm:col-span-2">
-              <label htmlFor="observacao" className="text-sm font-medium">
-                Observações
+              <label htmlFor="detalhes" className="text-sm font-medium">
+                Detalhes do evento
               </label>
               <textarea
-                id="observacao"
+                id="detalhes"
                 rows={3}
-                placeholder="Notas adicionais sobre o evento"
+                placeholder="Detalhes adicionais sobre o evento"
                 className={inputCls}
-                {...register("observacao")}
+                {...register("detalhes")}
               />
             </div>
           </CardContent>
@@ -637,8 +661,7 @@ export function CriarEvento() {
           <CardHeader>
             <CardTitle className="text-xl">Serviços</CardTitle>
             <CardDescription>
-              Selecione os serviços e defina quantidade/unidade. O valor total é
-              calculado em tempo real.
+              Selecione os serviços e defina sua preferência. 
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -652,11 +675,21 @@ export function CriarEvento() {
                   const sel = selecionados[s.id];
                   const calc = itensCalculados.find((i) => i.servicoId === s.id);
                   const foto = s.fotoUrl || fotoFallback;
+                  // Só mostra Qtd./Unidade quando o backend confirma que o
+                  // serviço está vinculado a um item do estoque
+                  // (`controlaEstoque`, calculado em servicos.service.ts a
+                  // partir da relação Servico-ItemEstoque). Sem esse vínculo,
+                  // Aluguel ou preço por pessoa, o serviço é avulso e só
+                  // pede a descrição.
+                  const semQtdUnidade = s.porPessoa || s.tipo === "Aluguel" || !s.controlaEstoque;
+                  const isAluguel = s.tipo === "Aluguel";
                   return (
                     <div
                       key={s.id}
                       onClick={() => toggleServico(s)}
-                      className={`cursor-pointer overflow-hidden rounded-2xl border-2 bg-white shadow-md transition-all hover:shadow-xl hover:-translate-y-0.5 ${
+                      className={`overflow-hidden rounded-2xl border-2 bg-white shadow-md transition-all ${
+                        isAluguel ? "cursor-default" : "cursor-pointer hover:shadow-xl hover:-translate-y-0.5"
+                      } ${
                         sel
                           ? "border-amber-500 ring-2 ring-amber-200"
                           : "border-slate-200"
@@ -687,7 +720,7 @@ export function CriarEvento() {
                               : "bg-black/60 text-white"
                           }`}
                         >
-                          {sel ? "✓ Selecionado" : "Incluir Serviço"}
+                          {isAluguel ? "✓ Incluso" : sel ? "✓ Selecionado" : "Incluir Serviço"}
                         </span>
                         
                         
@@ -710,15 +743,15 @@ export function CriarEvento() {
 
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            
+
                             {
-                              !s.porPessoa&&(
+                              !semQtdUnidade&&(
                             <span className="text-xs font-medium text-slate-600">
                               Qtd.
                             </span>)
                             }
                             <input
-                              type={s.porPessoa?"hidden":"number"}
+                              type={semQtdUnidade?"hidden":"number"}
                               min="0"
                               step="1"
                               disabled={!sel}
@@ -731,13 +764,13 @@ export function CriarEvento() {
                           </div>
                           <div className="space-y-1">
                             {
-                              !s.porPessoa&&(
+                              !semQtdUnidade&&(
                             <span className="text-xs font-medium text-slate-600">
                               Unidade
                             </span>)
                             }
                             <input
-                              type={s.porPessoa?"hidden":"text"}
+                              type={semQtdUnidade?"hidden":"text"}
                               disabled={!sel}
                               value={sel?.unidade ?? "un"}
                               onChange={(e) =>

@@ -12,7 +12,6 @@ const novaLinha = () => ({ chave: proximoIdLocal++, descricao: "", responsavelId
 export function CriarCronogramaForm({ eventoId, token, onCriado, onCancelar }) {
   const [candidatos, setCandidatos] = useState([]);
   const [linhas, setLinhas] = useState([novaLinha()]);
-  const [observacao, setObservacao] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
 
@@ -59,7 +58,7 @@ export function CriarCronogramaForm({ eventoId, token, onCriado, onCancelar }) {
       const cronograma = await apiFetch("/cronogramas", {
         token,
         method: "POST",
-        body: { eventoId, observacao: observacao || undefined },
+        body: { eventoId },
       });
 
       // Chamada real: POST /tarefas — uma por linha (tabela Tarefa).
@@ -73,6 +72,8 @@ export function CriarCronogramaForm({ eventoId, token, onCriado, onCancelar }) {
               descricao: l.descricao.trim(),
               responsavelId: l.responsavelId ? Number(l.responsavelId) : undefined,
               prioridade: Number(l.prioridade),
+              dataInicio:l.dataInicio,
+              prazoFinal: l.prazoFinal,
               status: "PENDENTE",
             },
           })
@@ -95,56 +96,69 @@ export function CriarCronogramaForm({ eventoId, token, onCriado, onCancelar }) {
         <div className="bg-red-50 text-red-600 text-sm p-2 rounded-lg border border-red-200">{erro}</div>
       )}
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">Observação do cronograma (opcional)</label>
-        <input
-          type="text"
-          value={observacao}
-          onChange={(e) => setObservacao(e.target.value)}
-          className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-        />
-      </div>
-
       <div className="space-y-3">
         {linhas.map((l, idx) => (
-          <div key={l.chave} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_100px_auto] gap-2 items-start rounded-lg border border-gray-200 p-3">
-            <div className="space-y-1 sm:col-span-1">
-              <label className="text-xs font-medium text-slate-600">Descrição da tarefa</label>
-              <textarea
-                rows={2}
-                value={l.descricao}
-                onChange={(e) => atualizarLinha(l.chave, "descricao", e.target.value)}
-                className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-                placeholder={`Ex: Tarefa ${idx + 1}`}
-              />
+          <div key={l.chave} className="space-y-2 rounded-lg border border-gray-200 p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_100px] gap-2 items-start">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-600">Descrição da tarefa</label>
+                <textarea
+                  rows={2}
+                  value={l.descricao}
+                  onChange={(e) => atualizarLinha(l.chave, "descricao", e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                  placeholder={`Ex: Tarefa ${idx + 1}`}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-600">Responsável</label>
+                <select
+                  value={l.responsavelId}
+                  onChange={(e) => atualizarLinha(l.chave, "responsavelId", e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                >
+                  <option value="">Não definido</option>
+                  {candidatos.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome} — {c.papel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-600">Prioridade (0-10)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={l.prioridade}
+                  onChange={(e) => atualizarLinha(l.chave, "prioridade", e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                />
+              </div>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">Responsável</label>
-              <select
-                value={l.responsavelId}
-                onChange={(e) => atualizarLinha(l.chave, "responsavelId", e.target.value)}
-                className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-              >
-                <option value="">Não definido</option>
-                {candidatos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome} — {c.papel}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">Prioridade (0-10)</label>
-              <input
-                type="number"
-                min="0"
-                max="10"
-                value={l.prioridade}
-                onChange={(e) => atualizarLinha(l.chave, "prioridade", e.target.value)}
-                className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-              />
-            </div>
-            <div className="flex items-end h-full">
+
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-600">Data de início</label>
+                <input
+                  type="date"
+                  value={l.dataInicio}
+                  onChange={(e) => atualizarLinha(l.chave, "dataInicio",e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-600">Prazo final</label>
+                <input
+                  type="date"
+                  value={l.prazoFinal}
+                  onChange={(e) => atualizarLinha(l.chave, "prazoFinal",e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                />
+              </div>
+
               <button
                 type="button"
                 onClick={() => removerLinha(l.chave)}

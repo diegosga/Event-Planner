@@ -106,6 +106,7 @@ export function DetalheEvento() {
           dataEvento: data.dataEvento ?? "",
           horarioInicio: data.horarioInicio ?? "",
           horarioTermino: data.horarioTermino ?? "",
+          detalhes: data.detalhes ?? "",
           observacao: data.observacao ?? "",
           necessidadeAcessibilidade: data.necessidadeAcessibilidade ?? "",
           horarioMontagem: data.horarioMontagem ?? "",
@@ -187,6 +188,11 @@ export function DetalheEvento() {
     role === "CLIENTE" &&
     ["RASCUNHO", "AGUARDANDO_APROVACAO"].includes(evento.status) &&
     Boolean(evento.contratoUrl);
+  // Cliente pode desistir do envio do contrato assinado enquanto o evento
+  // ainda está em fase de proposta (RASCUNHO ou AGUARDANDO_APROVACAO) — a
+  // URL enviada é removida e o status volta para RASCUNHO se necessário.
+  const podeCancelarEnvioContrato =
+    role === "CLIENTE" && fase === FASES.PROPOSTA && Boolean(evento.contratoAssinadoUrl);
   const podeConfirmarAssinatura =
     PODE_EDITAR_ORGANIZACAO.includes(role) && evento.status === "AGUARDANDO_APROVACAO";
   // Enquanto o evento está em fase de proposta (RASCUNHO ou aguardando a
@@ -212,15 +218,16 @@ export function DetalheEvento() {
         dataEvento: campos.dataEvento,
         horarioInicio: campos.horarioInicio,
         horarioTermino: campos.horarioTermino,
-        observacao: campos.observacao,
       };
       if(role==="CLIENTE"){
         payload.quantidadeConvidados = Number(campos.qtd_conv);
         payload.necessidadeAcessibilidade = campos.necessidadeAcessibilidade
+        payload.detalhes = campos.detalhes;
       }
       if (editavelCamposOrganizacao) {
         payload.horarioMontagem = campos.horarioMontagem;
         payload.horarioDesmontagem = campos.horarioDesmontagem;
+        payload.observacao = campos.observacao;
       }
       
 
@@ -296,6 +303,21 @@ export function DetalheEvento() {
     }
     atualizarStatus("RASCUNHO", { contratoAssinadoUrl: null, contratoAceitoEm: null }).then(() =>
       setSucesso("Assinatura invalidada. O evento voltou para rascunho.")
+    );
+  };
+
+  // Cliente cancela o envio do contrato assinado: remove a URL enviada e
+  // volta o evento para RASCUNHO, permitindo reenviar depois.
+  const cancelarEnvioContrato = () => {
+    if (
+      !window.confirm(
+        "Tem certeza que deseja cancelar o envio do contrato assinado? Você poderá enviá-lo novamente depois."
+      )
+    ) {
+      return;
+    }
+    atualizarStatus("RASCUNHO", { contratoAssinadoUrl: null, contratoAceitoEm: null }).then(() =>
+      setSucesso("Envio do contrato assinado cancelado.")
     );
   };
 
@@ -426,10 +448,20 @@ export function DetalheEvento() {
             )}
 
             <div className="space-y-2 sm:col-span-2">
+              <label className="text-sm font-medium">Detalhes do evento</label>
+              <textarea
+                rows={3}
+                disabled={!(editavelCamposBasicos && role === "CLIENTE")}
+                value={campos.detalhes}
+                onChange={atualizarCampo("detalhes")}
+                className={inputCls}
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
               <label className="text-sm font-medium">Observação</label>
               <textarea
                 rows={3}
-                disabled={!editavelCamposBasicos}
+                disabled={!editavelCamposOrganizacao}
                 value={campos.observacao}
                 onChange={atualizarCampo("observacao")}
                 className={inputCls}
@@ -468,9 +500,7 @@ export function DetalheEvento() {
                     onUpload={substituirContrato}
                   />
                 )}
-              </div>
-              {podeAssinarContrato && (
-                <div className="pt-1">
+                {podeAssinarContrato && (
                   <ComprovanteUpload
                     label={evento.contratoAssinadoUrl ? "Substituir contrato assinado" : "Enviar contrato assinado"}
                     formatosAceitos={["application/pdf", "text/html", "image/png", "image/jpeg", "image/webp"]}
@@ -478,12 +508,24 @@ export function DetalheEvento() {
                     disabled={transicionando}
                     onUpload={enviarContratoAssinado}
                   />
-                  <p className="text-xs text-gray-500 mt-1">
-                    {evento.contratoAssinadoUrl
-                      ? "Você pode enviar outro arquivo para substituir o contrato assinado enquanto a organização não confirmar."
-                      : "Envie o arquivo do contrato assinado. O evento aguardará a confirmação da organização."}
-                  </p>
-                </div>
+                )}
+                {podeCancelarEnvioContrato && (
+                  <button
+                    type="button"
+                    onClick={cancelarEnvioContrato}
+                    disabled={transicionando}
+                    className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    Cancelar envio do contrato assinado
+                  </button>
+                )}
+              </div>
+              {podeAssinarContrato && (
+                <p className="text-xs text-gray-500 mt-1">
+                  {evento.contratoAssinadoUrl
+                    ? "Você pode enviar outro arquivo para substituir o contrato assinado, ou cancelar o envio, enquanto a organização não confirmar."
+                    : "Envie o arquivo do contrato assinado. O evento aguardará a confirmação da organização."}
+                </p>
               )}
               {podeConfirmarAssinatura && (
                 <div className="pt-1">
@@ -603,6 +645,7 @@ export function DetalheEvento() {
                 eventoId={evento.id}
                 canEdit={editavelPorStatus && evento.status === "EM_EXECUCAO"}
                 podeEditarCronograma={podeEditarCronograma}
+                documentos={evento.documentos ?? []}
                 onTarefaAtualizada={() => carregarEvento()}
               />
             ) : (
@@ -611,12 +654,12 @@ export function DetalheEvento() {
           </section>
         )}
 
-        {mostrarAcompanhamento && (
+        {/* {mostrarAcompanhamento && (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">
             <h2 className="text-lg font-bold text-slate-800">Comprovantes</h2>
             <ComprovantesList documentos={evento.documentos ?? []} role={role} userId={userId} />
           </section>
-        )}
+        )} */}
 
         {mostrarAcompanhamento && (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">

@@ -19,7 +19,8 @@ export function Login() {
     ADMINISTRADOR: `/registro-estoque/${orgId}`,
     CLIENTE: "/encomendar-evento",
     FORNECEDOR: `/registro-estoque/${orgId}`,
-    ORGANIZADOR: `/eventos`
+    ORGANIZADOR: `/eventos`,
+    TECNICO: `/eventos`,
     }//    FAZER ISSO PRAS OUTRAS ROLES
   }
   

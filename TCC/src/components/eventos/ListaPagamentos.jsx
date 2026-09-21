@@ -4,6 +4,7 @@ import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { StatusPagamentoBadge } from "./StatusBadge";
 import { ComprovanteUpload } from "./ComprovanteUpload";
+import { DetalhePagamentoModal } from "./DetalhePagamentoModal";
 
 const COMPROVANTES_BUCKET = "Contrato";
 
@@ -27,7 +28,7 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
       token,
       bucket: COMPROVANTES_BUCKET,
       pasta: `comprovantes-pagamento/${pagamento.eventoId}`,
-      file,
+      arquivo: file,
     });
     const atualizado = await apiFetch(`/pagamentos/${pagamento.id}`, {
       token,
@@ -78,23 +79,26 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                 <StatusPagamentoBadge status={p.status} />
               </td>
               <td className="px-4 py-3 text-right">
-                {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") ? (
-                  <ComprovanteUpload
-                    label="Enviar comprovante"
-                    onUpload={(file) => enviarComprovante(p, file)}
-                  />
-                ) : p.comprovanteUrl ? (
-                  <a
-                    href={p.comprovanteUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-amber-700 underline text-xs"
-                  >
-                    Ver comprovante
-                  </a>
-                ) : (
-                  <span className="text-xs text-slate-400">—</span>
-                )}
+                <div className="flex items-center justify-end gap-3">
+                  <DetalhePagamentoModal pagamento={p} />
+                  {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") ? (
+                    <ComprovanteUpload
+                      label="Enviar comprovante"
+                      onUpload={(file) => enviarComprovante(p, file)}
+                    />
+                  ) : p.comprovanteUrl ? (
+                    <a
+                      href={p.comprovanteUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-amber-700 underline text-xs"
+                    >
+                      Ver comprovante
+                    </a>
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
+                  )}
+                </div>
               </td>
             </tr>
           ))}

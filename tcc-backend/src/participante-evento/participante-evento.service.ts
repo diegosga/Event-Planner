@@ -13,6 +13,15 @@ export class ParticipanteEventoService {
         if(!perm.can("create","ParticipanteEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        if (data.usuarioId) {
+            // evita duplicar o participante quando o usuário já participa do evento
+            // (ex.: uma segunda tarefa atribuída a ele no mesmo evento)
+            return this.prisma.participanteEvento.upsert({
+                where: { eventoId_usuarioId: { eventoId: data.eventoId, usuarioId: data.usuarioId } },
+                update: { ativo: data.ativo ?? true, organizacaoId: data.organizacaoId },
+                create: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') },
+            });
+        }
         return this.prisma.participanteEvento.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } });
     }
 
