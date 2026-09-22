@@ -5,7 +5,11 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
   const [servicoSelecionado, setServicoSelecionado] = useState("");
   const [erro, setErro] = useState("");
   const [desc, setDesc] = useState("");
+  const [quantidade, setQuantidade] = useState(1);
   const [totalpPessoa, setTotalPPessoa]= useState(0)
+  // Rascunho local da descrição por item — só envia a alteração ao backend
+  // quando o campo perde o foco, em vez de uma requisição a cada tecla.
+  const [descricoesEmEdicao, setDescricoesEmEdicao] = useState({});
   useEffect(() => {
     if (!editable) return;
     apiFetch("/servicos", { token })
@@ -37,13 +41,12 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
 
   const salvarItem = async (item, campo, valor) => {
     setErro("");
-    
+
     const quantidade = campo === "quantidade" ? Number(valor) : Number(item.quantidade);
     const precoUnitario = campo === "precoUnitario" ? Number(valor) : Number(item.precoUnitario);
     const totalPorPessoa = campo ==="total" ? Number(valor): Number(item.total)
     const total= item.unidade==="por pessoa"? totalPorPessoa: quantidade * precoUnitario
-    console.log(item.total);
-    
+    const descricao = campo === "descricao" ? valor : item.descricao;
 
     try {
       const atualizado = await apiFetch(`/itens-evento/${item.id}`, {
@@ -51,7 +54,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
         method: "PUT",
         body: {
 
-          descricao: item.descricao,
+          descricao,
           quantidade,
           unidade: item.unidade,
           precoUnitario,
@@ -62,6 +65,12 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     } catch (err) {
       setErro(err.message || "Erro ao atualizar item.");
     }
+  };
+
+  const salvarDescricao = (item) => {
+    const novaDescricao = descricoesEmEdicao[item.id];
+    if (novaDescricao === undefined || novaDescricao === item.descricao) return;
+    salvarItem(item, "descricao", novaDescricao);
   };
 
   const removerItem = async (item) => {
@@ -81,7 +90,8 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     const servico = servicosDisponiveis.find((s) => String(s.id) === servicoSelecionado);
     if (!servico) return;
     const precoUnitario = Number(servico.precoBase) || 0;
-    const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : 1;
+    const quantidadeItem = servico.porPessoa ? 1 : Math.max(1, Number(quantidade) || 1);
+    const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : quantidadeItem;
     const valorTotal = precoUnitario * multiplicador;
     try {
       // Chamada real: POST /itens-evento.
@@ -94,7 +104,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
           fornecedorId: servico.organizacaoId,
           nome: servico.nome,
           descricao: desc,
-          quantidade: 1,
+          quantidade: quantidadeItem,
           unidade: servico.porPessoa ? "por pessoa" : "un",
           precoUnitario: Number(servico.precoBase),
           total: valorTotal,
@@ -103,6 +113,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
       onItensChange([...itens, novo]);
       setServicoSelecionado("");
       setDesc("")
+      setQuantidade(1);
     } catch (err) {
       setErro(err.message || "Erro ao adicionar item.");
     }
@@ -122,9 +133,9 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
             <thead>
               <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
                 <th className="px-4 py-3">Serviço</th>
-                <th className="px-4 py-3">Descrição</th>
                 <th className="px-4 py-3">Qtd.</th>
                 <th className="px-4 py-3">Preço unit.</th>
+                <th className="px-4 py-3">Descrição</th>
                 <th className="px-4 py-3">Total</th>
                 {editable && <th className="px-4 py-3 text-right">Ações</th>}
               </tr>
@@ -136,9 +147,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                     <p className="font-medium">{item.nome}</p>
                     <p className="text-xs text-slate-500">{item.unidade}</p>
                   </td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium">{item.descricao}</p>
-                  </td>
+                 
                   <td className="px-4 py-3">
                     {editable ? (
                       
@@ -171,6 +180,21 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                       `R$ ${Number(item.precoUnitario).toFixed(2)}`
                     )}
                   </td>
+                   <td className="px-4 py-3">
+                    {editable ? (
+                      <textarea
+                        rows={2}
+                        value={descricoesEmEdicao[item.id] ?? item.descricao}
+                        onChange={(e) =>
+                          setDescricoesEmEdicao((prev) => ({ ...prev, [item.id]: e.target.value }))
+                        }
+                        onBlur={() => salvarDescricao(item)}
+                        className="w-40 rounded-lg border border-gray-300 p-1.5 text-sm"
+                      />
+                    ) : (
+                      <p className="font-medium">{item.descricao}</p>
+                    )}
+                  </td>
                   
                   <td className="px-4 py-3 font-semibold">R$ {Number(item.total).toFixed(2)}</td>
                   {editable && (
@@ -193,19 +217,36 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
 
       {editable && (
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={servicoSelecionado}
-            onChange={(e) => setServicoSelecionado(e.target.value)}
-            className="rounded-lg border border-gray-300 p-2 text-sm"
-          >
-            <option value="">Adicionar serviço...</option>
-            {servicosDisponiveis.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nome} — R$ {Number(s.precoBase).toFixed(2)}
-              </option>
-            ))}
-            
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              value={servicoSelecionado}
+              onChange={(e) => {
+                setServicoSelecionado(e.target.value);
+                setQuantidade(1);
+              }}
+              className="rounded-lg border border-gray-300 p-2 text-sm"
+            >
+              <option value="">Adicionar serviço...</option>
+              {servicosDisponiveis.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nome} — R$ {Number(s.precoBase).toFixed(2)}
+                </option>
+              ))}
+
+            </select>
+            {servicoSelecionado !== "" &&
+              !servicosDisponiveis.find((s) => String(s.id) === servicoSelecionado)?.porPessoa && (
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={quantidade}
+                  onChange={(e) => setQuantidade(e.target.value)}
+                  className="w-14 rounded-lg border border-gray-300 p-2 text-sm"
+                  placeholder="Qtd."
+                />
+              )}
+          </div>
           {servicoSelecionado!== ""&&(
               <textarea
               rows={3}

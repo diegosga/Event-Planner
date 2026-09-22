@@ -20,7 +20,7 @@ export function Login() {
     CLIENTE: "/encomendar-evento",
     FORNECEDOR: `/registro-estoque/${orgId}`,
     ORGANIZADOR: `/eventos`,
-    TECNICO: `/eventos`,
+    FUNCIONARIO: `/eventos`,
     }//    FAZER ISSO PRAS OUTRAS ROLES
   }
   

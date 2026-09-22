@@ -3,7 +3,7 @@ import { useMemo } from "react";
 // Lista de comprovantes (Documento) já enviados para o evento.
 // Organizador/Administrador auditam o processo inteiro e veem os
 // comprovantes de todos os participantes, agrupados por tarefa, com o
-// nome de quem enviou cada um. Cliente/Fornecedor/Técnico só veem os
+// nome de quem enviou cada um. Cliente/Fornecedor/Funcionário só veem os
 // próprios comprovantes.
 export function ComprovantesList({ documentos, role, userId }) {
   const veTodos = role === "ORGANIZADOR" || role === "ADMINISTRADOR";

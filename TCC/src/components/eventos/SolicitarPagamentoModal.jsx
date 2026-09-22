@@ -2,14 +2,14 @@ import { useState } from "react";
 import { apiFetch } from "#lib/api.js";
 import { Button } from "../ui/button";
 
-const METODOS = ["Pix", "Boleto", "Transferência"];
-
-const vazio = { valor: "", numeroParcela: "", totalParcelas: "", vencimento: "", metodo: "" };
+const vazio = { valor: "", numeroParcela: "", totalParcelas: "", vencimento: "" };
 
 // Modal de "Solicitar pagamento ao cliente", disponível para Organizador,
-// Administrador, Fornecedor e Técnico durante a fase de execução. Cria um
+// Administrador, Fornecedor e Funcionário durante a fase de execução. Cria um
 // registro em Pagamento com status PENDENTE; dataPagamento/comprovanteUrl
-// só são preenchidos depois, quando o cliente efetivamente paga.
+// só são preenchidos depois, quando o cliente efetivamente paga. O método de
+// pagamento não é definido aqui: fica a critério do cliente, que o escolhe
+// no momento de pagar (ver DetalhePagamentoModal).
 export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCriado }) {
   const [aberto, setAberto] = useState(false);
   const [campos, setCampos] = useState(vazio);
@@ -43,7 +43,7 @@ export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCr
           numeroParcela: campos.numeroParcela ? Number(campos.numeroParcela) : null,
           totalParcelas: campos.totalParcelas ? Number(campos.totalParcelas) : null,
           vencimento: campos.vencimento || null,
-          metodo: campos.metodo || null,
+          metodo: null,
           status: "PENDENTE",
           registradoPorId,
         },
@@ -121,22 +121,6 @@ export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCr
                 onChange={set("vencimento")}
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm"
               />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Método</label>
-              <select
-                value={campos.metodo}
-                onChange={set("metodo")}
-                className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-              >
-                <option value="">Não especificado</option>
-                {METODOS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

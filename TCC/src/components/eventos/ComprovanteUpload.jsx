@@ -10,7 +10,7 @@ function formatoValido(file, formatosAceitos) {
 }
 
 // Componente padronizado de upload de comprovante, reutilizado por Cliente,
-// Organizador, Administrador, Fornecedor e Técnico. Faz validação de
+// Organizador, Administrador, Fornecedor e Funcionário. Faz validação de
 // formato no client-side (com mensagem de erro inline, sem travar a tela)
 // e delega o upload de fato para `onUpload(file)`, que cada tela injeta —
 // normalmente subindo o arquivo pro Supabase Storage e retornando a URL

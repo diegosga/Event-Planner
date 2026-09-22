@@ -14,6 +14,8 @@ import { useContext } from 'react';
 import NaoAutorizado from '@/Pages/NaoAutorizado';
 import FornHeader from '#components/Header/FORNECEDOR/FornHeader.jsx';
 import ClienteHeader from '#components/Header/CLIENTE/ClienteHeader.jsx';
+import OrgHeader from '#components/Header/ORGANIZADOR/OrgHeader.jsx';
+import FuncionarioHeader from '#components/Header/FUNCIONARIO/FuncionarioHeader.jsx';
 function CustomRoute ({children, papel}){
     const {token, role, loading} =useContext(AuthContext);
     if(loading) return null;
@@ -31,6 +33,8 @@ function EventosLayout(){
     if(role==="ADMINISTRADOR") return <AdmHeader/>;
     if(role==="FORNECEDOR") return <FornHeader/>;
     if(role==="CLIENTE") return <ClienteHeader/>;
+    if(role==="ORGANIZADOR") return <OrgHeader/>;
+    if(role==="FUNCIONARIO") return <FuncionarioHeader/>;
     return <Outlet/>;
 }
 
@@ -106,13 +110,13 @@ export function RoutesEventos(){
                     cargo (decoded.cargo) e no id (decoded.sub) do token. */}
                 <Route element={<EventosLayout/>}>
                 <Route path="eventos" element={
-                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR","FORNECEDOR", "TECNICO"]}>
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR","FORNECEDOR", "FUNCIONARIO"]}>
                     <ListaEventos />
                     </CustomRoute>
                     } />
 
                 <Route path="eventos/:id" element={
-                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR","FORNECEDOR", "TECNICO"]}>
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","ORGANIZADOR","FORNECEDOR", "FUNCIONARIO"]}>
                     <DetalheEvento />
                     </CustomRoute>
                     } />

@@ -283,7 +283,7 @@ export function CriarEvento() {
         detalhes: data.detalhes || "",
       };
 
-      const contrato = gerarContrato({
+      const contrato =await gerarContrato({
         evento: eventoResumo,
         itens: itensCalculados,
         valorTotal: valorProposto,
@@ -803,7 +803,7 @@ export function CriarEvento() {
                         <div className="flex items-center justify-between border-t border-slate-200 pt-3">
                           <span className="text-xs text-slate-500 pl-5 pb-2">Subtotal</span>
                           <span className="text-base font-extrabold text-amber-700 pr-5 pb-2">
-                            {calc ? `R$ ${calc.valorTotal.toFixed(2)}` : "—"}
+                            {calc ? `R$ ${calc.valorTotal.toFixed(2)}` : ""}
                           </span>
                         </div>
                       </div>

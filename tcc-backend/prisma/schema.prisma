@@ -13,7 +13,7 @@ enum PapelUsuario {
   ORGANIZADOR
   ADMINISTRADOR
   FORNECEDOR
-  TECNICO
+  FUNCIONARIO
 }
 
 enum StatusVinculo {
@@ -52,6 +52,11 @@ enum Visibilidade {
   PRIVADO
 }
 
+enum TipoMovimentacaoEstoque {
+  ENTRADA
+  SAIDA
+}
+
 model Usuario {
   id                  Int                    @id @default(autoincrement())
   nome                String
@@ -70,6 +75,7 @@ model Usuario {
   documentos   Documento[]            @relation("AutorDoDocumento")
   alteracoesEvento     HistoricoEvento[]      @relation("AutorDoHistorico")
   pagamentosRegistrados Pagamento[]           @relation("RegistradoPor")
+  movimentacoesEstoque MovimentacaoEstoque[]  @relation("UsuarioDaMovimentacao")
 
   @@map("usuarios")
 }
@@ -88,6 +94,7 @@ model Organizacao {
   itensEstoque         ItemEstoque[]
   participantes        ParticipanteEvento[]
   itensEventoFornecedor ItemEvento[]          @relation("FornecedorDoItem")
+  movimentacoesEstoque MovimentacaoEstoque[]
 
   @@map("organizacoes")
 }
@@ -214,9 +221,29 @@ model ItemEstoque {
 
   organizacao           Organizacao     @relation(fields: [organizacaoId], references: [id])
   servicos              Servico[]
+  movimentacoes         MovimentacaoEstoque[]
 
   @@index([organizacaoId])
   @@map("itens_estoque")
+}
+
+model MovimentacaoEstoque {
+  id            Int                      @id @default(autoincrement())
+  itemEstoqueId Int
+  organizacaoId Int
+  tipo          TipoMovimentacaoEstoque
+  quantidade    Int
+  usuarioId     Int?
+  observacao    String?
+  criadoEm      String
+
+  itemEstoque   ItemEstoque @relation(fields: [itemEstoqueId], references: [id], onDelete: Cascade)
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id])
+  usuario       Usuario?    @relation("UsuarioDaMovimentacao", fields: [usuarioId], references: [id])
+
+  @@index([itemEstoqueId])
+  @@index([organizacaoId])
+  @@map("movimentacoes_estoque")
 }
 
 
@@ -295,7 +322,6 @@ model Pagamento {
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   registradoPor         Usuario?         @relation("RegistradoPor", fields: [registradoPorId], references: [id])
 
-  @@unique([eventoId, numeroParcela])
   @@index([eventoId, status])
   @@map("pagamentos")
 }

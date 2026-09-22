@@ -1,4 +1,4 @@
-export default function gerarContrato({ evento, itens, valorTotal, emitidoEm }) {
+export default async function gerarContrato({ evento, itens, valorTotal, emitidoEm }) {
   const linhas = itens
     .map(
      
@@ -8,13 +8,13 @@ export default function gerarContrato({ evento, itens, valorTotal, emitidoEm }) 
         <td>${i.nome}</td>
         <td>${i.quantidade} ${i.unidade}</td>
         <td>R$ ${Number(i.precoUnitario).toFixed(2)}</td>
-        <td>R$ ${Number(i.total).toFixed(2)}</td>
+        <td>R$ ${Number(i.valorTotal).toFixed(2)}</td>
       </tr>`:`
       <tr>
         <td>${i.nome}</td>
         <td></td>
         <td>R$ ${Number(i.precoUnitario).toFixed(2)}</td>
-        <td>R$ ${Number(i.total).toFixed(2)}</td>
+        <td>R$ ${Number(i.valorTotal).toFixed(2)}</td>
       </tr>`
     )
     .join("");

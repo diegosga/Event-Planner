@@ -1,4 +1,4 @@
-import {createContext, useState, useEffect} from 'react';
+import {createContext, useState, useEffect, useRef} from 'react';
 import { useNavigate } from 'react-router-dom';
 import {jwtDecode} from 'jwt-decode';
 
@@ -9,13 +9,34 @@ export function AuthProvider ({ children }) {
     const [role, setRole] = useState();
     const [loading, setLoad] = useState(true);
     const [decoded, setDecoded] = useState();
+    const expiracaoTimeoutRef = useRef(null);
+
     const logout = () => {
+    if (expiracaoTimeoutRef.current) {
+      clearTimeout(expiracaoTimeoutRef.current);
+      expiracaoTimeoutRef.current = null;
+    }
     localStorage.removeItem('token');
     setToken(null);
     setRole(null);
     setDecoded(null);
   };
-    
+
+    // Agenda o logout para o instante exato em que o token expira, em vez de
+    // só detectar a expiração na próxima vez que a página for recarregada —
+    // as rotas protegidas (CustomRoute) já redirecionam para o login sozinhas
+    // assim que "token" vira nulo.
+    const agendarExpiracao = (decodedToken) => {
+    if (expiracaoTimeoutRef.current) {
+      clearTimeout(expiracaoTimeoutRef.current);
+      expiracaoTimeoutRef.current = null;
+    }
+    if (!decodedToken.exp) return;
+    const restanteMs = decodedToken.exp * 1000 - Date.now();
+    if (restanteMs <= 0) return;
+    expiracaoTimeoutRef.current = setTimeout(logout, restanteMs);
+  };
+
     const pegarToken = () => {
     const rawToken = localStorage.getItem('token');
 
@@ -33,6 +54,7 @@ export function AuthProvider ({ children }) {
         setToken(rawToken);
         setRole(decodedToken.cargo);
         setDecoded(decodedToken);
+        agendarExpiracao(decodedToken);
       }
     } catch (error) {
       console.error("Token inválido no localStorage:", error);
@@ -44,9 +66,12 @@ export function AuthProvider ({ children }) {
 }
 
     useEffect(() => {
-        
+
 
     pegarToken();
+    return () => {
+      if (expiracaoTimeoutRef.current) clearTimeout(expiracaoTimeoutRef.current);
+    };
     }, [token]);
 
     return (

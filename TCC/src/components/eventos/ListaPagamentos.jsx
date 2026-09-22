@@ -9,14 +9,14 @@ import { DetalhePagamentoModal } from "./DetalhePagamentoModal";
 const COMPROVANTES_BUCKET = "Contrato";
 
 // Lista de "Pagamentos solicitados" do evento. O escopo de visibilidade
-// varia por cargo: Organizador/Administrador veem todos; Fornecedor/Técnico
+// varia por cargo: Organizador/Administrador veem todos; Fornecedor/Funcionário
 // veem apenas os que eles próprios registraram; Cliente vê todos os
 // pagamentos do seu evento (afinal é ele quem paga) e pode anexar o
 // comprovante de cada parcela pendente.
 export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, onAtualizado }) {
   const visiveis = useMemo(() => {
     if (role === "ORGANIZADOR" || role === "ADMINISTRADOR" || role === "CLIENTE") return pagamentos;
-    // FORNECEDOR / TECNICO: apenas as solicitações que o próprio usuário criou.
+    // FORNECEDOR / FUNCIONARIO: apenas as solicitações que o próprio usuário criou.
     return pagamentos.filter((p) => p.registradoPorId === userId);
   }, [pagamentos, role, userId]);
 
@@ -80,7 +80,12 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
               </td>
               <td className="px-4 py-3 text-right">
                 <div className="flex items-center justify-end gap-3">
-                  <DetalhePagamentoModal pagamento={p} />
+                  <DetalhePagamentoModal
+                    pagamento={p}
+                    token={token}
+                    podeEscolherMetodo={podePagar}
+                    onAtualizado={onAtualizado}
+                  />
                   {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") ? (
                     <ComprovanteUpload
                       label="Enviar comprovante"

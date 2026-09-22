@@ -1,5 +1,5 @@
 import { useForm } from "react-hook-form";
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import {
@@ -41,14 +41,18 @@ export function RegistroEstoque() {
   const [uploading, setUploading] = useState(false);
   const [fotoPreview, setFotoPreview] = useState(null);
   const [editando, setEditando] = useState(null);
+  const [movimentacoes, setMovimentacoes] = useState([]);
+  const [carregandoMovimentacoes, setCarregandoMovimentacoes] = useState(true);
+  const [buscaMovimentacao, setBuscaMovimentacao] = useState("");
 
   const { orgId: orgIdUrl } = useParams();
 
   useEffect(() => {
     setOrgId(decoded.orgId);
     console.log(String(orgIdUrl) !== String(decoded.orgId));
-    
+
     buscarItens(decoded.orgId);
+    buscarMovimentacoes(decoded.orgId);
   }, []);
 
   const buscarItens = async (id) => {
@@ -66,6 +70,29 @@ export function RegistroEstoque() {
       setCarregando(false);
     }
   };
+
+  const buscarMovimentacoes = async (id) => {
+    try {
+      const response = await fetch(`${url}/itens-estoque/organizacao/${id}/movimentacoes`
+        ,{headers: { "Authorization": token}}
+      );
+      if (!response.ok) throw new Error("Erro ao buscar histórico de estoque");
+      const data = await response.json();
+      setMovimentacoes(data);
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setCarregandoMovimentacoes(false);
+    }
+  };
+
+  const movimentacoesFiltradas = useMemo(() => {
+    const termo = buscaMovimentacao.trim().toLowerCase();
+    if (!termo) return movimentacoes;
+    return movimentacoes.filter((mov) =>
+      (mov.itemEstoque?.nome ?? "").toLowerCase().includes(termo)
+    );
+  }, [movimentacoes, buscaMovimentacao]);
 
   const handleUpload = async (file) => {
     const formData = new FormData();
@@ -178,6 +205,7 @@ export function RegistroEstoque() {
         setFotoPreview(null);
         setSucesso("Item atualizado com sucesso!");
         buscarItens(orgId);
+        buscarMovimentacoes(orgId);
         reset(
           {nome: "",
           categoria: "",
@@ -226,6 +254,7 @@ export function RegistroEstoque() {
         );
         setFotoPreview(null);
         buscarItens(orgId);
+        buscarMovimentacoes(orgId);
       }
     } catch (error) {
       setErro(error.message);
@@ -532,6 +561,75 @@ export function RegistroEstoque() {
                               Excluir
                             </Button>
                           </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xl">Histórico de Estoque</CardTitle>
+            <CardDescription>
+              Entradas e saídas registradas nos itens da sua organização
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <input
+              type="text"
+              placeholder="Buscar por nome do item..."
+              value={buscaMovimentacao}
+              onChange={(e) => setBuscaMovimentacao(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            />
+
+            {carregandoMovimentacoes ? (
+              <p className="text-sm text-gray-500">Carregando histórico...</p>
+            ) : movimentacoesFiltradas.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                Nenhuma movimentação encontrada.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-gray-200">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
+                      <th className="px-4 py-3">Item</th>
+                      <th className="px-4 py-3">Tipo</th>
+                      <th className="px-4 py-3">Quantidade</th>
+                      <th className="px-4 py-3">Responsável</th>
+                      <th className="px-4 py-3">Data</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 bg-white">
+                    {movimentacoesFiltradas.map((mov) => (
+                      <tr key={mov.id}>
+                        <td className="px-4 py-3 font-medium">
+                          {mov.itemEstoque?.nome ?? "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`text-xs font-semibold rounded-full px-2.5 py-0.5 border ${
+                              mov.tipo === "ENTRADA"
+                                ? "bg-green-50 text-green-700 border-green-200"
+                                : "bg-red-50 text-red-700 border-red-200"
+                            }`}
+                          >
+                            {mov.tipo === "ENTRADA" ? "Entrada" : "Saída"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {mov.quantidade} {mov.itemEstoque?.unidade ?? ""}
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">
+                          {mov.usuario?.nome ?? "—"}
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">
+                          {mov.criadoEm}
                         </td>
                       </tr>
                     ))}

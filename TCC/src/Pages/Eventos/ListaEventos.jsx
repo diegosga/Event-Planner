@@ -8,11 +8,11 @@ import { Button } from "../../components/ui/button";
 
 // Cada cargo enxerga um recorte diferente da lista de eventos:
 // - CLIENTE: só os próprios eventos (filtro pelo id do JWT).
-// - FORNECEDOR / TECNICO: só eventos em que participam.
+// - FORNECEDOR / FUNCIONARIO: só eventos em que participam.
 // - ORGANIZADOR / ADMINISTRADOR: todos os eventos do sistema.
 function construirQuery(role, userId) {
   if (role === "CLIENTE") return `?clienteId=${userId}`;
-  if (role === "FORNECEDOR" || role === "TECNICO") return `?participanteUsuarioId=${userId}`;
+  if (role === "FORNECEDOR" || role === "FUNCIONARIO") return `?participanteUsuarioId=${userId}`;
   return "";
 }
 
@@ -96,13 +96,18 @@ export function ListaEventos() {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-800">{evento.nome}</p>
-                      <p className="text-xs text-slate-500">
-                        {dayjs(evento.dataEvento).isValid()
-                          ? dayjs(evento.dataEvento).format("DD/MM/YYYY")
-                          : evento.dataEvento}
-                        {veNomeCliente && evento.cliente ? ` · Cliente: ${evento.cliente.nome}` : ""}
+                      <p className="font-semibold text-slate-800">
+                        {evento.nome}
+                        <span className="ml-2 font-normal text-slate-500">
+                          —{" "}
+                          {dayjs(evento.dataEvento).isValid()
+                            ? dayjs(evento.dataEvento).format("DD/MM/YYYY")
+                            : evento.dataEvento}
+                        </span>
                       </p>
+                      {veNomeCliente && evento.cliente && (
+                        <p className="text-xs text-slate-500">Cliente: {evento.cliente.nome}</p>
+                      )}
                     </div>
                     <StatusBadge status={evento.status} />
                   </div>

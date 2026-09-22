@@ -47,9 +47,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('read', 'Documento');
         can('create', 'Documento');
         can('delete', 'Documento');
-        can('create', 'Pagamento');
-        can('read', 'Pagamento');
-        can('update', 'Pagamento');
+        can('manage', 'Pagamento');
         can('read', 'ParticipanteEvento');
         can('create', 'ParticipanteEvento');
         can('update', 'ParticipanteEvento');
@@ -123,7 +121,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Pagamento');
   },
 
-  TECNICO(user, { can }) {
+  FUNCIONARIO(user, { can }) {
     
     can('read', 'Evento');
     can('update', 'Evento');

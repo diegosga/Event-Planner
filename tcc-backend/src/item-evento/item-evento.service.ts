@@ -4,6 +4,30 @@ import { CreateItemEventoDto } from './dto/item-evento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
+// Campos do item cuja mudança vale registrar no histórico do evento.
+const CAMPOS_ITEM_HISTORICO: Record<string, string> = {
+    descricao: 'Descrição',
+    quantidade: 'Quantidade',
+    precoUnitario: 'Preço unitário',
+    total: 'Total',
+};
+
+function normalizarParaComparacao(valor: unknown) {
+    return valor === null || valor === undefined ? '' : valor;
+}
+
+function descreverAlteracoesItem(atual: Record<string, any>, dado: Record<string, any>): string | undefined {
+    const alteracoes: string[] = [];
+    for (const [campo, rotulo] of Object.entries(CAMPOS_ITEM_HISTORICO)) {
+        if (dado[campo] === undefined) continue;
+        const valorAtual = normalizarParaComparacao(atual[campo]);
+        const valorNovo = normalizarParaComparacao(dado[campo]);
+        if (String(valorAtual) === String(valorNovo)) continue;
+        alteracoes.push(`${rotulo}: "${valorAtual || '—'}" → "${valorNovo || '—'}"`);
+    }
+    return alteracoes.length > 0 ? alteracoes.join('; ') : undefined;
+}
+
 @Injectable()
 export class ItemEventoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
@@ -13,24 +37,27 @@ export class ItemEventoService {
         if(!perm.can("create","ItemEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        if(data.unidade==="por pessoa"){
-            const evento = await this.prisma.evento.findUnique({
-                where:{
-                    id:data.eventoId
-                }
-            })
-            const qtdConvidado = evento!.quantidadeConvidados;
-            const total = data.precoUnitario*qtdConvidado;
-            return this.prisma.itemEvento.create({ data: { ...data,
-                total:total,
-                criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
-
-            } })
+        const evento = await this.prisma.evento.findUnique({ where: { id: data.eventoId } });
+        if (!evento) {
+            throw new UnauthorizedException("Evento não encontrado");
         }
 
+        const total = data.unidade === "por pessoa" ? data.precoUnitario * evento.quantidadeConvidados : data.total;
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
 
-
-        return this.prisma.itemEvento.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } });
+        const [item] = await this.prisma.$transaction([
+            this.prisma.itemEvento.create({ data: { ...data, total, criadoEm: agora } }),
+            this.prisma.historicoEvento.create({
+                data: {
+                    eventoId: data.eventoId,
+                    usuarioId: this.casl.usuario.id,
+                    statusNovo: evento.status,
+                    observacao: `Item adicionado: "${data.nome ?? data.descricao}" (qtd ${data.quantidade} ${data.unidade}, R$ ${total.toFixed(2)}); Descrição do item: "${data.descricao}"`,
+                    criadoEm: agora,
+                },
+            }),
+        ]);
+        return item;
     }
 
     async findAll() {
@@ -63,7 +90,30 @@ export class ItemEventoService {
         if(!perm.can("update","ItemEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        return this.prisma.itemEvento.update({ where: { id }, data });
+        const atual = await this.prisma.itemEvento.findUnique({ where: { id } });
+        if (!atual) {
+            throw new UnauthorizedException("Item não encontrado");
+        }
+        const evento = await this.prisma.evento.findUnique({ where: { id: atual.eventoId }, select: { status: true } });
+        const descricaoAlteracoes = descreverAlteracoesItem(atual, data);
+
+        const [item] = await this.prisma.$transaction([
+            this.prisma.itemEvento.update({ where: { id }, data }),
+            ...(descricaoAlteracoes && evento
+                ? [
+                      this.prisma.historicoEvento.create({
+                          data: {
+                              eventoId: atual.eventoId,
+                              usuarioId: this.casl.usuario.id,
+                              statusNovo: evento.status,
+                              observacao: `Item "${atual.nome ?? atual.descricao}" alterado — ${descricaoAlteracoes}`,
+                              criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
+                          },
+                      }),
+                  ]
+                : []),
+        ]);
+        return item;
     }
 
     async delete(id: number) {
@@ -71,6 +121,28 @@ export class ItemEventoService {
         if(!perm.can("delete","ItemEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        return this.prisma.itemEvento.delete({ where: { id } });
+        const atual = await this.prisma.itemEvento.findUnique({ where: { id } });
+        if (!atual) {
+            throw new UnauthorizedException("Item não encontrado");
+        }
+        const evento = await this.prisma.evento.findUnique({ where: { id: atual.eventoId }, select: { status: true } });
+
+        const [item] = await this.prisma.$transaction([
+            this.prisma.itemEvento.delete({ where: { id } }),
+            ...(evento
+                ? [
+                      this.prisma.historicoEvento.create({
+                          data: {
+                              eventoId: atual.eventoId,
+                              usuarioId: this.casl.usuario.id,
+                              statusNovo: evento.status,
+                              observacao: `Item removido: "${atual.nome ?? atual.descricao}"`,
+                              criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
+                          },
+                      }),
+                  ]
+                : []),
+        ]);
+        return item;
     }
 }

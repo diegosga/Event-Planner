@@ -176,7 +176,7 @@ export function DetalheEvento() {
   const podeSolicitarPagamento =
     editavelPorStatus &&
     fase === FASES.EXECUCAO &&
-    ["ORGANIZADOR", "ADMINISTRADOR", "FORNECEDOR", "TECNICO"].includes(role);
+    ["ORGANIZADOR", "ADMINISTRADOR", "FORNECEDOR", "FUNCIONARIO"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
 
   // Fluxo de assinatura do contrato: o cliente envia o contrato assinado
@@ -204,6 +204,10 @@ export function DetalheEvento() {
   // Cancelamento é sempre iniciativa do cliente e vale a partir de qualquer
   // fase que ainda não tenha sido finalizada.
   const podeCancelar = role === "CLIENTE" && !FASE_FINALIZADA.includes(evento.status);
+  // Histórico do evento só é visível para quem trabalha na organização
+  // proprietária da plataforma (id 1) — o backend já omite evento.historico
+  // para os demais, isso só evita mostrar uma seção vazia sem sentido.
+  const veHistorico = role === "ADMINISTRADOR" || Number(decoded?.orgId) === 1;
 
   const atualizarCampo = (campo) => (e) =>
     setCampos((prev) => ({ ...prev, [campo]: e.target.value }));
@@ -692,9 +696,11 @@ export function DetalheEvento() {
           </section>
         )}
 
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
-          <HistoricoEvento historico={evento.historico} />
-        </section>
+        {veHistorico && (
+          <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
+            <HistoricoEvento historico={evento.historico} />
+          </section>
+        )}
       </div>
     </div>
   );

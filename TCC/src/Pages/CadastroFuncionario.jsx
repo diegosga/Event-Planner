@@ -10,7 +10,7 @@ const PAPEIS = [
   { value: "ORGANIZADOR", label: "Organizador" },
   { value: "ADMINISTRADOR", label: "Administrador" },
   { value: "FORNECEDOR", label: "Fornecedor" },
-  { value: "TECNICO", label: "Técnico" },
+  { value: "FUNCIONARIO", label: "Funcionário" },
 ];
 
 export function CadastroFuncionario() {

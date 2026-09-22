@@ -25,7 +25,23 @@ export class ItemEstoqueService {
                 throw new UnauthorizedException("Processo não autorizado")
             }
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        return this.prisma.itemEstoque.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
+        const item = await this.prisma.itemEstoque.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
+
+        if (item.quantidadeTotal > 0) {
+            await this.prisma.movimentacaoEstoque.create({
+                data: {
+                    itemEstoqueId: item.id,
+                    organizacaoId: item.organizacaoId,
+                    tipo: 'ENTRADA',
+                    quantidade: item.quantidadeTotal,
+                    usuarioId: this.casl.usuario?.id,
+                    observacao: 'Cadastro inicial do item',
+                    criadoEm: agora,
+                },
+            });
+        }
+
+        return item;
     }
 
     async findAll() {
@@ -52,12 +68,48 @@ export class ItemEstoqueService {
         return this.prisma.itemEstoque.findMany({ where: { organizacaoId } });
     }
 
+    async findMovimentacoesByOrganizacao(organizacaoId: number) {
+        const perm = this.casl.ability;
+                if(!perm.can("read","ItemEstoque")){
+                    throw new UnauthorizedException("Processo não autorizado")
+                }
+        return this.prisma.movimentacaoEstoque.findMany({
+            where: { organizacaoId },
+            include: {
+                itemEstoque: { select: { id: true, nome: true, unidade: true } },
+                usuario: { select: { id: true, nome: true } },
+            },
+            orderBy: { id: 'desc' },
+        });
+    }
+
     async update(id: number, data: CreateItemEstoqueDto) {
         const perm = this.casl.ability;
                 if(!perm.can("update","ItemEstoque")){
                     throw new UnauthorizedException("Processo não autorizado")
                 }
-        return this.prisma.itemEstoque.update({ where: { id }, data });
+        const itemAtual = await this.prisma.itemEstoque.findUnique({ where: { id } });
+        if (!itemAtual) {
+            throw new BadRequestException('Item não encontrado');
+        }
+
+        const item = await this.prisma.itemEstoque.update({ where: { id }, data });
+
+        const delta = item.quantidadeTotal - itemAtual.quantidadeTotal;
+        if (delta !== 0) {
+            await this.prisma.movimentacaoEstoque.create({
+                data: {
+                    itemEstoqueId: item.id,
+                    organizacaoId: item.organizacaoId,
+                    tipo: delta > 0 ? 'ENTRADA' : 'SAIDA',
+                    quantidade: Math.abs(delta),
+                    usuarioId: this.casl.usuario?.id,
+                    criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
+                },
+            });
+        }
+
+        return item;
     }
 
     async delete(id: number) {

@@ -18,7 +18,7 @@ const VISIBILIDADE_POR_PAPEL = {
   FORNECEDOR: "FORNECEDOR",
   ORGANIZADOR: "EQUIPE",
   ADMINISTRADOR: "EQUIPE",
-  TECNICO: "EQUIPE",
+  FUNCIONARIO: "EQUIPE",
 };
 
 // Uma tarefa "depende" do usuário logado se ele é o responsável por ela.
@@ -320,7 +320,7 @@ function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditar
             )}
             {podeAgir && (
               <div className="flex flex-col gap-1">
-                <ComprovanteUpload label="Enviar comprovante" onUpload={selecionarComprovante} />
+                <ComprovanteUpload label="Enviar arquivo" onUpload={selecionarComprovante} />
                 {comprovanteArquivo && (
                   <p className="text-xs text-slate-500">
                     {comprovanteArquivo.name} selecionado — será enviado ao salvar o status.{" "}
@@ -365,7 +365,7 @@ function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditar
                     rel="noreferrer"
                     className="px-3 py-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
                   >
-                    Ver comprovante{comprovantes.length > 1 ? ` — ${doc.nomeArquivo}` : ""}
+                    Ver arquivo{comprovantes.length > 1 ? ` — ${doc.nomeArquivo}` : ""}
                   </a>
                   {podeRemoverComprovante(doc) && (
                     <button
@@ -501,9 +501,10 @@ export function CronogramaView({
 
   useEffect(() => {
     if (!podeEditarCronograma) return;
-    // Chamada real: GET /auth (lista de usuários) para montar os candidatos a
-    // responsável, igual ao CriarCronogramaForm.
-    apiFetch("/auth", { token })
+    // Só funcionários da organização proprietária (id 1) podem ser
+    // designados como responsáveis por tarefas do cronograma — o backend
+    // aplica a mesma restrição em POST/PUT /tarefas.
+    apiFetch("/auth/organizacao/1", { token })
       .then((usuarios) => setCandidatos((usuarios || []).filter((u) => u.papel !== "CLIENTE")))
       .catch(() => setCandidatos([]));
   }, [podeEditarCronograma, token]);

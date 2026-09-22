@@ -58,7 +58,12 @@ export function HistoricoEvento({ historico }) {
                     <p>Alterado em: {registro.criadoEm}</p>
                     <p>Alterado por: {registro.usuario?.nome ?? "—"}</p>
                     {registro.observacao && (
-                    <p className="w-full text-xs text-slate-600 sm:basis-full">Observações: {registro.observacao}</p>
+                    <div className="w-full text-xs text-slate-600 sm:basis-full">
+                      <p>Observações:</p>
+                      {registro.observacao.split(";").map((parte, index) => (
+                        <p key={index}>{parte.trim()}</p>
+                      ))}
+                    </div>
                   )}
                   </div>
                   

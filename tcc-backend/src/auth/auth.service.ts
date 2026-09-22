@@ -81,6 +81,14 @@ export class AuthService {
     return await this.prisma.usuarioOrganizacao.findMany();
   }
 
+  async findByOrganizacao(organizacaoId: number) {
+    const vinculos = await this.prisma.usuarioOrganizacao.findMany({
+      where: { organizacaoId, status: 'ATIVO' },
+      include: { usuario: true },
+    });
+    return vinculos.map((v) => v.usuario);
+  }
+
   async validar(login:LoginDTO){
     let token;
     const usuario = await this.findUser(login.email);

@@ -28,6 +28,11 @@ export class ItemEstoqueController {
         return this.itemEstoqueService.findByOrganizacao(Number(organizacaoId));
     }
 
+    @Get('organizacao/:organizacaoId/movimentacoes')
+    async findMovimentacoes(@Param('organizacaoId') organizacaoId: number) {
+        return this.itemEstoqueService.findMovimentacoesByOrganizacao(Number(organizacaoId));
+    }
+
     @Put(':id')
     async update(@Param('id') id: number, @Body() data: CreateItemEstoqueDto) {
         return this.itemEstoqueService.update(Number(id), data);

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Req, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Req, UnauthorizedException, BadRequestException, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UsuarioResponseDto, UsuarioOrganizacaoResponseDto, LoginDTO } from  './dto/create-auth.dto';
 import { StatusVinculo } from '@prisma/client';
@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import type { Response,Request } from 'express';
 import { JwtService } from '@nestjs/jwt';
 import {jwtDecode} from "jwt-decode";
+import { AuthGuard } from './auth.guard';
 @Controller('auth')
 export class AuthController {
   usuarioService: any;
@@ -79,6 +80,13 @@ export class AuthController {
   findVinculos() {
     return this.authService.findVinculos();
   }
+
+  @UseGuards(AuthGuard)
+  @Get('organizacao/:organizacaoId')
+  findByOrganizacao(@Param('organizacaoId') organizacaoId: number) {
+    return this.authService.findByOrganizacao(Number(organizacaoId));
+  }
+
   @Get(':id')
   findOne(@Param('id') id: number) {
     return this.authService.findOne(Number(id));
