@@ -1,6 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import dayjs from "dayjs";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
@@ -39,9 +38,11 @@ export function ListaEventos() {
   }, [role, userId, token]);
 
   const eventosFiltrados = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return eventos;
-    return eventos.filter((e) => e.nome.toLowerCase().includes(termo));
+    let termo = busca.trim().toLowerCase();
+    if (!termo) return eventos;    
+    return eventos.filter((obj) =>Object.values(obj).some(
+      (valor)=>String(valor).toLowerCase().includes(termo))
+    );
   }, [eventos, busca]);
 
   const veNomeCliente = role === "ORGANIZADOR" || role === "ADMINISTRADOR";
@@ -99,10 +100,8 @@ export function ListaEventos() {
                       <p className="font-semibold text-slate-800">
                         {evento.nome}
                         <span className="ml-2 font-normal text-slate-500">
-                          —{" "}
-                          {dayjs(evento.dataEvento).isValid()
-                            ? dayjs(evento.dataEvento).format("DD/MM/YYYY")
-                            : evento.dataEvento}
+                          —{" Data do evento: "}
+                          {evento.dataEvento}
                         </span>
                       </p>
                       {veNomeCliente && evento.cliente && (

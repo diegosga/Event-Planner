@@ -44,6 +44,7 @@ export function RegistroEstoque() {
   const [movimentacoes, setMovimentacoes] = useState([]);
   const [carregandoMovimentacoes, setCarregandoMovimentacoes] = useState(true);
   const [buscaMovimentacao, setBuscaMovimentacao] = useState("");
+  const [buscaItem, setBuscaItem] = useState("");
 
   const { orgId: orgIdUrl } = useParams();
 
@@ -86,11 +87,19 @@ export function RegistroEstoque() {
     }
   };
 
+  const itensFiltrados = useMemo(() => {
+    const termo = buscaItem.trim().toLowerCase();
+    if (!termo) return itens;
+    return itens.filter((obj) =>Object.values(obj).some(
+      (valor)=>String(valor).toLowerCase().includes(termo))
+    );
+  }, [itens, buscaItem]);
+
   const movimentacoesFiltradas = useMemo(() => {
     const termo = buscaMovimentacao.trim().toLowerCase();
     if (!termo) return movimentacoes;
-    return movimentacoes.filter((mov) =>
-      (mov.itemEstoque?.nome ?? "").toLowerCase().includes(termo)
+    return movimentacoes.filter((obj) =>Object.values(obj).some(
+      (valor)=>String(valor).toLowerCase().includes(termo))
     );
   }, [movimentacoes, buscaMovimentacao]);
 
@@ -498,11 +507,21 @@ export function RegistroEstoque() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <input
+              type="text"
+              placeholder="Buscar itens no estoque..."
+              value={buscaItem}
+              onChange={(e) => setBuscaItem(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            />
+
             {carregando ? (
               <p className="text-sm text-gray-500">Carregando itens...</p>
-            ) : itens.length === 0 ? (
+            ) : itensFiltrados.length === 0 ? (
               <p className="text-sm text-gray-500">
-                Nenhum item cadastrado no estoque.
+                {itens.length === 0
+                  ? "Nenhum item cadastrado no estoque."
+                  : "Nenhum item encontrado."}
               </p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-gray-200">
@@ -519,7 +538,7 @@ export function RegistroEstoque() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 bg-white">
-                    {itens.map((item) => (
+                    {itensFiltrados.map((item) => (
                       <tr key={item.id}>
                         <td className="px-4 py-3">
                           {item.fotoUrl ? (

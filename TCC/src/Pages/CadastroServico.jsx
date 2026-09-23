@@ -1,5 +1,5 @@
 import { useForm } from "react-hook-form";
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import {
@@ -44,6 +44,7 @@ export function CadastroServico() {
   const [itensEstoqueCarregando, setItensEstoqueCarregando] = useState(false);
   const [itensSelecionados, setItensSelecionados] = useState({});
   const [enviandoItens, setEnviandoItens] = useState(false);
+  const [buscaServ, setBuscaServ] = useState("")
 
   const { orgId: orgIdUrl } = useParams();
 
@@ -418,6 +419,13 @@ export function CadastroServico() {
     }
   };
 
+  const servicosFiltrados = useMemo(()=>{
+    const termo = buscaServ.trim().toLowerCase();
+    if(!termo) return servicos;
+    return servicos.filter((obj)=> Object.values(obj).some(
+      (valor)=>String(valor).toLowerCase().includes(termo)))
+  },[buscaServ,servicos])
+
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -627,6 +635,13 @@ export function CadastroServico() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <input
+             type="text"
+             placeholder="Buscar por um serviço"
+             value={buscaServ}
+             onChange={(e)=>setBuscaServ(e.target.value)}
+             className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            />
             {carregando ? (
               <p className="text-sm text-gray-500">Carregando serviços...</p>
             ) : servicos.length === 0 ? (
@@ -649,7 +664,7 @@ export function CadastroServico() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 bg-white">
-                    {servicos.map((serv) => (
+                    {servicosFiltrados.map((serv) => (
                       <tr key={serv.id}>
                         <td className="px-4 py-3">
                           {serv.fotoUrl ? (

@@ -94,16 +94,19 @@ export function DetalheEvento() {
     
   }}
 
-  const carregarEvento = () => {
+  const carregarEvento = async () => {
     setCarregando(true);
 
-    return apiFetch(`/eventos/${id}`, { token })
+    return await apiFetch(`/eventos/${id}`, { token })
       .then((data) => {
         setEvento(data);
         setCampos({
           nome: data.nome ?? "",
           qtd_conv: data.quantidadeConvidados ?? "",
-          dataEvento: data.dataEvento ?? "",
+          // O banco guarda DD/MM/YYYY; o <input type="date"> exige YYYY-MM-DD.
+          dataEvento: (data.dataEvento ?? "").includes("/")
+            ? data.dataEvento.split("/").reverse().join("-")
+            : (data.dataEvento ?? ""),
           horarioInicio: data.horarioInicio ?? "",
           horarioTermino: data.horarioTermino ?? "",
           detalhes: data.detalhes ?? "",
@@ -119,6 +122,7 @@ export function DetalheEvento() {
 
   useEffect(() => {
     if (!id || !token) return;
+    
     carregarEvento();
   }, [id, token,transicionando]);
   
@@ -219,7 +223,8 @@ export function DetalheEvento() {
     try {
       const payload = {
         nome: campos.nome,
-        dataEvento: campos.dataEvento,
+        // Volta para DD/MM/YYYY, o formato em que o evento é salvo.
+        dataEvento: campos.dataEvento.split("-").reverse().join("/"),
         horarioInicio: campos.horarioInicio,
         horarioTermino: campos.horarioTermino,
       };
@@ -241,7 +246,7 @@ export function DetalheEvento() {
       const atualizado = await apiFetch(`/eventos/${id}`, { token, method: "PUT", body: payload });
       setEvento((prev) => ({ ...prev, ...atualizado }));
 
-      const contratoNovo = gerarContrato({
+      const contratoNovo= await gerarContrato({
         evento:atualizado,
         itens:atualizado.itens,
         valorTotal:atualizado.valorProposto,
@@ -496,14 +501,7 @@ export function DetalheEvento() {
                     {contratoAssinadoDisponivel ? "Ver contrato assinado" : "Ver contrato atual"}
                   </button>
                 )}
-                {editavelCamposOrganizacao && (
-                  <ComprovanteUpload
-                    label={evento.contratoUrl ? "Substituir contrato" : "Enviar contrato"}
-                    formatosAceitos={["application/pdf", "text/html"]}
-                    accept=".pdf,.html"
-                    onUpload={substituirContrato}
-                  />
-                )}
+                
                 {podeAssinarContrato && (
                   <ComprovanteUpload
                     label={evento.contratoAssinadoUrl ? "Substituir contrato assinado" : "Enviar contrato assinado"}
@@ -571,22 +569,20 @@ export function DetalheEvento() {
               onItensChange={(itens) => setEvento((prev) => ({ ...prev, itens }))}
             />
           </div>
-          <div className="flex">
-            {podeCancelar && (
-            <div className=" justify-start border-t border-slate-100 pt-4">
+          <div className="flex justify-between border-t border-slate-100 pt-4">
+            {podeCancelar ? (
               <Button
                 type="button"
                 disabled={transicionando}
                 onClick={cancelarEvento}
-                className="text-sm text-red-600 flex justify-end  border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+                className="text-sm text-red-600 border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
               >
                 Cancelar evento
               </Button>
-            </div>
-            
+            ) : (
+              <span />
             )}
-          {editavelCamposBasicos && (
-            <div className="border-t border-slate-100 pt-4 ml-145">
+            {editavelCamposBasicos && (
               <Button
                 type="button"
                 disabled={salvando}
@@ -595,10 +591,8 @@ export function DetalheEvento() {
               >
                 {salvando ? "Salvando..." : "Salvar alterações"}
               </Button>
-            </div>
-          )}
-          
-            </div>
+            )}
+          </div>
         </section>
 
         {mostrarAcompanhamento && (

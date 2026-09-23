@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { jwtDecode } from "jwt-decode";
 import dayjs from "dayjs";
@@ -47,7 +47,13 @@ const FORMAS_PAGAMENTO = [
   { value: "PIX", label: "Pix", permiteParcelas: false },
   { value: "BOLETO", label: "Boleto", permiteParcelas: true },
   { value: "CARTAO", label: "Cartão", permiteParcelas: true },
+  { value: "TRANSFERENCIA", label: "Transferência", permiteParcelas: true },
 ];
+
+const ALTURA_SERVICOS_PX = 704; // 44rem: altura da lista recolhida
+
+const ehAluguelDoEspaco = (servico) =>
+  servico.nome?.trim().toLowerCase() === "aluguel do espaço";
 
 function extrairClienteId(token, decoded) {
   const sub = decoded?.sub ?? (() => {
@@ -100,6 +106,7 @@ export function CriarEvento() {
 
   const [servicos, setServicos] = useState([]);
   const [carregandoServicos, setCarregandoServicos] = useState(true);
+  const [filtroTipo, setFiltroTipo] = useState("");
   const [selecionados, setSelecionados] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
@@ -150,10 +157,10 @@ export function CriarEvento() {
     buscarServicos();
   }, [token]);
 
-  // Aluguel do espaço é obrigatório: assim que os serviços chegam, qualquer
-  // serviço do tipo "Aluguel" já entra pré-selecionado.
+  // Aluguel do espaço é obrigatório: assim que os serviços chegam, só o
+  // serviço "Aluguel do espaço" já entra pré-selecionado.
   useEffect(() => {
-    const aluguel = servicos.filter((s) => s.tipo === "Aluguel");
+    const aluguel = servicos.filter(ehAluguelDoEspaco);
     if (aluguel.length === 0) return;
     setSelecionados((prev) => {
       let mudou = false;
@@ -168,10 +175,39 @@ export function CriarEvento() {
     });
   }, [servicos]);
 
+  const tiposServico = useMemo(
+    () => [...new Set(servicos.map((s) => s.tipo || "Outros"))].sort((a, b) => a.localeCompare(b)),
+    [servicos]
+  );
+
+  // Serviços agrupados por tipo (respeitando o filtro escolhido).
+  const gruposServicos = useMemo(
+    () =>
+      tiposServico
+        .filter((t) => !filtroTipo || t === filtroTipo)
+        .map((t) => [t, servicos.filter((s) => (s.tipo || "Outros") === t)]),
+    [servicos, tiposServico, filtroTipo]
+  );
+
+  // A lista de serviços fica recolhida até uma altura máxima; o botão
+  // "Mostrar mais" revela o restante. Só aparece se o conteúdo passar disso.
+  const conteudoServicosRef = useRef(null);
+  const [servicosExpandidos, setServicosExpandidos] = useState(false);
+  const [servicosExcedem, setServicosExcedem] = useState(false);
+  useEffect(() => {
+    const el = conteudoServicosRef.current;
+    if (!el) return;
+    const medir = () => setServicosExcedem(el.offsetHeight > ALTURA_SERVICOS_PX);
+    medir();
+    const obs = new ResizeObserver(medir);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [carregandoServicos, servicos.length]);
+
   const toggleServico = (servico) => {
     // Aluguel do espaço é obrigatório: já entra selecionado assim que os
     // serviços carregam e não pode ser desmarcado pelo cliente.
-    if (servico.tipo === "Aluguel") return;
+    if (ehAluguelDoEspaco(servico)) return;
     setSelecionados((prev) => {
       if (prev[servico.id]) {
         const copia = { ...prev };
@@ -257,9 +293,8 @@ export function CriarEvento() {
     setEnviando(true);
     try {
       const agora = dayjs().format("DD/MM/YYYY HH:mm:ss");
-      const dataEventoFmt = dayjs(data.dataEvento).format("YYYY-MM-DD");
+      const dataEventoFmt = dayjs(data.dataEvento).format("DD/MM/YYYY");
 
-      // Pré-monta os itens (sem eventoId) para gerar o contrato antes de persistir.
       const itensBase = itensCalculados.map((i) => ({
         servicoId: i.servicoId,
         fornecedorId: Number(i.fornecedorId) ,
@@ -665,13 +700,46 @@ export function CriarEvento() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {tiposServico.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {["", ...tiposServico].map((t) => (
+                  <button
+                    key={t || "todos"}
+                    type="button"
+                    onClick={() => {
+                      setFiltroTipo(t);
+                      setServicosExpandidos(false);
+                    }}
+                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                      filtroTipo === t
+                        ? "border-amber-500 bg-amber-500 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {t || "Todos"}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {carregandoServicos ? (
               <p className="text-sm text-gray-500">Carregando serviços...</p>
             ) : servicos.length === 0 ? (
               <p className="text-sm text-gray-500">Nenhum serviço disponível.</p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {servicos.map((s) => {
+              <div>
+              <div
+                className="relative overflow-hidden"
+                style={servicosExpandidos ? undefined : { maxHeight: ALTURA_SERVICOS_PX }}
+              >
+              <div ref={conteudoServicosRef} className="space-y-8">
+                {gruposServicos.map(([tipo, lista]) => (
+                  <section key={tipo} className="space-y-3">
+                    <h3 className="border-b border-slate-200 pb-1 text-lg font-semibold text-slate-800">
+                      {tipo}
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {lista.map((s) => {
                   const sel = selecionados[s.id];
                   const calc = itensCalculados.find((i) => i.servicoId === s.id);
                   const foto = s.fotoUrl || fotoFallback;
@@ -682,7 +750,7 @@ export function CriarEvento() {
                   // Aluguel ou preço por pessoa, o serviço é avulso e só
                   // pede a descrição.
                   const semQtdUnidade = s.porPessoa || s.tipo === "Aluguel" || !s.controlaEstoque;
-                  const isAluguel = s.tipo === "Aluguel";
+                  const isAluguel = ehAluguelDoEspaco(s);
                   return (
                     <div
                       key={s.id}
@@ -810,6 +878,23 @@ export function CriarEvento() {
                     </div>
                   );
                 })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+              {servicosExcedem && !servicosExpandidos && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white to-transparent" />
+              )}
+              </div>
+              {servicosExcedem && (
+                <Button
+                  type="button"
+                  onClick={() => setServicosExpandidos((v) => !v)}
+                  className="mx-auto mt-4 block bg-amber-600 text-white hover:bg-amber-700"
+                >
+                  {servicosExpandidos ? "Mostrar menos" : "Mostrar mais serviços"}
+                </Button>
+              )}
               </div>
             )}
 
