@@ -9,6 +9,7 @@ import {
   CardDescription,
   CardContent,
 } from "../components/ui/card";
+import { Check } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { useParams } from "react-router-dom";
@@ -26,6 +27,7 @@ export function CadastroServico() {
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors },
   } = useForm();
 
@@ -39,6 +41,7 @@ export function CadastroServico() {
   const [fotoPreview, setFotoPreview] = useState(null);
   const [editando, setEditando] = useState(null);
   const disponivel = watch("disponivel");
+  const porPessoa = watch("porPessoa");
 
   const [modalAberto, setModalAberto] = useState(false);
   const [itensEstoqueCarregando, setItensEstoqueCarregando] = useState(false);
@@ -213,6 +216,13 @@ export function CadastroServico() {
     } else {
       setFotoPreview(null);
     }
+  };
+
+  const handleRemoverFoto = () => {
+    setFotoPreview(null);
+    setValue("foto", null);
+    const input = document.getElementById("foto");
+    if (input) input.value = "";
   };
 
   const limparForm = () => {
@@ -511,17 +521,6 @@ export function CadastroServico() {
                       {errors.precoBase.message}
                     </span>
                   )}
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      id="porPessoa"
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-gray-300"
-                      {...register("porPessoa")}
-                    />
-                    <label htmlFor="porPessoa" className="text-sm text-gray-700">
-                      Preço por pessoa
-                    </label>
-                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -557,27 +556,65 @@ export function CadastroServico() {
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <label htmlFor="foto" className="text-sm font-medium">
-                    Foto do Serviço
-                  </label>
-                  <input
-                    id="foto"
-                    type="file"
-                    accept="image/*"
-                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-gray-200 file:text-gray-900 file:font-medium file:text-sm hover:file:bg-gray-300 transition-colors"
-                    {...register("foto")}
-                    onChange={(e) => {
-                      handleFotoChange(e);
-                      register("foto").onChange(e);
-                    }}
-                  />
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex flex-col sm:flex-row gap-4 sm:items-end">
+                    <div className="space-y-2 flex-1">
+                      <label htmlFor="foto" className="text-sm font-medium">
+                        Foto do Serviço
+                      </label>
+                      <input
+                        id="foto"
+                        type="file"
+                        accept="image/*"
+                        className="w-full h-12 rounded-lg border border-gray-300 p-3 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-gray-200 file:text-gray-900 file:font-medium file:text-sm hover:file:bg-gray-300 transition-colors"
+                        {...register("foto")}
+                        onChange={(e) => {
+                          handleFotoChange(e);
+                          register("foto").onChange(e);
+                        }}
+                      />
+                    </div>
+
+                    <div className="shrink-0">
+                      <input
+                        id="porPessoa"
+                        type="checkbox"
+                        className="sr-only peer"
+                        {...register("porPessoa")}
+                      />
+                      <label
+                        htmlFor="porPessoa"
+                        className={`flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 px-4 text-sm font-medium cursor-pointer select-none transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 ${
+                          porPessoa
+                            ? "border-amber-500 bg-amber-50 text-amber-700"
+                            : "border-gray-300 text-gray-700 hover:border-gray-400"
+                        }`}
+                      >
+                        Clique se o preço for por pessoa
+                        <Check
+                          className={`h-4 w-4 transition-opacity ${
+                            porPessoa ? "opacity-100" : "opacity-0"
+                          }`}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
                   {fotoPreview && (
-                    <img
-                      src={fotoPreview}
-                      alt="Preview"
-                      className="mt-2 h-24 w-24 object-cover rounded-lg border border-gray-200"
-                    />
+                    <div className="flex flex-col items-center gap-2">
+                      <img
+                        src={fotoPreview}
+                        alt="Preview"
+                        className="max-w-xl h-auto object-cover rounded-lg border border-gray-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRemoverFoto}
+                        className="px-4 py-2 text-sm font-medium text-red-600 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                      >
+                        Remover foto
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -601,10 +638,10 @@ export function CadastroServico() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col items-center gap-2">
                 <Button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                  className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
                   disabled={uploading}
                 >
                   {uploading

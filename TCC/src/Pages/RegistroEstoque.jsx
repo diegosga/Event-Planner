@@ -475,10 +475,9 @@ export function RegistroEstoque() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col items-center ">
                 <Button type="submit" 
-                className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
-                disabled={uploading}>
+                className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"disabled={uploading}>
                   {uploading
                     ? "Salvando..."
                     : editando

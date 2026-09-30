@@ -38,7 +38,6 @@ const CAMPOS_HISTORICO: Record<string, string> = {
     observacao: 'Observação',
     contratoUrl: 'Contrato',
     contratoAssinadoUrl: 'Contrato assinado',
-    contratoAceitoEm: 'Data de aceite do contrato',
 };
 
 // null/undefined e string vazia contam como "sem valor" — sem isso, salvar um
@@ -55,8 +54,24 @@ function descreverAlteracoes(atual: Record<string, any>, dado: Record<string, an
         const valorAtual = normalizarParaComparacao(atual[campo]);
         const valorNovo = normalizarParaComparacao(dado[campo]);
         if (valorAtual === valorNovo) continue;
+
+            if (campo === 'contratoAssinadoUrl'){
+
+                alteracoes.push(valorNovo ? 'Contrato assinado enviado' : 'Assinatura removida');
+                
+                continue;
+            }
+            
+            if (campo === 'contratoUrl') {
+            alteracoes.push('Contrato atualizado');
+            continue;
+}           
+            
+            
+        
         alteracoes.push(`${rotulo}: "${valorAtual || '—'}" → "${valorNovo || '—'}"`);
     }
+    
     return alteracoes.length > 0 ? alteracoes.join('; ') : undefined;
 }
 

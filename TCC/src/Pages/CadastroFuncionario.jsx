@@ -68,7 +68,6 @@ const{token, role, loading} =useContext(AuthContext);
       }
 
       setSucesso("Funcionário cadastrado com sucesso!");
-      setTimeout(() => navigate("/"), 1500);
     } catch (error) {
       setErro(error.message);
     }
@@ -210,15 +209,12 @@ const{token, role, loading} =useContext(AuthContext);
             </div>
           </CardContent>
           <CardFooter className="flex flex-col gap-3">
-            <Button type="submit" className="w-full">
+            <Button  type="submit" 
+            className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
+>
               Cadastrar Funcionário
             </Button>
-            <div className="text-sm text-gray-500">
-              Já tem uma conta?{" "}
-              <Link to="/" className="text-amber-600 hover:underline">
-                Faça login
-              </Link>
-            </div>
+            
           </CardFooter>
         </form>
       </Card>

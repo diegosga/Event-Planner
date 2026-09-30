@@ -68,7 +68,7 @@ export function Organizacoes() {
         throw new Error(text || "Erro ao criar organização");
       }
       setSucesso("Organização criada com sucesso!");
-      reset({ nome: "", documento: "" });
+      reset({ nome: "", documento: "" , contato:""});
       buscarOrganizacoes();
     } catch (error) {
       setErro(error.message);
@@ -207,7 +207,7 @@ export function Organizacoes() {
                     </span>
                   )}
                 </div>
-
+                
                 <div className="space-y-2">
                   <label htmlFor="contato" className="text-sm font-medium">
                     Contato
@@ -228,7 +228,12 @@ export function Organizacoes() {
                   )}
                 </div>
               </div>
-              <Button type="submit">Criar Organização</Button>
+
+              <div className="flex flex-col items-center ">
+              <Button className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
+              type="submit"
+              >Criar Organização</Button>
+              </div>
             </form>
           </CardContent>
         </Card>
