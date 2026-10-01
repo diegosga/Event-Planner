@@ -16,16 +16,15 @@ const STATUS_TAREFA_LABELS = {
 const VISIBILIDADE_POR_PAPEL = {
   CLIENTE: "CLIENTE",
   FORNECEDOR: "FORNECEDOR",
-  ORGANIZADOR: "EQUIPE",
   ADMINISTRADOR: "EQUIPE",
   FUNCIONARIO: "EQUIPE",
 };
 
 // Uma tarefa "depende" do usuário logado se ele é o responsável por ela.
-// Organizador/Administrador acompanham o processo inteiro, então para eles
+// Administrador acompanha o processo inteiro, então para eles
 // destacamos qualquer tarefa já atribuída a alguém (não só as próprias).
 function dependeDoUsuario(tarefa, role, userId) {
-  if (role === "ORGANIZADOR" || role === "ADMINISTRADOR") return Boolean(tarefa.responsavelId);
+  if (role === "ADMINISTRADOR") return Boolean(tarefa.responsavelId);
   return tarefa.responsavelId === userId;
 }
 
@@ -112,9 +111,9 @@ function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditar
   const [comprovanteArquivo, setComprovanteArquivo] = useState(null);
   const destacada = dependeDoUsuario(tarefa, role, userId);
   const podeAgir = canEdit && tarefa.responsavelId === userId;
-  // Mesma regra de visibilidade da lista de comprovantes: organizador/admin
+  // Mesma regra de visibilidade da lista de comprovantes: admin
   // veem tudo, os demais só o que eles próprios enviaram.
-  const veTodosComprovantes = role === "ORGANIZADOR" || role === "ADMINISTRADOR";
+  const veTodosComprovantes = role === "ADMINISTRADOR";
   const comprovantes = (documentos ?? []).filter(
     (d) => d.tarefaId === tarefa.id && d.tipo === "COMPROVANTE" && (veTodosComprovantes || d.enviadoPorId === userId)
   );
@@ -399,7 +398,7 @@ function TarefaItem({ tarefa, role, userId, token, eventoId, canEdit, podeEditar
   );
 }
 
-// Formulário de nova tarefa, usado pelo organizador para acrescentar itens a
+// Formulário de nova tarefa, usado pelo administrador para acrescentar itens a
 // um cronograma já existente (mesmos campos de CamposTarefa/TarefaItem).
 function NovaTarefaForm({ cronogramaId, token, candidatos, onCriada, onCancelar }) {
   const [campos, setCampos] = useState({
@@ -481,7 +480,7 @@ function NovaTarefaForm({ cronogramaId, token, candidatos, onCriada, onCancelar 
 //
 // `canEdit` controla se o responsável pode dar progresso na própria tarefa
 // (só faz sentido durante EM_EXECUCAO). `podeEditarCronograma` controla se o
-// organizador/administrador pode editar a estrutura do cronograma (editar,
+// administrador pode editar a estrutura do cronograma (editar,
 // remover e adicionar tarefas) — liberado em qualquer fase de execução
 // (CONTRATADO, EM_PLANEJAMENTO, EM_EXECUCAO), já que planejar/ajustar o
 // cronograma não deveria esperar o evento estar em execução.

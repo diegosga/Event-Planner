@@ -15,7 +15,6 @@ const FORMATOS_ARQUIVO_ACEITOS = [
 const VISIBILIDADE_POR_PAPEL = {
   CLIENTE: "CLIENTE",
   FORNECEDOR: "FORNECEDOR",
-  ORGANIZADOR: "EQUIPE",
   ADMINISTRADOR: "EQUIPE",
   FUNCIONARIO: "EQUIPE",
 };
@@ -29,7 +28,7 @@ function construirQueryEventos(role, userId) {
 }
 
 // "Meus Documentos": funcionário vê os próprios comprovantes;
-// organizador/administrador acompanham os de toda a equipe (o backend já faz
+// administrador acompanha os de toda a equipe (o backend já faz
 // esse recorte em GET /documentos/meus).
 export function MeusDocumentos() {
   const { token, decoded } = useContext(AuthContext);
@@ -47,7 +46,7 @@ export function MeusDocumentos() {
   const [enviandoArquivo, setEnviandoArquivo] = useState(false);
   const [tarefa, setTarefaUpload] = useState();
 
-  const veTodos = role === "ORGANIZADOR" || role === "ADMINISTRADOR";
+  const veTodos = role === "ADMINISTRADOR";
 
   useEffect(() => {
     if (!token) return;

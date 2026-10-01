@@ -7,7 +7,6 @@ import { AuthContext } from "#hooks/useAuth.jsx";
 const url = "http://localhost:3000";
 
 const PAPEIS = [
-  { value: "ORGANIZADOR", label: "Organizador" },
   { value: "ADMINISTRADOR", label: "Administrador" },
   { value: "FORNECEDOR", label: "Fornecedor" },
   { value: "FUNCIONARIO", label: "Funcionário" },

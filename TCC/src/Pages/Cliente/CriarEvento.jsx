@@ -157,8 +157,6 @@ export function CriarEvento() {
     buscarServicos();
   }, [token]);
 
-  // Aluguel do espaço é obrigatório: assim que os serviços chegam, só o
-  // serviço "Aluguel do espaço" já entra pré-selecionado.
   useEffect(() => {
     const aluguel = servicos.filter(ehAluguelDoEspaco);
     if (aluguel.length === 0) return;
@@ -180,7 +178,6 @@ export function CriarEvento() {
     [servicos]
   );
 
-  // Serviços agrupados por tipo (respeitando o filtro escolhido).
   const gruposServicos = useMemo(
     () =>
       tiposServico
@@ -188,9 +185,6 @@ export function CriarEvento() {
         .map((t) => [t, servicos.filter((s) => (s.tipo || "Outros") === t)]),
     [servicos, tiposServico, filtroTipo]
   );
-
-  // A lista de serviços fica recolhida até uma altura máxima; o botão
-  // "Mostrar mais" revela o restante. Só aparece se o conteúdo passar disso.
   const conteudoServicosRef = useRef(null);
   const [servicosExpandidos, setServicosExpandidos] = useState(false);
   const [servicosExcedem, setServicosExcedem] = useState(false);
@@ -205,8 +199,6 @@ export function CriarEvento() {
   }, [carregandoServicos, servicos.length]);
 
   const toggleServico = (servico) => {
-    // Aluguel do espaço é obrigatório: já entra selecionado assim que os
-    // serviços carregam e não pode ser desmarcado pelo cliente.
     if (ehAluguelDoEspaco(servico)) return;
     setSelecionados((prev) => {
       if (prev[servico.id]) {
@@ -236,8 +228,6 @@ export function CriarEvento() {
   const itensCalculados = useMemo(
     () =>
       Object.values(selecionados).map(({ servico, quantidade, unidade, descricao }) => {
-        // Serviço do tipo "Aluguel" entra direto no valor proposto: não tem
-        // quantidade/unidade editável, o preço base já é o total do item.
         const isAluguel = servico.tipo === "Aluguel";
         const qtd = isAluguel ? 1 : Math.max(0, Number(quantidade) || 0);
         const precoUnitario = Number(servico.precoBase) || 0;
@@ -367,8 +357,7 @@ export function CriarEvento() {
       const eventoId = Number(eventoCriado.id);
       if (!Number.isFinite(eventoId)) throw new Error("API não retornou o id do evento criado.");
 
-      // B. Vinculação dos itens/serviços (uma requisição por item, pois
-      // o endpoint POST /itens-evento persiste um item por vez).
+     
       await Promise.all(
         itensBase.map(async (item) => {
           const resp = await fetch(`${API_URL}/itens-evento`, {
@@ -387,15 +376,12 @@ export function CriarEvento() {
         })
       );
 
-      // C. Registro da forma de pagamento escolhida (tabela Pagamento).
-      // Representa o método/parcelamento combinado na contratação; as
-      // cobranças de cada parcela em si são solicitadas depois, durante a
-      // fase de execução do evento (ver tela "Acompanhar evento").
+      
       const pagamentoPayload = {
         eventoId,
         numeroParcela: 1,
         totalParcelas,
-        valor: Number(valorProposto.toFixed(2)),
+        valor: Number(valorProposto.toFixed(2))/totalParcelas,
         status: "PENDENTE",
         metodo: formaPagamentoInfo?.label ?? data.formaPagamento,
         registradoPorId: clienteId,
@@ -425,7 +411,6 @@ export function CriarEvento() {
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
-      {/* Barra fixa no topo com o valor proposto */}
       <div className="max-w-5xl mx-auto mb-4 sticky top-2 z-20">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-4 shadow-lg text-white">
           <div>
@@ -496,7 +481,6 @@ export function CriarEvento() {
           </div>
         )}
 
-        {/* Carrossel com fotos genéricas da casa de eventos — antes do formulário */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
           <div className="relative">
             <img
@@ -743,12 +727,7 @@ export function CriarEvento() {
                   const sel = selecionados[s.id];
                   const calc = itensCalculados.find((i) => i.servicoId === s.id);
                   const foto = s.fotoUrl || fotoFallback;
-                  // Só mostra Qtd./Unidade quando o backend confirma que o
-                  // serviço está vinculado a um item do estoque
-                  // (`controlaEstoque`, calculado em servicos.service.ts a
-                  // partir da relação Servico-ItemEstoque). Sem esse vínculo,
-                  // Aluguel ou preço por pessoa, o serviço é avulso e só
-                  // pede a descrição.
+                  
                   const semQtdUnidade = s.porPessoa || s.tipo === "Aluguel" || !s.controlaEstoque;
                   const isAluguel = ehAluguelDoEspaco(s);
                   return (
@@ -794,7 +773,6 @@ export function CriarEvento() {
                         
                       
 
-                      {/* Corpo do card */}
                       <div
                         className={`p-4 space-y-3 ${sel ? "bg-amber-50/60" : ""}`}
                         onClick={(e) => e.stopPropagation()}

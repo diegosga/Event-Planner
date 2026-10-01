@@ -53,22 +53,14 @@ O cliente deve aprovar proposta, mudanças de escopo, alterações de preço, pr
 
 - Após a criação de conta ou login ele será redirecionado ao formulário de encomenda do evento
 - Também pode navegar até a página de "Acompanhar eventos" por meio do header
-- Nessa página mostra uma matriz com seus eventos, ao clicar em um deles da para acompanhar o seu andamento pelas etapas do cronograma montado pelo organizador.
+- Nessa página mostra uma matriz com seus eventos, ao clicar em um deles da para acompanhar o seu andamento pelas etapas do cronograma montado pelo administrador.
 - Em /AcompanharEvento/:id será mostrada a etapa que depende do cliente e o envio do comprovante que confirma que ele terminou a tarefa.
-
-
-Organizador
-
-O organizador cria e gerencia cronogramas, acompanha eventos, coordena tarefas e acessa serviços.
-
-- Após a criação de conta ou login ele será redirecionado a página de "Acompanhar eventos", que mostra todos os eventos a serem realizados em uma matriz
-- Ao clicar em um deles ele pode criar um cronograma, alterar o status da tarefa e solicitar pagamentos
 
 
 Administrador da proprietária
 
 Permissões:
-Controla catálogo oficial, estoque, regras comerciais, equipe e permissões, acompanha o progresso do evento, e cadastra funcionarios.
+Controla catálogo oficial, estoque, regras comerciais, equipe e permissões, acompanha o progresso do evento, e cadastra funcionarios. Também cria e gerencia cronogramas, coordena tarefas e solicita pagamentos (funções que antes eram do organizador).
 
 - Ao criar a conta é redirecionado à pagiina de eventos a serem realizados, podendo ter controle do cronograma de cada evento e fazer comentários sobre cada etapa e registrar pagamentos que foram ou não recebidos.
 - Ele pode, pelo header, navegar até a área de registrar serviços e controlar os insumos para cada.

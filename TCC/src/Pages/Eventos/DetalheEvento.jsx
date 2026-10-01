@@ -24,13 +24,12 @@ const inputCls =
 
 // Papéis que podem editar os campos básicos do evento (nome, data,
 // horários, observação, itens) enquanto ele estiver em fase de proposta.
-const PODE_EDITAR_BASICO = ["CLIENTE", "ORGANIZADOR", "ADMINISTRADOR"];
-// Além dos campos básicos, Organizador/Administrador também editam
+const PODE_EDITAR_BASICO = ["CLIENTE", "ADMINISTRADOR"];
+// Além dos campos básicos, o Administrador também edita
 // montagem/desmontagem e o contrato.
-const PODE_EDITAR_ORGANIZACAO = ["ORGANIZADOR", "ADMINISTRADOR"];
-// Criar e editar o cronograma (tarefas) é restrito ao Organizador — nem o
-// Administrador tem acesso a essa parte.
-const PODE_GERENCIAR_CRONOGRAMA = ["ORGANIZADOR"];
+const PODE_EDITAR_ORGANIZACAO = ["ADMINISTRADOR"];
+// Criar e editar o cronograma (tarefas) é função do Administrador.
+const PODE_GERENCIAR_CRONOGRAMA = ["ADMINISTRADOR"];
 
 const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 
@@ -172,7 +171,7 @@ export function DetalheEvento() {
     evento.status === "EM_PLANEJAMENTO" &&
     PODE_GERENCIAR_CRONOGRAMA.includes(role) &&
     (evento.cronograma?.tarefas?.length ?? 0) > 0;
-  // Criar/editar o cronograma é exclusivo do Organizador, em qualquer fase
+  // Criar/editar o cronograma é exclusivo do Administrador, em qualquer fase
   // de execução — CONTRATADO, EM_PLANEJAMENTO ou EM_EXECUCAO — não só depois
   // que o evento já está em execução.
   const podeEditarCronograma =
@@ -180,7 +179,7 @@ export function DetalheEvento() {
   const podeSolicitarPagamento =
     editavelPorStatus &&
     fase === FASES.EXECUCAO &&
-    ["ORGANIZADOR", "ADMINISTRADOR", "FORNECEDOR", "FUNCIONARIO"].includes(role);
+    ["ADMINISTRADOR", "FORNECEDOR", "FUNCIONARIO"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
 
   // Fluxo de assinatura do contrato: o cliente envia o contrato assinado
@@ -295,11 +294,11 @@ export function DetalheEvento() {
     setSucesso("Contrato assinado enviado. Aguardando confirmação da organização.");
   };
 
-  // Organizador/Administrador confirma a assinatura: AGUARDANDO_APROVACAO -> CONTRATADO.
+  // Administrador confirma a assinatura: AGUARDANDO_APROVACAO -> CONTRATADO.
   const confirmarAssinatura = () =>
     atualizarStatus("CONTRATADO").then(() => setSucesso("Assinatura confirmada. Evento contratado."));
 
-  // Organizador/Administrador invalida a assinatura enviada pelo cliente:
+  // Administrador invalida a assinatura enviada pelo cliente:
   // AGUARDANDO_APROVACAO -> RASCUNHO. O cliente precisa enviar o contrato
   // assinado novamente antes que a organização possa confirmar de novo.
   const invalidarAssinatura = () => {
@@ -330,7 +329,7 @@ export function DetalheEvento() {
     );
   };
 
-  // Organizador aprova o cronograma e inicia a execução: EM_PLANEJAMENTO -> EM_EXECUCAO.
+  // Administrador aprova o cronograma e inicia a execução: EM_PLANEJAMENTO -> EM_EXECUCAO.
   const aprovarCronograma = () =>
     atualizarStatus("EM_EXECUCAO").then(() => setSucesso("Cronograma aprovado. Evento em execução."));
 
@@ -496,7 +495,7 @@ export function DetalheEvento() {
                   <button
                     onClick={()=>visualizarContrato(contratoParaVisualizar)}
                     type="button"
-                    className="text-amber-700 bg-amber-200 text-sm cursor-pointer border rounded-sm border-black px-3 py-1.5"
+                    className="h-9 px-3 text-amber-700 bg-amber-200 text-sm cursor-pointer rounded-lg border border-black"
                   >
                     {contratoAssinadoDisponivel ? "Ver contrato assinado" : "Ver contrato atual"}
                   </button>
@@ -516,10 +515,30 @@ export function DetalheEvento() {
                     type="button"
                     onClick={cancelarEnvioContrato}
                     disabled={transicionando}
-                    className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+                    className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 cursor-pointer disabled:opacity-50"
                   >
                     Cancelar envio do contrato assinado
                   </button>
+                )}
+                {podeConfirmarAssinatura && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={transicionando}
+                      onClick={confirmarAssinatura}
+                      className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg disabled:opacity-50"
+                    >
+                      Confirmar assinatura do cliente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={invalidarAssinatura}
+                      disabled={transicionando}
+                      className="h-9 px-3 text-sm cursor-pointer text-red-600 border border-red-200 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
+                    >
+                      Invalidar assinatura
+                    </button>
+                  </>
                 )}
               </div>
               {podeAssinarContrato && (
@@ -530,29 +549,9 @@ export function DetalheEvento() {
                 </p>
               )}
               {podeConfirmarAssinatura && (
-                <div className="pt-1">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button
-                      type="button"
-                      disabled={transicionando}
-                      onClick={confirmarAssinatura}
-                      className="bg-amber-600 text-white hover:bg-amber-700"
-                    >
-                      Confirmar assinatura do cliente
-                    </Button>
-                    <button
-                      type="button"
-                      onClick={invalidarAssinatura}
-                      disabled={transicionando}
-                      className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
-                    >
-                      Invalidar assinatura
-                    </button>
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Confirme para efetivar a contratação, ou invalide para que o cliente envie o contrato assinado novamente.
-                  </p>
-                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Confirme para efetivar a contratação, ou invalide para que o cliente envie o contrato assinado novamente.
+                </p>
               )}
             </div>
           )}

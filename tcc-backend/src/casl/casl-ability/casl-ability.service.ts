@@ -51,31 +51,11 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('read', 'ParticipanteEvento');
         can('create', 'ParticipanteEvento');
         can('update', 'ParticipanteEvento');
+        can('delete', 'ParticipanteEvento');
+        can('create', 'HistoricoEvento');
+        can('update', 'Documento');
     },
-     ORGANIZADOR(user, { can }) {
-    can('read', 'Organizacao');
-    can('read', 'Evento');
-    can('update', 'Evento');
-
-    can('manage', 'ParticipanteEvento');
-
-    can('manage', 'Cronograma');
-
-    can('manage', 'Tarefa');
-
-    can('read', 'HistoricoEvento');
-    can('create', 'HistoricoEvento');
-    can('manage', 'Documento');
-
-    can('read', 'ItemEstoque');
-    can('read', 'Servico');
-    can('read', 'ItemEvento');
-
-    can('read', 'Pagamento');
-    can('create', 'Pagamento');
-
-
-  },CLIENTE(user, { can }) {
+  CLIENTE(user, { can }) {
     can('create', 'Evento');
     can('read', 'Evento');
     can('update', 'Evento');

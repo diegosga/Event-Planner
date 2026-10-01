@@ -27,8 +27,6 @@ function normalizar(str) {
     .trim();
 }
 
-// Representação visual (não funcional) de um código de barras de boleto,
-// com a largura de cada barra derivada dos dígitos do código gerado.
 function CodigoDeBarras({ codigo }) {
   return (
     <div className="flex items-end h-16 gap-[1px] bg-white p-2 border border-slate-200 rounded overflow-hidden">
@@ -43,8 +41,6 @@ function CodigoDeBarras({ codigo }) {
   );
 }
 
-// Representação visual (não funcional) de um QR Code Pix, como um grid de
-// células preto/branco derivado do código gerado.
 function QrCodePix({ codigo }) {
   const tamanho = 14;
   const celulas = Array.from({ length: tamanho * tamanho }, (_, i) => {
@@ -63,9 +59,6 @@ function QrCodePix({ codigo }) {
   );
 }
 
-// Botão + overlay exibido em cada linha da lista de pagamentos, mostrando
-// os dados de cobrança de acordo com o método (boleto, Pix, cartão etc.).
-// Formata o número do cartão em grupos de 4 dígitos (mock, sem validação de bandeira).
 function formatarNumeroCartao(valor) {
   return valor
     .replace(/\D/g, "")
@@ -73,16 +66,13 @@ function formatarNumeroCartao(valor) {
     .replace(/(.{4})(?=.)/g, "$1 ");
 }
 
-// Formata a validade como MM/AA.
 function formatarValidade(valor) {
   const digitos = valor.replace(/\D/g, "").slice(0, 4);
   if (digitos.length <= 2) return digitos;
   return `${digitos.slice(0, 2)}/${digitos.slice(2)}`;
 }
 
-// pagamento.metodo só é definido pelo cliente, no momento de pagar: quem
-// solicita o pagamento (organizador/administrador/fornecedor/técnico) não
-// escolhe a forma de pagamento (ver SolicitarPagamentoModal).
+
 export function DetalhePagamentoModal({ pagamento, token, podeEscolherMetodo, onAtualizado }) {
   const [aberto, setAberto] = useState(false);
   const [copiado, setCopiado] = useState(false);
@@ -106,7 +96,6 @@ export function DetalhePagamentoModal({ pagamento, token, podeEscolherMetodo, on
     setErroMetodo("");
     setEnviandoMetodo(true);
     try {
-      // PUT /pagamentos/:id: só o campo metodo muda, o restante é preservado.
       const atualizado = await apiFetch(`/pagamentos/${pagamento.id}`, {
         token,
         method: "PUT",
@@ -138,7 +127,6 @@ export function DetalhePagamentoModal({ pagamento, token, podeEscolherMetodo, on
       setCopiado(true);
       setTimeout(() => setCopiado(false), 2000);
     } catch {
-      // Ambiente sem suporte a clipboard: ignora silenciosamente.
     }
   };
 
@@ -151,7 +139,6 @@ export function DetalhePagamentoModal({ pagamento, token, podeEscolherMetodo, on
   const confirmarCartao = (e) => {
     e.preventDefault();
     if (!cartaoValido) return;
-    // Mock: não há gateway de pagamento real integrado neste projeto.
     setCartaoConfirmado(true);
   };
 
@@ -166,7 +153,7 @@ export function DetalhePagamentoModal({ pagamento, token, podeEscolherMetodo, on
       <button
         type="button"
         onClick={() => setAberto(true)}
-        className="text-amber-700 underline text-xs"
+        className="block w-full text-center text-amber-700 bg-amber-100 py-0.5 px-2.5 rounded-lg leading-6 border text-base cursor-pointer whitespace-nowrap"
       >
         {metodoBruto === "Pix" && "Ver chave pix e qr code"}
         {metodoBruto === "Boleto" && "Ver o boleto bancário"}

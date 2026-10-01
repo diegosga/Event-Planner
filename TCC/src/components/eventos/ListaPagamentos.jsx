@@ -8,22 +8,14 @@ import { DetalhePagamentoModal } from "./DetalhePagamentoModal";
 
 const COMPROVANTES_BUCKET = "Contrato";
 
-// Lista de "Pagamentos solicitados" do evento. O escopo de visibilidade
-// varia por cargo: Organizador/Administrador veem todos; Fornecedor/Funcionário
-// veem apenas os que eles próprios registraram; Cliente vê todos os
-// pagamentos do seu evento (afinal é ele quem paga) e pode anexar o
-// comprovante de cada parcela pendente.
 export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, onAtualizado }) {
   const visiveis = useMemo(() => {
-    if (role === "ORGANIZADOR" || role === "ADMINISTRADOR" || role === "CLIENTE") return pagamentos;
-    // FORNECEDOR / FUNCIONARIO: apenas as solicitações que o próprio usuário criou.
+    if (role === "ADMINISTRADOR" || role === "CLIENTE") return pagamentos;
     return pagamentos.filter((p) => p.registradoPorId === userId);
   }, [pagamentos, role, userId]);
 
   const enviarComprovante = async (pagamento, file) => {
-    // Upload do arquivo para o storage e, em seguida, atualização real do
-    // registro de Pagamento (PUT /pagamentos/:id) com a URL do comprovante
-    // e a data em que o cliente efetuou o pagamento.
+
     const url = await uploadArquivoPublico({
       token,
       bucket: COMPROVANTES_BUCKET,
@@ -57,7 +49,7 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
     <div className="overflow-x-auto rounded-lg border border-gray-200">
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
+          <tr className="divide-x divide-gray-200 bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
             <th className="px-4 py-3">Parcela</th>
             <th className="px-4 py-3">Valor</th>
             <th className="px-4 py-3">Vencimento</th>
@@ -68,18 +60,18 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
         </thead>
         <tbody className="divide-y divide-gray-200 bg-white">
           {visiveis.map((p) => (
-            <tr key={p.id}>
-              <td className="px-4 py-3">
+            <tr key={p.id} className="divide-x divide-gray-200">
+              <td className="whitespace-nowrap align-middle px-4 py-3">
                 {p.numeroParcela ? `${p.numeroParcela}${p.totalParcelas ? `/${p.totalParcelas}` : ""}` : "—"}
               </td>
-              <td className="px-4 py-3 font-medium">R$ {Number(p.valor).toFixed(2)}</td>
-              <td className="px-4 py-3 text-slate-500">{p.vencimento || "—"}</td>
-              <td className="px-4 py-3 text-slate-500">{p.metodo || "—"}</td>
-              <td className="px-4 py-3">
+              <td className="whitespace-nowrap align-middle px-4 py-3 font-medium">R$ {Number(p.valor).toFixed(2)}</td>
+              <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">{p.vencimento || "—"}</td>
+              <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">{p.metodo || "—"}</td>
+              <td className="whitespace-nowrap align-middle px-4 py-3">
                 <StatusPagamentoBadge status={p.status} />
               </td>
-              <td className="px-4 py-3 text-right">
-                <div className="flex items-center justify-end gap-3">
+              <td className="whitespace-nowrap align-middle px-4 py-3 text-right">
+                <div className="flex flex-col items-stretch justify-center gap-1">
                   <DetalhePagamentoModal
                     pagamento={p}
                     token={token}
@@ -89,6 +81,7 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                   {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") ? (
                     <ComprovanteUpload
                       label="Enviar comprovante"
+                      className=""
                       onUpload={(file) => enviarComprovante(p, file)}
                     />
                   ) : p.comprovanteUrl ? (

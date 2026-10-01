@@ -6,7 +6,7 @@ import { ParticipanteEventoService } from 'src/participante-evento/participante-
 import dayjs from 'dayjs';
 
 // Organização que administra a plataforma/eventos — só funcionários vinculados
-// a ela (papel ORGANIZADOR/FUNCIONARIO) podem ser responsáveis por tarefas do
+// a ela (papel FUNCIONARIO) podem ser responsáveis por tarefas do
 // cronograma e dar segmento a elas.
 const ORGANIZACAO_PROPRIETARIA_ID = 1;
 
@@ -104,8 +104,7 @@ export class TarefaService {
                 where: { usuarioId: usuario.id, organizacaoId: ORGANIZACAO_PROPRIETARIA_ID, status: 'ATIVO' },
             });
             const ehResponsavel = tarefaAtual.responsavelId === usuario.id;
-            const ehOrganizadorDaProprietaria = usuario.papel === 'ORGANIZADOR' && Boolean(vinculoProprietaria);
-            if (!vinculoProprietaria || !(ehResponsavel || ehOrganizadorDaProprietaria)) {
+            if (!vinculoProprietaria || !ehResponsavel) {
                 throw new UnauthorizedException(
                     "Apenas funcionários da organização proprietária responsáveis pela tarefa podem alterá-la",
                 );

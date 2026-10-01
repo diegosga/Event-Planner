@@ -99,7 +99,7 @@ export class EventosService {
 
     // clienteId -> usado pelo Cliente (só os próprios eventos).
     // participanteUsuarioId -> usado por Fornecedor/Funcionário (só eventos em que participam).
-    // Sem filtros -> usado por Organizador/Administrador (todos os eventos).
+    // Sem filtros -> usado por Administrador (todos os eventos).
     async findAll(filtros: FiltrosEventos = {}) {
         const perm = this.casl.ability;
         if(!perm.can("read","Evento")){

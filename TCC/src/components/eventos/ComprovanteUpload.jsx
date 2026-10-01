@@ -9,13 +9,7 @@ function formatoValido(file, formatosAceitos) {
   return EXTENSOES_PADRAO.some((ext) => nome.endsWith(ext)) && formatosAceitos === FORMATOS_PADRAO;
 }
 
-// Componente padronizado de upload de comprovante, reutilizado por Cliente,
-// Organizador, Administrador, Fornecedor e Funcionário. Faz validação de
-// formato no client-side (com mensagem de erro inline, sem travar a tela)
-// e delega o upload de fato para `onUpload(file)`, que cada tela injeta —
-// normalmente subindo o arquivo pro Supabase Storage e retornando a URL
-// pública/assinada, e então persistindo essa URL via API real (Documento
-// ou Pagamento, conforme o contexto).
+
 export function ComprovanteUpload({
   label = "Enviar comprovante",
   formatosAceitos = FORMATOS_PADRAO,
@@ -53,7 +47,7 @@ export function ComprovanteUpload({
   return (
     <div className={className}>
       <label
-        className={`inline-flex items-center gap-2 rounded-lg border border-black bg-white px-3 py-1.5 text-xs font-medium text-gray-800 transition-colors hover:bg-gray-100 ${
+        className={`flex w-full items-center justify-center whitespace-nowrap px-2.5 py-0.5 text-center text-xs leading-6 rounded-lg border border-black bg-white  text-gray-800 transition-colors hover:bg-gray-100 ${
           disabled || enviando ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         }`}
       >

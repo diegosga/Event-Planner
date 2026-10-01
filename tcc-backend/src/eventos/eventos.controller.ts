@@ -15,7 +15,7 @@ export class EventosController {
 
     // ?clienteId=  -> eventos de um cliente específico (tela do Cliente)
     // ?participanteUsuarioId= -> eventos em que o usuário participa (tela de Fornecedor/Funcionário)
-    // sem query params -> todos os eventos (tela de Organizador/Administrador)
+    // sem query params -> todos os eventos (tela de Administrador)
     @Get()
     async findAll(
         @Query('clienteId') clienteId?: string,

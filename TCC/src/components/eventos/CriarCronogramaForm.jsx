@@ -5,7 +5,7 @@ import { Button } from "../ui/button";
 let proximoIdLocal = 1;
 const novaLinha = () => ({ chave: proximoIdLocal++, descricao: "", responsavelId: "", prioridade: "5" });
 
-// Formulário de criação do cronograma (Organizador/Administrador), na fase
+// Formulário de criação do cronograma (Administrador), na fase
 // de execução, quando o evento ainda não tem um. Permite adicionar quantas
 // tarefas forem necessárias antes de salvar tudo de uma vez: cria o
 // Cronograma e, em seguida, uma Tarefa por linha.

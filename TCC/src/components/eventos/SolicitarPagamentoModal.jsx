@@ -4,7 +4,7 @@ import { Button } from "../ui/button";
 
 const vazio = { valor: "", numeroParcela: "", totalParcelas: "", vencimento: "" };
 
-// Modal de "Solicitar pagamento ao cliente", disponível para Organizador,
+// Modal de "Solicitar pagamento ao cliente", disponível para
 // Administrador, Fornecedor e Funcionário durante a fase de execução. Cria um
 // registro em Pagamento com status PENDENTE; dataPagamento/comprovanteUrl
 // só são preenchidos depois, quando o cliente efetivamente paga. O método de
