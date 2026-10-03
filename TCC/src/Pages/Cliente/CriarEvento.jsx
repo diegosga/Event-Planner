@@ -2,7 +2,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { jwtDecode } from "jwt-decode";
 import dayjs from "dayjs";
-import { createClient } from "@supabase/supabase-js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { Button } from "../../components/ui/button";
 import {
@@ -14,7 +13,7 @@ import {
 } from "../../components/ui/card";
 import "./CriarEventos.css";
 import gerarContrato from "./gerarContrato";
-import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
+import { uploadArquivoPublico, criarClienteStorage } from "#lib/supabaseStorage.js";
 const API_URL = "http://localhost:3000";
 const CONTRATOS_BUCKET = "Contrato";
 
@@ -71,17 +70,7 @@ function extrairClienteId(token, decoded) {
 export function CriarEvento() {
   const { token, decoded } = useContext(AuthContext);
 
-  const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY,
-  {
-  global:{
-    headers:{
-      Authorization: token 
-    }
-  }
-  }
-);
+  const supabase = criarClienteStorage(token);
 
   const {
     register,
@@ -157,20 +146,22 @@ export function CriarEvento() {
     buscarServicos();
   }, [token]);
 
-  useEffect(() => {
+  const garantirAluguelSelecionado = (base) => {
     const aluguel = servicos.filter(ehAluguelDoEspaco);
-    if (aluguel.length === 0) return;
-    setSelecionados((prev) => {
-      let mudou = false;
-      const novo = { ...prev };
-      for (const s of aluguel) {
-        if (!novo[s.id]) {
-          novo[s.id] = { servico: s, quantidade: 1, unidade: "un", descricao: "" };
-          mudou = true;
-        }
+    if (aluguel.length === 0) return base;
+    let mudou = false;
+    const novo = { ...base };
+    for (const s of aluguel) {
+      if (!novo[s.id]) {
+        novo[s.id] = { servico: s, quantidade: 1, descricao: "" };
+        mudou = true;
       }
-      return mudou ? novo : prev;
-    });
+    }
+    return mudou ? novo : base;
+  };
+
+  useEffect(() => {
+    setSelecionados((prev) => garantirAluguelSelecionado(prev));
   }, [servicos]);
 
   const tiposServico = useMemo(
@@ -198,6 +189,9 @@ export function CriarEvento() {
     return () => obs.disconnect();
   }, [carregandoServicos, servicos.length]);
 
+  const unidadePara = (servico, quantidade) =>
+    quantidade>1 ? "un" : servico.porPessoa ? "por pessoa" : " ";
+
   const toggleServico = (servico) => {
     if (ehAluguelDoEspaco(servico)) return;
     setSelecionados((prev) => {
@@ -211,7 +205,7 @@ export function CriarEvento() {
         [servico.id]: {
           servico,
           quantidade: 1,
-          unidade: servico.tipo === "Aluguel" ? "un" : servico.porPessoa ? "por pessoa" : "un",
+          unidade: unidadePara(servico, 1),
           descricao: "",
         },
       };
@@ -221,7 +215,13 @@ export function CriarEvento() {
   const atualizarItem = (id, campo, valor) => {
     setSelecionados((prev) => ({
       ...prev,
-      [id]: { ...prev[id], [campo]: valor },
+      [id]: {
+        ...prev[id],
+        [campo]: valor,
+        ...(campo === "quantidade"
+          ? { unidade: unidadePara(prev[id].servico, Number(valor)) }
+          : {}),
+      },
     }));
   };
 
@@ -236,10 +236,11 @@ export function CriarEvento() {
         return {
           servicoId: servico.id,
           fornecedorId: servico.organizacaoId,
+          fornecedor: servico.organizacao ? { nome: servico.organizacao.nome } : null,
           nome:servico.nome,
           descricao: descricao?.trim() ?? "",
           quantidade: qtd,
-          unidade: isAluguel ? "un" : unidade || "un",
+          unidade: isAluguel ? "Aluguel" : unidade,
           precoUnitario,
           valorTotal,
         };
@@ -297,10 +298,29 @@ export function CriarEvento() {
         criadoEm: agora,
       }));
 
+      const user = await fetch(`${API_URL}/auth/${clienteId}`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+
+      });
+      if (!user.ok) {
+        const text = await user.text();
+        throw new Error(text || "Erro ao buscar informações do cliente");
+      }
+      const userData = await user.json();
+
       const eventoResumo = {
         nome: data.nome,
         local: data.local,
         dataEvento: dataEventoFmt,
+        cliente: {
+          nome: userData.nome,
+          documento: userData.documento,
+          email: userData.email,
+          contato: userData.contato,
+        },
         horarioInicio: data.hora_inicio,
         horarioTermino: data.hora_termino,
         quantidadeConvidados: Number(data.qtd_conv),
@@ -353,6 +373,8 @@ export function CriarEvento() {
         const text = await respEvento.text();
         throw new Error(text || "Erro ao criar o evento");
       }
+      
+
       const eventoCriado = await respEvento.json();
       const eventoId = Number(eventoCriado.id);
       if (!Number.isFinite(eventoId)) throw new Error("API não retornou o id do evento criado.");
@@ -377,22 +399,29 @@ export function CriarEvento() {
       );
 
       
-      const pagamentoPayload = {
+      const pagamentosPayload = []
+      for(let i=1; i<=totalParcelas; i++)
+      {
+      const data = dayjs().add(i, 'month').endOf("month").format('DD/MM/YYYY');
+       pagamentosPayload.push(  
+        {
         eventoId,
-        numeroParcela: 1,
+        numeroParcela: i,
         totalParcelas,
         valor: Number(valorProposto.toFixed(2))/totalParcelas,
         status: "PENDENTE",
+        vencimento: data,
         metodo: formaPagamentoInfo?.label ?? data.formaPagamento,
         registradoPorId: clienteId,
-      };
-      const respPagamento = await fetch(`${API_URL}/pagamentos`, {
+      });
+    };
+      const respPagamento = await fetch(`${API_URL}/pagamentos/many`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: token } : {}),
         },
-        body: JSON.stringify(pagamentoPayload),
+        body: JSON.stringify(pagamentosPayload),
       });
       if (!respPagamento.ok) {
         const text = await respPagamento.text();
@@ -401,7 +430,7 @@ export function CriarEvento() {
 
       setSucesso(`Evento #${eventoId} criado com sucesso! Contrato e forma de pagamento registrados.`);
       reset();
-      setSelecionados({});
+      setSelecionados(garantirAluguelSelecionado({}));
     } catch (e) {
       setErro(e.message);
     } finally {

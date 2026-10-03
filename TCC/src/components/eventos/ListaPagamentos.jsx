@@ -5,6 +5,8 @@ import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { StatusPagamentoBadge } from "./StatusBadge";
 import { ComprovanteUpload } from "./ComprovanteUpload";
 import { DetalhePagamentoModal } from "./DetalhePagamentoModal";
+import { SolicitarProrrogacaoModal } from "./SolicitarProrrogacaoModal";
+import { EditarPagamentoModal } from "./EditarPagamentoModal";
 
 const COMPROVANTES_BUCKET = "Contrato";
 
@@ -65,7 +67,17 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                 {p.numeroParcela ? `${p.numeroParcela}${p.totalParcelas ? `/${p.totalParcelas}` : ""}` : "—"}
               </td>
               <td className="whitespace-nowrap align-middle px-4 py-3 font-medium">R$ {Number(p.valor).toFixed(2)}</td>
-              <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">{p.vencimento || "—"}</td>
+              <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">
+                {p.vencimento || "—"}
+                {p.prorrogacaoSolicitada && (
+                  <span
+                    title={p.motivoProrrogacao || "Prorrogação solicitada"}
+                    className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-amber-700"
+                  >
+                    Prorrogação pedida
+                  </span>
+                )}
+              </td>
               <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">{p.metodo || "—"}</td>
               <td className="whitespace-nowrap align-middle px-4 py-3">
                 <StatusPagamentoBadge status={p.status} />
@@ -78,10 +90,20 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                     podeEscolherMetodo={podePagar}
                     onAtualizado={onAtualizado}
                   />
+                  {role === "ADMINISTRADOR" && (
+                    <EditarPagamentoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
+                  )}
+                  {role === "CLIENTE" &&
+                    podePagar &&
+                    (p.status === "PENDENTE" || p.status === "ATRASADO") &&
+                    !p.prorrogacaoSolicitada && (
+                      <SolicitarProrrogacaoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
+                    )}
                   {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") ? (
                     <ComprovanteUpload
                       label="Enviar comprovante"
-                      className=""
+                      textSets = "text-sm text-gray-700 "
+                      className="bg-white border border-gray-600 py-0.5 px-1 rounded-lg transition-colors hover:bg-gray-100"
                       onUpload={(file) => enviarComprovante(p, file)}
                     />
                   ) : p.comprovanteUrl ? (
@@ -89,7 +111,7 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                       href={p.comprovanteUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-amber-700 underline text-xs"
+                      className="block w-full text-center text-amber-700 bg-amber-200 py-0.5 px-2.5 rounded-lg leading-6 border text-base cursor-pointer whitespace-nowrap"
                     >
                       Ver comprovante
                     </a>

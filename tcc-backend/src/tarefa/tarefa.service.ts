@@ -120,7 +120,32 @@ export class TarefaService {
             }
         }
 
-        return this.prisma.tarefa.update({ where: { id }, data });
+        const evidenciaNova = data.evidenciaUrl && data.evidenciaUrl !== tarefaAtual.evidenciaUrl;
+        if (!evidenciaNova) {
+            return this.prisma.tarefa.update({ where: { id }, data });
+        }
+        const cronograma = await this.prisma.cronograma.findUnique({
+            where: { id: tarefaAtual.cronogramaId },
+            select: { eventoId: true, evento: { select: { nome: true } } },
+        });
+        if (!cronograma) throw new UnauthorizedException("Cronograma não encontrado");
+        const concluidaEm = data.concluidaEm ?? tarefaAtual.concluidaEm;
+        const [tarefa] = await this.prisma.$transaction([
+            this.prisma.tarefa.update({ where: { id }, data }),
+            this.prisma.documento.create({
+                data: {
+                    eventoId: cronograma.eventoId,
+                    tarefaId: id,
+                    enviadoPorId: data.responsavelId ?? tarefaAtual.responsavelId ?? usuario.id,
+                    nomeArquivo: `Evidência de conclusão da tarefa ${data.descricao ?? tarefaAtual.descricao} do evento ${cronograma.evento.nome} concluido em ${concluidaEm}`,
+                    tipo: 'Evidencia de conclusão da tarefa',
+                    url: data.evidenciaUrl!,
+                    visibilidade: ['EQUIPE'],
+                    criadoEm: concluidaEm ?? dayjs().format('DD/MM/YYYY HH:mm:ss'),
+                },
+            }),
+        ]);
+        return tarefa;
     }
 
     async delete(id: number) {

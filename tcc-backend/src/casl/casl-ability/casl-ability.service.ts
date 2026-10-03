@@ -28,7 +28,6 @@ export type DefinePermissions = (
     user:Usuario,
     builder: AbilityBuilder<AppAbility>
 )=>void;
-//abac, olha pra recursos, os papeis de usuario e contexto, os atributos de cada
 const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     ADMINISTRADOR(user,{can}){
         can('manage','Organizacao');
@@ -82,11 +81,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Organizacao');
     can('read', 'Evento');
     can('update', 'Evento');
-    can('read', 'ParticipanteEvento');
-
     can('manage', 'Servico');
-
-
     can('manage', 'ItemEstoque');
 
     can('read', 'ItemEvento');
@@ -96,22 +91,16 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Cronograma');
     can('read', 'Tarefa');
     can('update', 'Tarefa');
-    can('read', 'HistoricoEvento');
-    can('create', 'Pagamento');
-    can('read', 'Pagamento');
+
   },
 
   FUNCIONARIO(user, { can }) {
     
     can('read', 'Evento');
-    can('update', 'Evento');
     can('read', 'Cronograma');
     can('read', 'Tarefa');
-    can('update', 'Tarefa');
     can('read', 'HistoricoEvento');
-    can('update', 'HistoricoEvento');
     can('read', 'ItemEvento');
-    can('create', 'Pagamento');
     can('read', 'Pagamento');
 }
 };

@@ -10,14 +10,11 @@ import {
   CardContent,
 } from "../components/ui/card";
 import { Check } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
+import { criarClienteStorage } from "#lib/supabaseStorage.js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { useParams } from "react-router-dom";
 const url = "http://localhost:3000";
-const client = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
-);
+const client = criarClienteStorage();
 
 export function CadastroServico() {
   const { token, decoded } = useContext(AuthContext);
@@ -584,7 +581,7 @@ export function CadastroServico() {
                       />
                       <label
                         htmlFor="porPessoa"
-                        className={`flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 px-4 text-sm font-medium cursor-pointer select-none transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 ${
+                        className={`flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 px-1 text-sm font-medium cursor-pointer select-none transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 ${
                           porPessoa
                             ? "border-amber-500 bg-amber-50 text-amber-700"
                             : "border-gray-300 text-gray-700 hover:border-gray-400"

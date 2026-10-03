@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUrl, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, IsUrl, Min } from 'class-validator';
 import { StatusPagamento } from '@prisma/client';
 
 export class CreatePagamentoDto {
@@ -44,4 +44,12 @@ export class CreatePagamentoDto {
     @Type(() => Number)
     @IsInt()
     registradoPorId?: number;
+
+    @IsOptional()
+    @IsBoolean()
+    prorrogacaoSolicitada?: boolean;
+
+    @IsOptional()
+    @IsString()
+    motivoProrrogacao?: string;
 }

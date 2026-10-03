@@ -13,6 +13,11 @@ export class PagamentoController {
         return this.pagamentoService.create(data);
     }
 
+    @Post('many')
+    async createMany(@Body() data: CreatePagamentoDto[]) {
+        return this.pagamentoService.createMany(data);
+    }
+
     @Get()
     async findAll() {
         return this.pagamentoService.findAll();

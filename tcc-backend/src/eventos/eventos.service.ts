@@ -21,9 +21,6 @@ const TRANSICOES_VALIDAS: Record<StatusEvento, StatusEvento[]> = {
     CANCELADO: [],
 };
 
-// Campos do evento cuja mudança vale registrar no histórico, com o rótulo
-// usado na descrição ("Nome: "A" → "B""). Status é tratado à parte
-// (statusAnterior/statusNovo), por isso não entra aqui.
 const CAMPOS_HISTORICO: Record<string, string> = {
     nome: 'Nome',
     quantidadeConvidados: 'Quantidade de convidados',
@@ -40,9 +37,7 @@ const CAMPOS_HISTORICO: Record<string, string> = {
     contratoAssinadoUrl: 'Contrato assinado',
 };
 
-// null/undefined e string vazia contam como "sem valor" — sem isso, salvar um
-// campo nulo como "" (o que os formulários fazem o tempo todo) gerava uma
-// entrada fantasma no histórico dizendo que o campo tinha mudado.
+
 function normalizarParaComparacao(valor: unknown) {
     return valor === null || valor === undefined ? '' : valor;
 }
@@ -85,15 +80,34 @@ export class EventosService {
             throw new UnauthorizedException("Processo não autorizado")
         }
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        const eventos = await this.prisma.evento.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
-        await this.prisma.historicoEvento.create({data:{
-            eventoId:eventos.id,
-            usuarioId:data.clienteId,
-            statusNovo:data.status,
-            observacao: data.observacao,
-            criadoEm:agora
+        const eventos = await this.prisma.$transaction(async (tx) => {
+            const criado = await tx.evento.create({
+                data: { ...data, criadoEm: agora, atualizadoEm: agora },
+                include: { cliente: { select: { nome: true, documento: true, email:true,contato:true} } },
+            });
+            await tx.historicoEvento.create({data:{
+                eventoId:criado.id,
+                usuarioId:data.clienteId,
+                statusNovo:data.status,
+                observacao: data.observacao,
+                criadoEm:agora
 
-        }})
+            }});
+            if (data.contratoUrl) {
+                await tx.documento.create({
+                    data: {
+                        eventoId: criado.id,
+                        enviadoPorId: 1,
+                        nomeArquivo: `${criado.nome} - ${criado.cliente.nome} - ${agora}`,
+                        tipo: 'Primeiro contrato do evento',
+                        url: data.contratoUrl,
+                        visibilidade: ['CLIENTE', 'EQUIPE'],
+                        criadoEm: agora,
+                    },
+                });
+            }
+            return criado;
+        });
         return eventos;
     }
 
@@ -112,9 +126,9 @@ export class EventosService {
         }
         return this.prisma.evento.findMany({
             where,
-            include: { cliente: { select: { id: true, nome: true } },
+            include: { cliente: { select: { id: true, nome: true,documento: true } },
             participantes:{select:{usuarioId:true, organizacaoId:true}},
-            itens: { include: { servico: true } }},
+            itens: { include: { servico: true, fornecedor: true } }},
             orderBy: { dataEvento: 'desc' },
         });
     }
@@ -131,8 +145,8 @@ export class EventosService {
         return this.prisma.evento.findUnique({
             where: { id },
             include: {
-                cliente: { select: { id: true, nome: true, email: true } },
-                itens: { include: { servico: true } },
+                cliente: { select: { id: true, nome: true, email: true,documento: true } },
+                itens: { include: { servico: true, fornecedor: true } },
                 cronograma: {
                     include: {
                         tarefas: {
@@ -164,7 +178,7 @@ export class EventosService {
         if(!perm.can("update","Evento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        const atual = await this.prisma.evento.findUnique({ where: { id } });
+        const atual = await this.prisma.evento.findUnique({ where: { id }, include: { cliente: { select: { nome: true, documento: true, email:true,contato:true } } } });
         if (!atual) throw new NotFoundException('Evento não encontrado.');
         if (dado.status && dado.status !== atual.status && !TRANSICOES_VALIDAS[atual.status].includes(dado.status)) {
             throw new BadRequestException(
@@ -177,17 +191,19 @@ export class EventosService {
             where: { eventoId: id, unidade: 'por pessoa' },
         });
 
-        // Só registra uma entrada no histórico se algo realmente mudou —
-        // evita duplicar "o mesmo estado" a cada vez que o evento é salvo
-        // sem alterações. Quando o status não muda, a entrada não guarda
-        // statusAnterior, então a tela mostra só o "estado atual" (em vez de
-        // uma transição de X para X); a descrição diz o que foi alterado.
+    
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const novoContratoAssinado =
+            dado.contratoAssinadoUrl && dado.contratoAssinadoUrl !== atual.contratoAssinadoUrl
+                ? dado.contratoAssinadoUrl
+                : undefined;
         const statusMudou = Boolean(dado.status && dado.status !== atual.status);
+        const contratoRejeitado = (atual.status === 'AGUARDANDO_APROVACAO' && dado.status === 'RASCUNHO');
         const descricaoAlteracoes = descreverAlteracoes(atual, dado);
         const precisaRegistrarHistorico = statusMudou || Boolean(descricaoAlteracoes);
 
         const [eventos] = await this.prisma.$transaction([
-            this.prisma.evento.update({ where: { id }, data: dado,include:{itens:true} }),
+            this.prisma.evento.update({ where: { id }, data: { ...dado, atualizadoEm: agora },include:{itens:{include:{fornecedor:true}},cliente:{select:{nome:true,documento: true, email:true,contato:true}}} }),
             ...itensPorPessoa.map((item) =>
                 this.prisma.itemEvento.update({
                     where: { id: item.id },
@@ -205,6 +221,28 @@ export class EventosService {
                               observacao: descricaoAlteracoes,
                               criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
                           },
+                      }),
+                  ]
+                : []),
+            ...(novoContratoAssinado
+                ? [
+                      this.prisma.documento.create({
+                          data: {
+                              eventoId: atual.id,
+                              enviadoPorId: atual.clienteId,
+                              nomeArquivo: `${dado.nome ?? atual.nome} - ${atual.cliente.nome} - ${agora}`,
+                              tipo: 'Contrato assinado',
+                              url: novoContratoAssinado,
+                              visibilidade: ['CLIENTE', 'EQUIPE'],
+                              criadoEm: agora,
+                          },
+                      }),
+                  ]
+                : []),
+            ...(contratoRejeitado
+                ? [
+                      this.prisma.documento.deleteMany({
+                          where: { eventoId: atual.id, tipo: 'Contrato assinado' },
                       }),
                   ]
                 : []),

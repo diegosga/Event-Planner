@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUrl } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsEnum, IsInt, IsOptional, IsString, IsUrl } from 'class-validator';
 import { Visibilidade } from '@prisma/client';
 
 export class CreateDocumentoDto {
@@ -26,6 +26,8 @@ export class CreateDocumentoDto {
     @IsUrl()
     url!: string;
 
-    @IsEnum(Visibilidade)
-    visibilidade!: Visibilidade;
+    @IsArray()
+    @ArrayNotEmpty()
+    @IsEnum(Visibilidade, { each: true })
+    visibilidade!: Visibilidade[];
 }

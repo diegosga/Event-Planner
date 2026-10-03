@@ -47,6 +47,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     const totalPorPessoa = campo ==="total" ? Number(valor): Number(item.total)
     const total= item.unidade==="por pessoa"? totalPorPessoa: quantidade * precoUnitario
     const descricao = campo === "descricao" ? valor : item.descricao;
+    const unidade = item.unidade !== "por pessoa" && quantidade > 1 ? "un" : item.unidade;
 
     try {
       const atualizado = await apiFetch(`/itens-evento/${item.id}`, {
@@ -56,7 +57,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
 
           descricao,
           quantidade,
-          unidade: item.unidade,
+          unidade,
           precoUnitario,
           total,
         },
@@ -105,7 +106,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
           nome: servico.nome,
           descricao: desc,
           quantidade: quantidadeItem,
-          unidade: servico.porPessoa ? "por pessoa" : "un",
+          unidade: servico.porPessoa ? "por pessoa" : quantidadeItem > 1 ? "un" : " ",
           precoUnitario: Number(servico.precoBase),
           total: valorTotal,
         },
@@ -145,7 +146,9 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                 <tr key={item.id}>
                   <td className="px-4 py-3">
                     <p className="font-medium">{item.nome}</p>
-                    <p className="text-xs text-slate-500">{item.unidade}</p>
+                    {(item.unidade === "por pessoa" || Number(item.quantidade) > 1) && (
+                      <p className="text-xs text-slate-500">{item.unidade}</p>
+                    )}
                   </td>
                  
                   <td className="px-4 py-3">

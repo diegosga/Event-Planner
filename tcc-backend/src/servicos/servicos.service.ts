@@ -125,10 +125,31 @@ export class ServService {
                     }  
                 } 
         
-                const itemDeletado = await this.prisma.servico.delete({ where: { id } });
+                // Remove o serviço dos eventos que o utilizam, registrando a remoção
+                // no histórico de cada evento (visível em Acompanhar Eventos).
+                const itensEvento = await this.prisma.itemEvento.findMany({
+                    where: { servicoId: id },
+                    include: { evento: { select: { status: true } } },
+                });
+                const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+
+                const [, , itemDeletado] = await this.prisma.$transaction([
+                    this.prisma.historicoEvento.createMany({
+                        data: itensEvento.map((ie) => ({
+                            eventoId: ie.eventoId,
+                            usuarioId: this.casl.usuario.id,
+                            statusNovo: ie.evento.status,
+                            observacao: `Item removido: "${ie.nome ?? ie.descricao}" (serviço "${item.nome}" foi excluído)`,
+                            criadoEm: agora,
+                        })),
+                    }),
+                    this.prisma.itemEvento.deleteMany({ where: { servicoId: id } }),
+                    this.prisma.servico.delete({ where: { id } }),
+                ]);
                 return {
                     sucesso: true,
                     itemDeletado,
+                    itensEventoRemovidos: itensEvento.length,
                 };
         
             } catch (error: any) {

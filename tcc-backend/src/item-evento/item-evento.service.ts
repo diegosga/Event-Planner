@@ -65,7 +65,9 @@ export class ItemEventoService {
         if(!perm.can("read","ItemEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        return this.prisma.itemEvento.findMany();
+        return this.prisma.itemEvento.findMany(
+            {include:{servico:true,fornecedor:true}}
+        );
     }
 
     async findOne(id: number) {
@@ -74,6 +76,7 @@ export class ItemEventoService {
             throw new UnauthorizedException("Processo não autorizado")
         }
         return this.prisma.itemEvento.findUnique({ where: { id },
+            include:{servico:true,fornecedor:true}
          });
     }
 

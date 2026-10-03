@@ -1,9 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Cliente do Supabase Storage compartilhado pelas telas de eventos
-// (comprovantes de pagamento/documento). Se um token JWT da aplicação for
-// passado, ele é enviado como Authorization — mesmo padrão usado em
-// CriarEvento.jsx para o upload do contrato.
 export function criarClienteStorage(token) {
   return createClient(
     import.meta.env.VITE_SUPABASE_URL,
@@ -11,6 +7,7 @@ export function criarClienteStorage(token) {
     token ? { global: { headers: { Authorization: token } } } : undefined
   );
 }
+
 export function detectarTipoDoTexto(texto) {
   const textoLimpo = texto.trim();
   if (
@@ -25,7 +22,6 @@ export function detectarTipoDoTexto(texto) {
     return { tipo: 'application/pdf', extensao: 'pdf' };
   }
 }
-
 
 export async function uploadArquivoPublico({ token, bucket, pasta, arquivo }) {
   const client = criarClienteStorage(token);

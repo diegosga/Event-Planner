@@ -15,23 +15,17 @@ import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
 import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoModal.jsx";
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
 import { Button } from "../../components/ui/button";
-import { createClient } from "@supabase/supabase-js";
 import gerarContrato from "../Cliente/gerarContrato";
-import { detectarTipoDoTexto } from "#lib/supabaseStorage.js";
+import { detectarTipoDoTexto, criarClienteStorage } from "#lib/supabaseStorage.js";
 const CONTRATOS_BUCKET = "Contrato";
 const inputCls =
   "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500";
 
-// Papéis que podem editar os campos básicos do evento (nome, data,
-// horários, observação, itens) enquanto ele estiver em fase de proposta.
 const PODE_EDITAR_BASICO = ["CLIENTE", "ADMINISTRADOR"];
-// Além dos campos básicos, o Administrador também edita
-// montagem/desmontagem e o contrato.
 const PODE_EDITAR_ORGANIZACAO = ["ADMINISTRADOR"];
-// Criar e editar o cronograma (tarefas) é função do Administrador.
 const PODE_GERENCIAR_CRONOGRAMA = ["ADMINISTRADOR"];
 
-const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+const client = criarClienteStorage();
 
 
 export function DetalheEvento() {
@@ -102,7 +96,6 @@ export function DetalheEvento() {
         setCampos({
           nome: data.nome ?? "",
           qtd_conv: data.quantidadeConvidados ?? "",
-          // O banco guarda DD/MM/YYYY; o <input type="date"> exige YYYY-MM-DD.
           dataEvento: (data.dataEvento ?? "").includes("/")
             ? data.dataEvento.split("/").reverse().join("-")
             : (data.dataEvento ?? ""),
@@ -152,9 +145,6 @@ export function DetalheEvento() {
 
   const fase = getFase(evento.status);
   const editavelPorStatus = canEditEvento(evento.status);
-  // Campos básicos só ficam abertos em RASCUNHO: uma vez que o cliente
-  // assina o contrato (AGUARDANDO_APROVACAO), o conteúdo fica travado até a
-  // confirmação da organização.
   const editavelCamposBasicos =
     editavelPorStatus && evento.status === "RASCUNHO" && PODE_EDITAR_BASICO.includes(role);
   const editavelCamposOrganizacao =
@@ -171,9 +161,7 @@ export function DetalheEvento() {
     evento.status === "EM_PLANEJAMENTO" &&
     PODE_GERENCIAR_CRONOGRAMA.includes(role) &&
     (evento.cronograma?.tarefas?.length ?? 0) > 0;
-  // Criar/editar o cronograma é exclusivo do Administrador, em qualquer fase
-  // de execução — CONTRATADO, EM_PLANEJAMENTO ou EM_EXECUCAO — não só depois
-  // que o evento já está em execução.
+
   const podeEditarCronograma =
     editavelPorStatus && fase === FASES.EXECUCAO && PODE_GERENCIAR_CRONOGRAMA.includes(role);
   const podeSolicitarPagamento =
@@ -247,7 +235,7 @@ export function DetalheEvento() {
 
       const contratoNovo= await gerarContrato({
         evento:atualizado,
-        itens:atualizado.itens,
+        itens:(atualizado.itens ?? []).map((i) => ({ ...i, valorTotal: i.total })),
         valorTotal:atualizado.valorProposto,
         emitidoEm: dayjs().format("DD/MM/YYYY HH:mm:ss")
       });
@@ -298,9 +286,6 @@ export function DetalheEvento() {
   const confirmarAssinatura = () =>
     atualizarStatus("CONTRATADO").then(() => setSucesso("Assinatura confirmada. Evento contratado."));
 
-  // Administrador invalida a assinatura enviada pelo cliente:
-  // AGUARDANDO_APROVACAO -> RASCUNHO. O cliente precisa enviar o contrato
-  // assinado novamente antes que a organização possa confirmar de novo.
   const invalidarAssinatura = () => {
     if (
       !window.confirm(
@@ -495,7 +480,7 @@ export function DetalheEvento() {
                   <button
                     onClick={()=>visualizarContrato(contratoParaVisualizar)}
                     type="button"
-                    className="h-9 px-3 text-amber-700 bg-amber-200 text-sm cursor-pointer rounded-lg border border-black"
+                    className="h-9 px-3 text-amber-700 bg-amber-200 text-base cursor-pointer rounded-lg border border-black"
                   >
                     {contratoAssinadoDisponivel ? "Ver contrato assinado" : "Ver contrato atual"}
                   </button>
@@ -508,6 +493,8 @@ export function DetalheEvento() {
                     accept=".pdf,.html,.png,.jpg,.jpeg,.webp"
                     disabled={transicionando}
                     onUpload={enviarContratoAssinado}
+                    fontSize="text-sm"
+                    className="bg-white border border-gray-600 py-1 px-1 rounded-lg transition-colors hover:bg-gray-100"
                   />
                 )}
                 {podeCancelarEnvioContrato && (
@@ -515,7 +502,7 @@ export function DetalheEvento() {
                     type="button"
                     onClick={cancelarEnvioContrato}
                     disabled={transicionando}
-                    className="text-sm text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 cursor-pointer disabled:opacity-50"
+                    className="text-base text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-2.5 hover:bg-red-100 cursor-pointer disabled:opacity-50"
                   >
                     Cancelar envio do contrato assinado
                   </button>
@@ -651,12 +638,6 @@ export function DetalheEvento() {
           </section>
         )}
 
-        {/* {mostrarAcompanhamento && (
-          <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">
-            <h2 className="text-lg font-bold text-slate-800">Comprovantes</h2>
-            <ComprovantesList documentos={evento.documentos ?? []} role={role} userId={userId} />
-          </section>
-        )} */}
 
         {mostrarAcompanhamento && (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">

@@ -47,7 +47,6 @@ enum StatusPagamento {
 enum Visibilidade {
   CLIENTE
   EQUIPE
-  FORNECEDOR
   PRIVADO
 }
 
@@ -249,7 +248,7 @@ model MovimentacaoEstoque {
 model ItemEvento {
   id                   Int                 @id @default(autoincrement())
   eventoId             Int
-  servicoId            Int
+  servicoId            Int?
   fornecedorId         Int?
   nome                 String?
   descricao            String
@@ -260,7 +259,7 @@ model ItemEvento {
   criadoEm             String
 
   evento               Evento              @relation(fields: [eventoId], references: [id], onDelete: Cascade)
-  servico              Servico             @relation(fields: [servicoId], references: [id])
+  servico              Servico?            @relation(fields: [servicoId], references: [id], onDelete: SetNull)
   fornecedor           Organizacao?        @relation("FornecedorDoItem", fields: [fornecedorId], references: [id])
   @@index([eventoId])
   @@index([servicoId])
@@ -316,7 +315,9 @@ model Pagamento {
   metodo                String?
   comprovanteUrl        String?
   registradoPorId       Int?
-  criadoEm              String         
+  criadoEm              String
+  prorrogacaoSolicitada Boolean          @default(false)
+  motivoProrrogacao     String?
 
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   registradoPor         Usuario?         @relation("RegistradoPor", fields: [registradoPorId], references: [id])
@@ -333,7 +334,7 @@ model Documento {
   nomeArquivo            String
   tipo                  String?
   url                   String
-  visibilidade          Visibilidade
+  visibilidade          Visibilidade[]
   criadoEm              String         
 
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)

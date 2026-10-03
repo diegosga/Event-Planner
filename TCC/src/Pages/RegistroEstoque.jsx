@@ -9,14 +9,14 @@ import {
   CardDescription,
   CardContent,
 } from "../components/ui/card";
-import { createClient } from '@supabase/supabase-js'
+import { criarClienteStorage } from "#lib/supabaseStorage.js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { useParams } from "react-router-dom";
 
 const url = "http://localhost:3000";
 
 
-const client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+const client = criarClienteStorage();
 
 
 

@@ -15,6 +15,7 @@ export function ComprovanteUpload({
   formatosAceitos = FORMATOS_PADRAO,
   accept = ".png,.jpg,.jpeg,.webp,.pdf",
   disabled = false,
+  textSets = "text-sm text-gray-700",
   onUpload,
   onUploaded,
   className = "",
@@ -45,11 +46,11 @@ export function ComprovanteUpload({
   };
 
   return (
-    <div className={className}>
-      <label
-        className={`flex w-full items-center justify-center whitespace-nowrap px-2.5 py-0.5 text-center text-xs leading-6 rounded-lg border border-black bg-white  text-gray-800 transition-colors hover:bg-gray-100 ${
+    <div className={`${className} ${
           disabled || enviando ? "cursor-not-allowed opacity-50" : "cursor-pointer"
-        }`}
+        }`}>
+      <label
+        className={`flex w-full items-center justify-center text-center ${textSets} transition-colors cursor-pointer`}
       >
         {enviando ? "Enviando..." : label}
         <input
@@ -60,7 +61,7 @@ export function ComprovanteUpload({
           className="hidden"
         />
       </label>
-      {erro && <p className="mt-1 text-xs text-red-500">{erro}</p>}
+      {erro && <p className={`mt-1 ${textSets} text-red-500`}>{erro}</p>}
     </div>
   );
 }

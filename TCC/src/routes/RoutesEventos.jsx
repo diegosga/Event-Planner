@@ -4,6 +4,7 @@ import {Organizacoes} from '../Pages/Organizacoes';
 import { CriarEvento } from '../Pages/Cliente/CriarEvento'
 import { ListaEventos } from '../Pages/Eventos/ListaEventos'
 import { DetalheEvento } from '../Pages/Eventos/DetalheEvento'
+import { MeusDocumentos } from '../Pages/Documentos/MeusDocumentos'
 import { Login } from '../Pages/Login'
 import { CadastroCliente } from '../Pages/Cliente/CadastroCliente'
 import { CadastroFuncionario } from '../Pages/CadastroFuncionario'
@@ -115,6 +116,12 @@ export function RoutesEventos(){
                 <Route path="eventos/:id" element={
                     <CustomRoute papel={["ADMINISTRADOR","CLIENTE","FORNECEDOR", "FUNCIONARIO"]}>
                     <DetalheEvento />
+                    </CustomRoute>
+                    } />
+
+                <Route path="documentos" element={
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE"]}>
+                    <MeusDocumentos />
                     </CustomRoute>
                     } />
                 </Route>

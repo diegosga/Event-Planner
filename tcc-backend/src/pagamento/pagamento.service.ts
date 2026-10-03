@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreatePagamentoDto } from './dto/pagamento.dto';
 import dayjs from 'dayjs';
@@ -14,6 +14,14 @@ export class PagamentoService {
             throw new UnauthorizedException("Processo não autorizado")
         }
         return this.prisma.pagamento.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } });
+    }
+
+    async createMany(data: CreatePagamentoDto[]) {
+        const perm = this.casl.ability;
+        if(!perm.can("create","Pagamento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
+        return this.prisma.pagamento.createMany({ data: data.map((item) => ({ ...item, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') })) });
     }
 
     async findAll() {
@@ -53,7 +61,33 @@ export class PagamentoService {
         if(!perm.can("update","Pagamento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        return this.prisma.pagamento.update({ where: { id }, data });
+        if (!data.comprovanteUrl) {
+            return this.prisma.pagamento.update({ where: { id }, data });
+        }
+        const atual = await this.prisma.pagamento.findUnique({ where: { id }, include: { evento: true } });
+        if (!atual) throw new NotFoundException('Pagamento não encontrado.');
+        const comprovanteNovo = data.comprovanteUrl !== atual.comprovanteUrl;
+        const numeroParcela = data.numeroParcela ?? atual.numeroParcela;
+        const totalParcelas = data.totalParcelas ?? atual.totalParcelas;
+        const [pagamento] = await this.prisma.$transaction([
+            this.prisma.pagamento.update({ where: { id }, data }),
+            ...(comprovanteNovo
+                ? [
+                      this.prisma.documento.create({
+                          data: {
+                              eventoId: atual.eventoId,
+                              enviadoPorId: data.registradoPorId ?? atual.registradoPorId ?? this.casl.usuario.id,
+                              nomeArquivo: `pagamento da parcela ${numeroParcela}/${totalParcelas} do evento ${atual.evento.nome}`,
+                              tipo: 'Comprovante de pagamento',
+                              url: data.comprovanteUrl,
+                              visibilidade: ['CLIENTE', 'EQUIPE'],
+                              criadoEm: atual.criadoEm,
+                          },
+                      }),
+                  ]
+                : []),
+        ]);
+        return pagamento;
     }
 
     async delete(id: number) {

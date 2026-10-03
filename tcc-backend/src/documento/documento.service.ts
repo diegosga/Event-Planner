@@ -1,4 +1,5 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateDocumentoDto } from './dto/documento.dto';
 import dayjs from 'dayjs';
@@ -22,6 +23,35 @@ export class DocumentoService {
             throw new UnauthorizedException("Processo não autorizado")
         }
         return this.prisma.documento.findMany();
+    }
+
+    // Hub de documentos, acessível só por Administrador e Cliente.
+    // ADMINISTRADOR -> todos os documentos.
+    // CLIENTE -> os que enviou + os com visibilidade CLIENTE dos próprios eventos.
+    async findVisiveis() {
+        const perm = this.casl.ability;
+        const usuario = this.casl.usuario;
+        if(!perm.can("read","Documento") || (usuario.papel !== "ADMINISTRADOR" && usuario.papel !== "CLIENTE")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
+        const where: Prisma.DocumentoWhereInput =
+            usuario.papel === "CLIENTE"
+                ? {
+                      OR: [
+                          { enviadoPorId: usuario.id },
+                          { visibilidade: { has: "CLIENTE" }, evento: { clienteId: usuario.id } },
+                      ],
+                  }
+                : {};
+        return this.prisma.documento.findMany({
+            where,
+            include: {
+                evento: { select: { id: true, nome: true, dataEvento: true } },
+                tarefa: { select: { id: true, descricao: true } },
+                enviadoPor: { select: { id: true, nome: true, papel: true } },
+            },
+            orderBy: { id: 'desc' },
+        });
     }
 
     async findOne(id: number) {
