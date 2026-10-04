@@ -99,7 +99,7 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                     !p.prorrogacaoSolicitada && (
                       <SolicitarProrrogacaoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
                     )}
-                  {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") ? (
+                  {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO")&&p.metodo!=="Cartão" ? (
                     <ComprovanteUpload
                       label="Enviar comprovante"
                       textSets = "text-sm text-gray-700 "

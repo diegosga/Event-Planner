@@ -170,7 +170,8 @@ export function MeusDocumentos() {
 
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+
+            {busca==="" && <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />}
             <input
               type="search"
               value={busca}

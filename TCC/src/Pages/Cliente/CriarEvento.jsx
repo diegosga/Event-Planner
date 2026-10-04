@@ -43,10 +43,9 @@ const inputCls =
   "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none";
 
 const FORMAS_PAGAMENTO = [
-  { value: "PIX", label: "Pix", permiteParcelas: false },
-  { value: "BOLETO", label: "Boleto", permiteParcelas: true },
-  { value: "CARTAO", label: "Cartão", permiteParcelas: true },
-  { value: "TRANSFERENCIA", label: "Transferência", permiteParcelas: true },
+  { value: "PIX", label: "Pix" },
+  { value: "BOLETO", label: "Boleto" },
+  { value: "CARTAO", label: "Cartão"}
 ];
 
 const ALTURA_SERVICOS_PX = 704; // 44rem: altura da lista recolhida
@@ -106,8 +105,6 @@ export function CriarEvento() {
 
 
   const formaPagamento = watch("formaPagamento");
-  const permiteParcelas =
-    FORMAS_PAGAMENTO.find((f) => f.value === formaPagamento)?.permiteParcelas ?? false;
 
   const visualizarContratoEmNovaAba = (html) => {
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -275,8 +272,8 @@ export function CriarEvento() {
       return;
     }
     const formaPagamentoInfo = FORMAS_PAGAMENTO.find((f) => f.value === data.formaPagamento);
-    const totalParcelas = formaPagamentoInfo?.permiteParcelas ? Number(data.parcelas) : 1;
-    if (formaPagamentoInfo?.permiteParcelas && (!totalParcelas || totalParcelas < 1)) {
+    const totalParcelas =  Number(data.parcelas);
+    if (!totalParcelas || totalParcelas < 1) {
       setErro("Informe o total de parcelas para boleto ou cartão.");
       return;
     }
@@ -943,7 +940,7 @@ export function CriarEvento() {
               ))}
             </div>
 
-            {permiteParcelas && (
+             
               <div className="space-y-2 sm:max-w-xs">
                 <label htmlFor="parcelas" className="text-sm font-medium">
                   Total de parcelas
@@ -955,16 +952,13 @@ export function CriarEvento() {
                   step="1"
                   placeholder="Ex: 3"
                   className={inputCls}
-                  {...register("parcelas", {
-                    required: permiteParcelas ? "Informe o total de parcelas" : false,
-                    min: { value: 1, message: "Mínimo de 1 parcela" },
-                  })}
+                  {...register("parcelas")}
                 />
                 {errors.parcelas && (
                   <span className="text-red-500 text-xs">{errors.parcelas.message}</span>
                 )}
               </div>
-            )}
+           
           </CardContent>
         </Card>
 
