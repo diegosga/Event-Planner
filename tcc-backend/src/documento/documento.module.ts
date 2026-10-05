@@ -6,5 +6,6 @@ import { PrismaService } from 'src/prisma/prisma.service';
 @Module({
     providers: [DocumentoService, PrismaService],
     controllers: [DocumentoController],
+    exports: [DocumentoService],
 })
 export class DocumentoModule {}

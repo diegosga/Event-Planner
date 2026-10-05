@@ -13,6 +13,11 @@ export class TarefaController {
         return this.tarefaService.create(data);
     }
 
+    @Post('many')
+    async createMany(@Body() data: CreateTarefaDto[]) {
+        return this.tarefaService.createMany(data);
+    }
+
     @Get()
     async findAll() {
         return this.tarefaService.findAll();
@@ -31,6 +36,12 @@ export class TarefaController {
     @Get('responsavel/:responsavelId')
     async findByResponsavel(@Param('responsavelId') responsavelId: number) {
         return this.tarefaService.findByResponsavel(Number(responsavelId));
+    }
+
+    // Declarada antes de ':id' para "many" não ser lido como id.
+    @Put('many')
+    async updateMany(@Body() data: (CreateTarefaDto & { id: number })[]) {
+        return this.tarefaService.updateMany(data);
     }
 
     @Put(':id')

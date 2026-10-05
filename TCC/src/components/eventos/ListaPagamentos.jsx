@@ -7,10 +7,11 @@ import { ComprovanteUpload } from "./ComprovanteUpload";
 import { DetalhePagamentoModal } from "./DetalhePagamentoModal";
 import { SolicitarProrrogacaoModal } from "./SolicitarProrrogacaoModal";
 import { EditarPagamentoModal } from "./EditarPagamentoModal";
+import { CartaoCreditoModal } from "./CartaoCreditoModal";
 
 const COMPROVANTES_BUCKET = "Contrato";
 
-export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, onAtualizado }) {
+export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, onAtualizado, onListaAtualizada }) {
   const visiveis = useMemo(() => {
     if (role === "ADMINISTRADOR" || role === "CLIENTE") return pagamentos;
     return pagamentos.filter((p) => p.registradoPorId === userId);
@@ -78,7 +79,9 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                   </span>
                 )}
               </td>
-              <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">{p.metodo || "—"}</td>
+              <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">
+                {p.cartao ? `Cartão final ${p.cartao.final}` : p.metodo || "—"}
+              </td>
               <td className="whitespace-nowrap align-middle px-4 py-3">
                 <StatusPagamentoBadge status={p.status} />
               </td>
@@ -89,9 +92,22 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                     token={token}
                     podeEscolherMetodo={podePagar}
                     onAtualizado={onAtualizado}
+                    onListaAtualizada={onListaAtualizada}
                   />
                   {role === "ADMINISTRADOR" && (
                     <EditarPagamentoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
+                  )}
+                  {role === "CLIENTE" && podePagar && p.status === "DEBITO_AUTOMATICO" && (
+                    <>
+                      <CartaoCreditoModal
+                        eventoId={p.eventoId}
+                        token={token}
+                        label="Alterar dados do cartão"
+                        className="block w-full text-center text-blue-700 bg-white py-0.5 px-2.5 rounded-lg leading-6 border border-blue-300 text-sm cursor-pointer whitespace-nowrap hover:bg-blue-50 transition-colors"
+                        onSalvo={onListaAtualizada}
+                      />
+                      
+                    </>
                   )}
                   {role === "CLIENTE" &&
                     podePagar &&
@@ -99,14 +115,14 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                     !p.prorrogacaoSolicitada && (
                       <SolicitarProrrogacaoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
                     )}
-                  {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO")&&p.metodo!=="Cartão" ? (
+                  {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") && p.metodo && p.metodo !== "Cartão" ? (
                     <ComprovanteUpload
                       label="Enviar comprovante"
                       textSets = "text-sm text-gray-700 "
                       className="bg-white border border-gray-600 py-0.5 px-1 rounded-lg transition-colors hover:bg-gray-100"
                       onUpload={(file) => enviarComprovante(p, file)}
                     />
-                  ) : p.comprovanteUrl ? (
+                  ) : p.comprovanteUrl&&(
                     <a
                       href={p.comprovanteUrl}
                       target="_blank"
@@ -115,8 +131,15 @@ export function ListaPagamentos({ pagamentos, role, userId, token, podePagar, on
                     >
                       Ver comprovante
                     </a>
-                  ) : (
-                    <span className="text-xs text-slate-400">—</span>
+                  ) }
+                  {podePagar && p.metodo && p.status !== "PAGO" && (
+                    <DetalhePagamentoModal
+                      pagamento={p}
+                      token={token}
+                      podeEscolherMetodo={podePagar}
+                      onAtualizado={onAtualizado}
+                      alterarMetodo
+                    />
                   )}
                 </div>
               </td>

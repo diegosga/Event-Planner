@@ -50,7 +50,7 @@ export function ComprovanteUpload({
           disabled || enviando ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         }`}>
       <label
-        className={`flex w-full items-center justify-center text-center ${textSets} transition-colors cursor-pointer`}
+        className={`flex items-center justify-center text-center ${textSets} transition-colors cursor-pointer`}
       >
         {enviando ? "Enviando..." : label}
         <input

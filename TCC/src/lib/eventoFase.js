@@ -61,6 +61,7 @@ export const STATUS_PAGAMENTO_LABELS = {
   PAGO: "Pago",
   ATRASADO: "Atrasado",
   CANCELADO: "Cancelado",
+  DEBITO_AUTOMATICO: "Débito automático",
 };
 
 // Estilos visualmente distintos por grupo de fase, usados pelo StatusBadge
@@ -76,4 +77,5 @@ export const STATUS_PAGAMENTO_BADGE_CLASSES = {
   PAGO: "bg-green-50 text-green-700 border border-green-200",
   ATRASADO: "bg-red-50 text-red-700 border border-red-200",
   CANCELADO: "bg-slate-100 text-slate-500 border border-slate-200",
+  DEBITO_AUTOMATICO: "bg-blue-50 text-blue-700 border border-blue-200",
 };

@@ -7,11 +7,11 @@ import { Button } from "../../components/ui/button";
 
 // Cada cargo enxerga um recorte diferente da lista de eventos:
 // - CLIENTE: só os próprios eventos (filtro pelo id do JWT).
-// - FORNECEDOR / FUNCIONARIO: só eventos em que participam.
+// - FORNECEDOR: só eventos em que participam.
 // - ADMINISTRADOR: todos os eventos do sistema.
 function construirQuery(role, userId) {
   if (role === "CLIENTE") return `?clienteId=${userId}`;
-  if (role === "FORNECEDOR" || role === "FUNCIONARIO") return `?participanteUsuarioId=${userId}`;
+  if (role === "FORNECEDOR") return `?participanteUsuarioId=${userId}`;
   return "";
 }
 

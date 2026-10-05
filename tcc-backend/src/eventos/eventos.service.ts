@@ -5,6 +5,7 @@ import { StatusEvento } from '@prisma/client';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { usuarioPertenceAOrganizacaoProprietaria } from 'src/common/organizacao-proprietaria';
+import { ocultarCartao } from 'src/pagamento/pagamento.service';
 
 export interface FiltrosEventos {
     clienteId?: number;
@@ -142,7 +143,7 @@ export class EventosService {
         // organização proprietária da plataforma — os demais recebem o
         // evento sem esse campo.
         const podeVerHistorico = await usuarioPertenceAOrganizacaoProprietaria(this.prisma, this.casl.usuario);
-        return this.prisma.evento.findUnique({
+        const evento = await this.prisma.evento.findUnique({
             where: { id },
             include: {
                 cliente: { select: { id: true, nome: true, email: true,documento: true } },
@@ -171,6 +172,7 @@ export class EventosService {
                     : false,
             },
         });
+        return evento && { ...evento, pagamentos: evento.pagamentos.map(ocultarCartao) };
     }
 
     async update(id: number, dado: CreateEventoDto) {

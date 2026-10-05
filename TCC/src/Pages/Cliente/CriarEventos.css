@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-input{
+input:not([type="radio"]){
     @apply border border-gray-500 rounded-md p-2 w-full;
 }
 textarea{

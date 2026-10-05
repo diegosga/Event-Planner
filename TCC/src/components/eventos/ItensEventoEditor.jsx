@@ -7,8 +7,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
   const [desc, setDesc] = useState("");
   const [quantidade, setQuantidade] = useState(1);
   const [totalpPessoa, setTotalPPessoa]= useState(0)
-  // Rascunho local da descrição por item — só envia a alteração ao backend
-  // quando o campo perde o foco, em vez de uma requisição a cada tecla.
+
   const [descricoesEmEdicao, setDescricoesEmEdicao] = useState({});
   useEffect(() => {
     if (!editable) return;

@@ -9,37 +9,12 @@ import {
   FolderOpen,
   Receipt,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
-import {criarClienteStorage} from "#lib/supabaseStorage.js";
+import { abrirArquivoComoBlob } from "#lib/supabaseStorage.js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
-import { detectarTipoDoTexto } from "#lib/supabaseStorage.js";
-
-const TIPOS_GENERICOS = ["", "application/octet-stream", "text/plain"];
-const client =await criarClienteStorage(localStorage.getItem("token") || "");
-const vizualizarDocumento = async (documento) => {
-  const urlParts = documento.url.split('/storage/v1/object/');
-  if(urlParts.length>=2){
-        const caminhoTotal = urlParts[1];
-        const barra = caminhoTotal.indexOf('/');
-        const bucket = caminhoTotal.substring(0, barra);
-        const caminho = caminhoTotal.substring(barra + 1);
-        const { data:download, error: downloadError} = await client.storage.from(bucket).download(caminho);
-        if (downloadError) {
-          console.error('Erro ao baixar:', downloadError.message);
-          return;
-      }
-        const texto = await download.text();
-        const tipo = detectarTipoDoTexto(texto);
-        const blob = new Blob([download], {type: tipo});
-        const urlBlob = URL.createObjectURL(blob);
-  
-        window.open(urlBlob, "_blank");
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      
-    }
-}
 
 const CATEGORIAS = [
   {
@@ -54,7 +29,7 @@ const CATEGORIAS = [
     id: "tarefas",
     nome: "Evidências de tarefas",
     icone: ClipboardCheck,
-    tipos: ["Evidencia de conclusão da tarefa"],
+    tipos: ["Evidencia de tarefa", "Evidencia de conclusão da tarefa"],
   },
   { id: "relatorios", nome: "Relatórios", icone: FileChartColumn, tipos: ["RELATORIO"] },
   { id: "outros", nome: "Outros", icone: FolderOpen, tipos: [] },
@@ -102,8 +77,35 @@ export function MeusDocumentos() {
   const [categoriaAtiva, setCategoriaAtiva] = useState("todas");
   const [eventoFiltro, setEventoFiltro] = useState("");
   const [abrindoId, setAbrindoId] = useState(null);
+  const [excluindoId, setExcluindoId] = useState(null);
 
- 
+  const abrirDocumento = async (documento) => {
+    setAbrindoId(documento.id);
+    setErro("");
+    try {
+      await abrirArquivoComoBlob(documento.url);
+    } catch (e) {
+      setErro(e.message || "Erro ao abrir o documento.");
+    } finally {
+      setAbrindoId(null);
+    }
+  };
+
+  // Só o administrador exclui documentos (de qualquer autor) — o backend
+  // confere o mesmo pelo CASL.
+  const excluirDocumento = async (documento) => {
+    if (!window.confirm(`Excluir o documento "${documento.nomeArquivo}"?`)) return;
+    setExcluindoId(documento.id);
+    setErro("");
+    try {
+      await apiFetch(`/documentos/${documento.id}`, { token, method: "DELETE" });
+      setDocumentos((atuais) => atuais.filter((d) => d.id !== documento.id));
+    } catch (e) {
+      setErro(e.message || "Erro ao excluir o documento.");
+    } finally {
+      setExcluindoId(null);
+    }
+  };
 
   useEffect(() => {
     if (!token) return;
@@ -255,7 +257,10 @@ export function MeusDocumentos() {
                     documento={d}
                     mostrarDetalhesEquipe={ehAdmin}
                     abrindo={abrindoId === d.id}
-                    onAbrir={() => vizualizarDocumento(d)}
+                    onAbrir={() => abrirDocumento(d)}
+                    podeExcluir={ehAdmin}
+                    excluindo={excluindoId === d.id}
+                    onExcluir={() => excluirDocumento(d)}
                   />
                 ))}
               </ul>
@@ -283,15 +288,15 @@ function BotaoCategoria({ ativo, onClick, icone: Icone, nome, quantidade }) {
   );
 }
 
-function ItemDocumento({ documento: d, mostrarDetalhesEquipe, abrindo, onAbrir }) {
+function ItemDocumento({ documento: d, mostrarDetalhesEquipe, abrindo, onAbrir, podeExcluir, excluindo, onExcluir }) {
   const data = d.criadoEm?.split(" ")[0];
   return (
-    <li>
+    <li className="flex items-stretch gap-2">
       <button
         type="button"
         onClick={onAbrir}
-        disabled={abrindo}
-        className="flex cursor-pointer w-full items-center justify-between gap-3 rounded-lg border border-gray-200 p-3 text-left text-sm hover:bg-gray-50 transition-colors disabled:cursor-wait disabled:opacity-60"
+        disabled={abrindo || excluindo}
+        className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-lg border border-gray-200 p-3 text-left text-sm hover:bg-gray-50 transition-colors disabled:cursor-wait disabled:opacity-60"
       >
         <span className="min-w-0">
           <span className="block truncate font-medium text-slate-700">{d.nomeArquivo}</span>
@@ -318,6 +323,18 @@ function ItemDocumento({ documento: d, mostrarDetalhesEquipe, abrindo, onAbrir }
           {abrindo ? "Abrindo..." : "Ver"} <ExternalLink className="size-3" />
         </span>
       </button>
+      {podeExcluir && (
+        <button
+          type="button"
+          onClick={onExcluir}
+          disabled={excluindo}
+          title="Excluir documento"
+          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-white px-3 text-xs font-medium text-red-600 hover:bg-red-50 transition-colors disabled:cursor-wait disabled:opacity-60"
+        >
+          <Trash2 className="size-3.5" />
+          {excluindo ? "Excluindo..." : "Excluir"}
+        </button>
+      )}
     </li>
   );
 }

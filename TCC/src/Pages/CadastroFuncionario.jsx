@@ -12,14 +12,19 @@ const PAPEIS = [
   { value: "FUNCIONARIO", label: "Funcionário" },
 ];
 
+// Cargos simbólicos: só identificam a pessoa (ex.: responsável de tarefa),
+// são cadastrados sem senha e não entram no sistema.
+const PAPEIS_SIMBOLICOS = ["FUNCIONARIO"];
+
 export function CadastroFuncionario() {
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const { register, handleSubmit, watch, formState: { errors } } = useForm();
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const [organizacoes, setOrganizacoes] = useState([]);
   const navigate = useNavigate();
 
 const{token, role, loading} =useContext(AuthContext);
+  const simbolico = PAPEIS_SIMBOLICOS.includes(watch("papel"));
 
   useEffect(() => {
     const fetchOrgs = async () => {
@@ -54,7 +59,7 @@ const{token, role, loading} =useContext(AuthContext);
           documento: data.documento,
           contato: data.contato,
           email: data.email,
-          senhaHash: data.senha,
+          senhaHash: simbolico ? undefined : data.senha,
           papel: data.papel,
           orgId: Number(data.orgId),
           status: "ATIVO"
@@ -152,21 +157,6 @@ const{token, role, loading} =useContext(AuthContext);
               )}
             </div>
             <div className="space-y-2">
-              <label htmlFor="senha" className="text-sm font-medium">
-                Senha
-              </label>
-              <input
-                id="senha"
-                type="password"
-                placeholder="Crie uma senha"
-                className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                {...register("senha", { required: "Senha é obrigatória" })}
-              />
-              {errors.senha && (
-                <span className="text-red-500 text-xs">{errors.senha.message}</span>
-              )}
-            </div>
-            <div className="space-y-2">
               <label htmlFor="papel" className="text-sm font-medium">
                 Papel
               </label>
@@ -186,6 +176,28 @@ const{token, role, loading} =useContext(AuthContext);
                 <span className="text-red-500 text-xs">{errors.papel.message}</span>
               )}
             </div>
+            {simbolico ? (
+              <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                Cargo simbólico: a pessoa fica registrada (por exemplo, como responsável de tarefas),
+                mas não tem senha nem acesso ao sistema.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <label htmlFor="senha" className="text-sm font-medium">
+                  Senha
+                </label>
+                <input
+                  id="senha"
+                  type="password"
+                  placeholder="Crie uma senha"
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  {...register("senha", { required: "Senha é obrigatória" })}
+                />
+                {errors.senha && (
+                  <span className="text-red-500 text-xs">{errors.senha.message}</span>
+                )}
+              </div>
+            )}
             <div className="space-y-2">
               <label htmlFor="orgId" className="text-sm font-medium">
                 Organização

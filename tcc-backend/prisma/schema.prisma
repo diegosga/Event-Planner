@@ -12,6 +12,8 @@ enum PapelUsuario {
   CLIENTE
   ADMINISTRADOR
   FORNECEDOR
+  // Cargo simbólico: só identifica a pessoa (ex.: responsável de tarefa),
+  // não tem senha nem acesso ao sistema.
   FUNCIONARIO
 }
 
@@ -42,6 +44,7 @@ enum StatusPagamento {
   PAGO
   ATRASADO
   CANCELADO
+  DEBITO_AUTOMATICO
 }
 
 enum Visibilidade {
@@ -61,7 +64,7 @@ model Usuario {
   papel               PapelUsuario
   documento           String                @unique
   email                String                 @unique
-  senhaHash           String
+  senhaHash           String?
   contato             String?
   criadoEm            String               
   atualizadoEm        String
@@ -318,9 +321,10 @@ model Pagamento {
   criadoEm              String
   prorrogacaoSolicitada Boolean          @default(false)
   motivoProrrogacao     String?
+  dadosDoCartao         Json?            // AES-256-GCM: { iv, tag, conteudo }
 
   evento                Evento           @relation(fields: [eventoId], references: [id], onDelete: Cascade)
-  registradoPor         Usuario?         @relation("RegistradoPor", fields: [registradoPorId], references: [id])
+  registradoPor        Usuario?         @relation("RegistradoPor", fields: [registradoPorId], references: [id])
 
   @@index([eventoId, status])
   @@map("pagamentos")

@@ -25,7 +25,7 @@ export default function AdmHeader() {
             to="/cadastrar-funcionario"
             className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
           >
-            Cadastrar Funcionario
+            Cadastrar Internos
           </Link>
 
           <Link

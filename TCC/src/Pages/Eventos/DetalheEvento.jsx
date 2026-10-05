@@ -7,16 +7,17 @@ import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { FASES, FASE_FINALIZADA, getFase, canEditEvento } from "#lib/eventoFase.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 import { ItensEventoEditor } from "#components/eventos/ItensEventoEditor.jsx";
-import { CronogramaView } from "#components/eventos/CronogramaView.jsx";
-import { CriarCronogramaForm } from "#components/eventos/CriarCronogramaForm.jsx";
+import { CronogramaView, NovaTarefaForm } from "#components/eventos/CronogramaView.jsx";
+import { useCandidatosResponsavel } from "#hooks/useCandidatosResponsavel.js";
 import { ComprovantesList } from "#components/eventos/ComprovantesList.jsx";
 import { HistoricoEvento } from "#components/eventos/HistoricoEvento.jsx";
 import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
 import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoModal.jsx";
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
+import { CartaoCreditoModal } from "#components/eventos/CartaoCreditoModal.jsx";
 import { Button } from "../../components/ui/button";
 import gerarContrato from "../Cliente/gerarContrato";
-import { detectarTipoDoTexto, criarClienteStorage } from "#lib/supabaseStorage.js";
+import { abrirArquivoComoBlob } from "#lib/supabaseStorage.js";
 const CONTRATOS_BUCKET = "Contrato";
 const inputCls =
   "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500";
@@ -24,8 +25,6 @@ const inputCls =
 const PODE_EDITAR_BASICO = ["CLIENTE", "ADMINISTRADOR"];
 const PODE_EDITAR_ORGANIZACAO = ["ADMINISTRADOR"];
 const PODE_GERENCIAR_CRONOGRAMA = ["ADMINISTRADOR"];
-
-const client = criarClienteStorage();
 
 
 export function DetalheEvento() {
@@ -42,6 +41,7 @@ export function DetalheEvento() {
   const [campos, setCampos] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [criandoCronograma, setCriandoCronograma] = useState(false);
+  const candidatosResponsavel = useCandidatosResponsavel(token, criandoCronograma);
   const [transicionando, setTransicionando] = useState(false);
   const encerramentoAutomaticoRef = useRef(false);
 
@@ -65,27 +65,8 @@ export function DetalheEvento() {
     }
   };
 
-  const visualizarContrato = async (url) =>{
-      const urlParts = url.split('/storage/v1/object/');
-      if(urlParts.length>=2){
-      const caminhoTotal = urlParts[1];
-      const barra = caminhoTotal.indexOf('/');
-      const bucket = caminhoTotal.substring(0, barra);
-      const caminho = caminhoTotal.substring(barra + 1);
-      const { data:download, error: downloadError} = await client.storage.from(bucket).download(caminho);
-      if (downloadError) {
-        console.error('Erro ao baixar:', downloadError.message);
-        return;
-    }
-      const texto = await download.text();
-      const tipo = detectarTipoDoTexto(texto);
-      const blob = new Blob([download], {type: tipo});
-      const urlBlob = URL.createObjectURL(blob);
-
-      window.open(urlBlob, "_blank");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    
-  }}
+  const visualizarContrato = (url) =>
+    abrirArquivoComoBlob(url).catch((err) => setErro(err.message || "Erro ao abrir o contrato."));
 
   const carregarEvento = async () => {
     setCarregando(true);
@@ -167,8 +148,18 @@ export function DetalheEvento() {
   const podeSolicitarPagamento =
     editavelPorStatus &&
     fase === FASES.EXECUCAO &&
-    ["ADMINISTRADOR", "FORNECEDOR", "FUNCIONARIO"].includes(role);
+    ["ADMINISTRADOR", "FORNECEDOR"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
+  // Débito automático: a partir de CONTRATADO o cliente cadastra um cartão
+  // que passa a valer para todas as parcelas não pagas do evento.
+  const pagamentosEvento = evento.pagamentos ?? [];
+  const temDebitoAutomatico = pagamentosEvento.some((p) => p.status === "DEBITO_AUTOMATICO");
+  // O cartão só vale para parcelas não pagas sem método escolhido (ou já no cartão).
+  const temParcelaParaCartao = pagamentosEvento.some(
+    (p) => ["PENDENTE", "ATRASADO"].includes(p.status) && (!p.metodo || p.metodo === "Cartão")
+  );
+  const podeInserirCartao = clientePodePagar && !temDebitoAutomatico && temParcelaParaCartao;
+  const podeRemoverCartao = clientePodePagar && temDebitoAutomatico;
 
   // Fluxo de assinatura do contrato: o cliente envia o contrato assinado
   // (sai de RASCUNHO para AGUARDANDO_APROVACAO) e a organização confirma
@@ -317,6 +308,30 @@ export function DetalheEvento() {
   // Administrador aprova o cronograma e inicia a execução: EM_PLANEJAMENTO -> EM_EXECUCAO.
   const aprovarCronograma = () =>
     atualizarStatus("EM_EXECUCAO").then(() => setSucesso("Cronograma aprovado. Evento em execução."));
+
+  const substituirPagamentos = (pagamentos) => setEvento((prev) => ({ ...prev, pagamentos }));
+
+  // Remove o cartão do evento: as parcelas em débito automático voltam para
+  // pendente e o cartão é removido de todas elas. O cliente escolhe o novo
+  // método em cada parcela.
+  const removerCartao = async () => {
+    if (
+      !window.confirm(
+        "Deseja remover o cartão de crédito? Todas as parcelas em débito automático voltarão para pendente e os dados do cartão serão apagados."
+      )
+    ) {
+      return;
+    }
+    setErro("");
+    setSucesso("");
+    try {
+      const pagamentos = await apiFetch(`/pagamentos/evento/${id}/cartao`, { token, method: "DELETE" });
+      substituirPagamentos(pagamentos);
+      setSucesso("Cartão removido. Escolha a forma de pagamento de cada parcela.");
+    } catch (err) {
+      setErro(err.message || "Erro ao remover o cartão de crédito.");
+    }
+  };
 
   // Cancelamento é sempre iniciativa do cliente, a partir de qualquer fase não finalizada.
   const cancelarEvento = () => {
@@ -561,7 +576,7 @@ export function DetalheEvento() {
                 type="button"
                 disabled={transicionando}
                 onClick={cancelarEvento}
-                className="text-sm text-red-600 border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+                className="text-sm cursor-pointer text-red-600 border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
               >
                 Cancelar evento
               </Button>
@@ -607,11 +622,12 @@ export function DetalheEvento() {
             </div>
 
             {criandoCronograma ? (
-              <CriarCronogramaForm
+              <NovaTarefaForm
                 eventoId={evento.id}
                 token={token}
+                candidatos={candidatosResponsavel}
                 onCancelar={() => setCriandoCronograma(false)}
-                onCriado={async () => {
+                onCriada={async () => {
                   // Criar o cronograma efetiva a contratação: CONTRATADO -> EM_PLANEJAMENTO.
                   if (evento.status === "CONTRATADO") {
                     await atualizarStatus("EM_PLANEJAMENTO").catch(() => {});
@@ -643,16 +659,39 @@ export function DetalheEvento() {
           <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-800">Pagamentos</h2>
-              {podeSolicitarPagamento && (
-                <SolicitarPagamentoModal
-                  eventoId={evento.id}
-                  token={token}
-                  registradoPorId={userId}
-                  onCriado={(pagamento) =>
-                    setEvento((prev) => ({ ...prev, pagamentos: [...(prev.pagamentos ?? []), pagamento] }))
-                  }
-                />
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {podeInserirCartao && (
+                  <CartaoCreditoModal
+                    eventoId={evento.id}
+                    token={token}
+                    label="Inserir dados do cartão"
+                    className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg"
+                    onSalvo={(pagamentos) => {
+                      substituirPagamentos(pagamentos);
+                      setSucesso("Cartão cadastrado. As parcelas pendentes sem método escolhido estão em débito automático.");
+                    }}
+                  />
+                )}
+                {podeRemoverCartao && (
+                  <button
+                    type="button"
+                    onClick={removerCartao}
+                    className="h-9 px-3 text-sm text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 cursor-pointer rounded-lg"
+                  >
+                    Remover cartão de crédito
+                  </button>
+                )}
+                {podeSolicitarPagamento && (
+                  <SolicitarPagamentoModal
+                    eventoId={evento.id}
+                    token={token}
+                    registradoPorId={userId}
+                    onCriado={(pagamento) =>
+                      setEvento((prev) => ({ ...prev, pagamentos: [...(prev.pagamentos ?? []), pagamento] }))
+                    }
+                  />
+                )}
+              </div>
             </div>
             <ListaPagamentos
               pagamentos={evento.pagamentos ?? []}
@@ -660,6 +699,7 @@ export function DetalheEvento() {
               userId={userId}
               token={token}
               podePagar={clientePodePagar}
+              onListaAtualizada={substituirPagamentos}
               onAtualizado={(pagamento) =>
                 setEvento((prev) => ({
                   ...prev,

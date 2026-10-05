@@ -1,0 +1,2 @@
+ALTER TYPE "StatusPagamento" ADD VALUE 'DEBITO_AUTOMATICO';
+ALTER TABLE "pagamentos" ADD COLUMN "dadosDoCartao" JSONB;

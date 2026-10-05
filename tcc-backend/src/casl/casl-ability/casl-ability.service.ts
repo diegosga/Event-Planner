@@ -45,6 +45,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('read', 'HistoricoEvento');
         can('read', 'Documento');
         can('create', 'Documento');
+        // Único papel que exclui documentos (de qualquer autor).
         can('delete', 'Documento');
         can('manage', 'Pagamento');
         can('read', 'ParticipanteEvento');
@@ -85,24 +86,11 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('manage', 'ItemEstoque');
 
     can('read', 'ItemEvento');
-    can('create', 'Documento');
-    can('read', 'Documento');
-    can('delete', 'Documento');
-    can('read', 'Cronograma');
-    can('read', 'Tarefa');
-    can('update', 'Tarefa');
-
   },
 
-  FUNCIONARIO(user, { can }) {
-    
-    can('read', 'Evento');
-    can('read', 'Cronograma');
-    can('read', 'Tarefa');
-    can('read', 'HistoricoEvento');
-    can('read', 'ItemEvento');
-    can('read', 'Pagamento');
-}
+  // Cargo simbólico: não faz login (ver src/auth/papeis.ts), então não
+  // recebe nenhuma permissão.
+  FUNCIONARIO() {},
 };
 @Injectable({scope : Scope.REQUEST})
 export class CaslAbilityService {

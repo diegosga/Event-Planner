@@ -95,9 +95,6 @@ export class DocumentoService {
         if (!documento) {
             throw new UnauthorizedException("Comprovante não encontrado");
         }
-        if (this.casl.usuario.papel !== "ADMINISTRADOR" && documento.enviadoPorId !== this.casl.usuario.id) {
-            throw new UnauthorizedException("Só é possível remover comprovantes enviados por você");
-        }
         return this.prisma.documento.delete({ where: { id } });
     }
 }

@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import { JwtService } from '@nestjs/jwt';
 import type { Response,Request } from 'express';
 import { AuthGuard } from './auth.guard';
+import { ehPapelSimbolico } from './papeis';
 
 
 @Injectable()
@@ -22,7 +23,10 @@ export class AuthService {
         try {
           
         
-          const senhaHash = await bcrypt.hash(UsuarioResponseDto.senhaHash, 10);
+          // Cargos simbólicos não fazem login, então não guardam senha.
+          const simbolico = ehPapelSimbolico(UsuarioResponseDto.papel);
+          if (!simbolico && !UsuarioResponseDto.senhaHash) throw new Error("Senha é obrigatória");
+          const senhaHash = simbolico ? null : await bcrypt.hash(UsuarioResponseDto.senhaHash!, 10);
           const criadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const atualizadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const usuario_existe= await this.findUser(UsuarioResponseDto.email);
@@ -93,6 +97,8 @@ export class AuthService {
     let token;
     const usuario = await this.findUser(login.email);
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
+    if(ehPapelSimbolico(usuario.papel) || !usuario.senhaHash)
+      throw new UnauthorizedException("Este cargo não tem acesso ao sistema");
     const senhaValida = await compare(login.senha, usuario.senhaHash);
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
     if(usuario.vinculos?.[0]?.organizacaoId)

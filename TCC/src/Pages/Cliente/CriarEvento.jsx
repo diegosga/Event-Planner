@@ -919,57 +919,62 @@ export function CriarEvento() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="mx-auto grid w-[85%] grid-cols-1 sm:grid-cols-3 gap-3">
               {FORMAS_PAGAMENTO.map((forma) => (
                 <label
                   key={forma.value}
-                  className={`flex items-center gap-2 cursor-pointer rounded-lg border-2 p-3 text-sm font-medium transition-colors ${
+                  className={`relative flex items-center justify-center cursor-pointer rounded-lg border-2 py-2 px-8 text-center text-lg font-medium transition-colors ${
                     formaPagamento === forma.value
                       ? "border-amber-500 bg-amber-50 text-amber-800"
                       : "border-gray-200 text-slate-700 hover:border-gray-300"
                   }`}
                 >
+                  {forma.label}
                   <input
                     type="radio"
                     value={forma.value}
-                    className="h-4 w-4 accent-amber-500"
+                    className="absolute right-4 top-1/2 m-0 h-4 w-4 -translate-y-1/2 accent-amber-500"
                     {...register("formaPagamento", { required: true })}
                   />
-                  {forma.label}
                 </label>
               ))}
             </div>
 
              
-              <div className="space-y-2 sm:max-w-xs">
-                <label htmlFor="parcelas" className="text-sm font-medium">
-                  Total de parcelas
-                </label>
-                <input
-                  id="parcelas"
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder="Ex: 3"
-                  className={inputCls}
-                  {...register("parcelas")}
-                />
+              <div className="space-y-6">
+                <div className="flex items-center justify-center gap-4">
+                  <label htmlFor="parcelas" className="shrink-0 text-sm font-medium">
+                    Total de parcelas
+                  </label>
+                  <div className="flex ">
+                    <input
+                      id="parcelas"
+                      type="number"
+                      min="1"
+                      step="1"
+                      placeholder="Ex: 3"
+                      className=" rounded-lg border border-gray-300 p-2 text-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      {...register("parcelas")}
+                    />
+                  </div>
+                </div>
                 {errors.parcelas && (
-                  <span className="text-red-500 text-xs">{errors.parcelas.message}</span>
+                  <span className="block text-center text-red-500 text-xs">{errors.parcelas.message}</span>
                 )}
               </div>
            
           </CardContent>
         </Card>
-
+        <div className="flex items-center justify-center">
         <Button
             type="button"
             disabled={enviando}
             onClick={handleSubmit(onSubmit)}
-            className="bg-white text-amber-700 hover:bg-amber-50 font-bold shadow"
+            className="p-8 text-3xl bg-amber-100 text-amber-700 hover:bg-amber-300 font-bold cursor-pointer border border-amber-700 rounded-lg justify-center "
           >
             {enviando ? "Enviando..." : "Solicitar evento"}
           </Button>
+          </div>
       </form>
     </div>
   );

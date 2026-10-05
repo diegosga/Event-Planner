@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import { PagamentoService } from './pagamento.service';
-import { CreatePagamentoDto } from './dto/pagamento.dto';
+import { CreatePagamentoDto, DadosCartaoDto, MudarMetodoDto } from './dto/pagamento.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
 
 @UseGuards(AuthGuard)
@@ -31,6 +31,27 @@ export class PagamentoController {
     @Get('evento/:eventoId')
     async findByEvento(@Param('eventoId') eventoId: number) {
         return this.pagamentoService.findByEvento(Number(eventoId));
+    }
+
+    @Put('evento/:eventoId/cartao')
+    async salvarCartao(
+        @Param('eventoId') eventoId: number,
+        @Body(new ValidationPipe({ whitelist: true })) data: DadosCartaoDto,
+    ) {
+        return this.pagamentoService.salvarCartao(Number(eventoId), data);
+    }
+
+    @Delete('evento/:eventoId/cartao')
+    async removerCartao(@Param('eventoId') eventoId: number) {
+        return this.pagamentoService.removerCartao(Number(eventoId));
+    }
+
+    @Put(':id/metodo')
+    async mudarMetodoParcela(
+        @Param('id') id: number,
+        @Body(new ValidationPipe({ whitelist: true })) data: MudarMetodoDto,
+    ) {
+        return this.pagamentoService.mudarMetodoParcela(Number(id), data.metodo);
     }
 
     @Put(':id')
