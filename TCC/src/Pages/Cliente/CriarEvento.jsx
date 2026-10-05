@@ -434,9 +434,13 @@ export function CriarEvento() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-8">
+    <div className="min-h-screen bg-gray-50 px-4 py-8 overflow-x-clip">
       <div className="max-w-5xl mx-auto mb-4 sticky top-2 z-20">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-4 shadow-lg text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2 bottom-0 left-1/2 -z-10 w-screen -translate-x-1/2 backdrop-blur-sm"
+        />
+        <div className="flex flex-wrap items-center sticky justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-4 shadow-lg text-white backdrop-blur-md">
           <div>
             <p className="text-xs uppercase tracking-widest text-amber-100">
               Valor proposto
@@ -463,7 +467,7 @@ export function CriarEvento() {
         className="max-w-5xl mx-auto space-y-6 bg-white p-6 rounded-2xl shadow-xl border border-slate-100"
       >
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Criar Evento</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Encomendar Evento</h1>
           <p className="text-sm text-gray-500">
             Preencha os dados, selecione os serviços e envie a solicitação.
           </p>
