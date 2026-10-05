@@ -4,6 +4,8 @@ import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { useCandidatosResponsavel } from "#hooks/useCandidatosResponsavel.js";
 import { ComprovanteUpload } from "./ComprovanteUpload";
+import { CampoBusca } from "./CampoBusca";
+import { correspondeBusca } from "#lib/busca.js";
 
 const COMPROVANTES_BUCKET = "Comprovantes";
 const TIPO_EVIDENCIA_TAREFA = "Evidencia de tarefa";
@@ -16,6 +18,23 @@ const STATUS_TAREFA_LABELS = {
 };
 
 
+
+const dataBr = (data) => (data && data.includes("-") ? data.split("-").reverse().join("/") : data);
+
+function valoresBuscaveisTarefa(t) {
+  return [
+    t.descricao,
+    t.responsavel?.nome,
+    t.responsavel?.papel,
+    STATUS_TAREFA_LABELS[t.status] ?? t.status,
+    `Prioridade ${t.prioridade}`,
+    t.observacao,
+    t.dataInicio,
+    dataBr(t.dataInicio),
+    t.prazoFinal,
+    dataBr(t.prazoFinal),
+  ];
+}
 
 function dependeDoUsuario(tarefa, role, userId) {
   if (role === "ADMINISTRADOR") return Boolean(tarefa.responsavelId);
@@ -152,7 +171,7 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
             type="button"
             onClick={() => onAlterar({ campos: undefined })}
             disabled={salvandoStatus}
-            className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
+            className="cursor-pointer px-3 py-1.5 text-xs font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
           >
             Cancelar edição
           </button>
@@ -362,7 +381,7 @@ export function NovaTarefaForm({ cronogramaId, eventoId, token, candidatos, onCr
           type="button"
           onClick={adicionar}
           disabled={enviando}
-          className="px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 disabled:opacity-50"
+          className="cursor-pointer px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 disabled:opacity-50"
         >
           + Adicionar tarefa
         </button>
@@ -400,7 +419,7 @@ export function NovaTarefaForm({ cronogramaId, eventoId, token, candidatos, onCr
           type="button"
           onClick={onCancelar}
           disabled={enviando}
-          className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
+          className="cursor-pointer px-3 py-1.5 text-xs font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
         >
           Cancelar
         </button>
@@ -408,7 +427,7 @@ export function NovaTarefaForm({ cronogramaId, eventoId, token, candidatos, onCr
           type="button"
           onClick={salvar}
           disabled={enviando || tarefas.length === 0}
-          className="px-3 py-1.5 text-xs font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700 disabled:opacity-50"
+          className="cursor-pointer px-3 py-1.5 text-xs font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700 disabled:opacity-50"
         >
           {enviando ? "Salvando..." : `Salvar tarefas${tarefas.length ? ` (${tarefas.length})` : ""}`}
         </button>
@@ -433,9 +452,11 @@ export function CronogramaView({
   const [alteracoes, setAlteracoes] = useState({});
   const [salvandoStatus, setSalvandoStatus] = useState(false);
   const [erroStatus, setErroStatus] = useState("");
+  const [busca, setBusca] = useState("");
 
   if (!cronograma) return null;
   const tarefas = cronograma.tarefas ?? [];
+  const tarefasFiltradas = tarefas.filter((t) => correspondeBusca(busca, valoresBuscaveisTarefa(t)));
   const mostrarSalvar = podeEditarCronograma || tarefas.some((t) => podeAgirNaTarefa(t, role, userId, canEdit));
 
   const alterarTarefa = (tarefaId, mudanca) => {
@@ -535,11 +556,20 @@ export function CronogramaView({
 
   return (
     <div className="space-y-3">
+      {tarefas.length > 0 && (
+        <CampoBusca
+          valor={busca}
+          onChange={setBusca}
+          placeholder="Buscar tarefa por descrição, responsável, status, prioridade, prazo ou observação..."
+        />
+      )}
       {tarefas.length === 0 ? (
         <p className="text-sm text-gray-500">Nenhuma tarefa cadastrada neste cronograma.</p>
+      ) : tarefasFiltradas.length === 0 ? (
+        <p className="text-sm text-gray-500">Nenhuma tarefa encontrada para "{busca.trim()}".</p>
       ) : (
         <ul className="space-y-2">
-          {tarefas.map((t) => (
+          {tarefasFiltradas.map((t) => (
             <TarefaItem
               key={t.id}
               tarefa={t}
@@ -575,7 +605,7 @@ export function CronogramaView({
           <button
             type="button"
             onClick={() => setAdicionando(true)}
-            className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+            className="cursor-pointer px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
           >
             + Adicionar tarefa
           </button>

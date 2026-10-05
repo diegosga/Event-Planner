@@ -17,6 +17,10 @@ export class CreatePagamentoDto {
     @Min(1)
     totalParcelas!: number;
 
+    @IsOptional()
+    @IsString()
+    descricao?: string;
+
     @Type(() => Number)
     @Min(0)
     valor!: number;
@@ -67,6 +71,18 @@ export class DadosCartaoDto {
 
     @Matches(/^\d{3,4}$/, { message: 'CVV inválido.' })
     cvv!: string;
+}
+
+export class CartaoParcelaDto extends DadosCartaoDto {
+    @IsOptional()
+    @IsBoolean()
+    pagarAgora?: boolean;
+}
+
+export class PagarParcelaDto {
+    @IsOptional()
+    @IsBoolean()
+    pagarAgora?: boolean;
 }
 
 export class MudarMetodoDto {

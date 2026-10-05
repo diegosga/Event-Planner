@@ -3,6 +3,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateItemEventoDto } from './dto/item-evento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
+import { recalcularValorEvento } from 'src/common/valor-evento';
 
 const CAMPOS_ITEM_HISTORICO: Record<string, string> = {
     descricao: 'Descrição',
@@ -51,11 +52,12 @@ export class ItemEventoService {
                     eventoId: data.eventoId,
                     usuarioId: this.casl.usuario.id,
                     statusNovo: evento.status,
-                    observacao: `Item adicionado: "${data.nome ?? data.descricao}" (qtd ${data.quantidade} ${data.unidade}, R$ ${total.toFixed(2)}); Descrição do item: "${data.descricao}"`,
+                    observacao: `Item adicionado: ${data.nome ?? data.descricao} (${data.quantidade>1 ? ` qtd ${data.quantidade} ${data.unidade},` : ''} R$ ${total.toFixed(2)}); ${data.descricao!=="" ? `Descrição do item: "${data.descricao}"` : ''}`,
                     criadoEm: agora,
                 },
             }),
         ]);
+        await recalcularValorEvento(this.prisma, data.eventoId);
         return item;
     }
 
@@ -115,6 +117,7 @@ export class ItemEventoService {
                   ]
                 : []),
         ]);
+        await recalcularValorEvento(this.prisma, atual.eventoId);
         return item;
     }
 
@@ -138,13 +141,14 @@ export class ItemEventoService {
                               eventoId: atual.eventoId,
                               usuarioId: this.casl.usuario.id,
                               statusNovo: evento.status,
-                              observacao: `Item removido: "${atual.nome ?? atual.descricao}"`,
+                              observacao: `Item removido: ${atual.nome ?? atual.descricao}`,
                               criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
                           },
                       }),
                   ]
                 : []),
         ]);
+        await recalcularValorEvento(this.prisma, atual.eventoId);
         return item;
     }
 }

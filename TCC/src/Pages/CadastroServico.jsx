@@ -35,8 +35,8 @@ export function CadastroServico() {
   const [sucesso, setSucesso] = useState("");
   const [uploading, setUploading] = useState(false);
   const [fotoPreview, setFotoPreview] = useState(null);
+  const [fotoRemovida, setFotoRemovida] = useState(false);
   const [editando, setEditando] = useState(null);
-  const disponivel = watch("disponivel");
   const porPessoa = watch("porPessoa");
 
   const [modalAberto, setModalAberto] = useState(false);
@@ -87,17 +87,18 @@ export function CadastroServico() {
   };
 
   const handleUpload = async (file) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("path", `${file.name}`);
+    const nomeSeguro = file.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9._-]/g, "_");
+    const caminho = `${Date.now()}-${nomeSeguro}`;
 
     const { data: uploadData, error: uploadError } = await client.storage
       .from("Servicos")
-      .upload(formData.get("path"), formData.get("file"));
+      .upload(caminho, file);
 
     if (uploadError) {
-      console.error("Erro no upload:", uploadError.message);
-      return;
+      throw new Error(`Erro no upload da foto: ${uploadError.message}`);
     }
 
     const { data: urlData } = client.storage
@@ -129,13 +130,14 @@ export function CadastroServico() {
       if (editando) {
         setUploading(true);
         let fotoUrl = editando.fotoUrl;
+        let fotoAntiga = null;
 
         if (data.foto && data.foto[0]) {
-          const novaUrl = await handleUpload(data.foto[0]);
-          if (novaUrl) {
-            await removerFoto(fotoUrl);
-            fotoUrl = novaUrl;
-          }
+          fotoUrl = await handleUpload(data.foto[0]);
+          fotoAntiga = editando.fotoUrl;
+        } else if (fotoRemovida) {
+          fotoUrl = null;
+          fotoAntiga = editando.fotoUrl;
         }
 
         const response = await fetch(`${url}/servicos/${editando.id}`, {
@@ -150,7 +152,6 @@ export function CadastroServico() {
             descricao: data.descricao,
             precoBase: Number(data.precoBase),
             tipo: data.tipo,
-            disponivel: data.disponivel,
             porPessoa: data.porPessoa || false,
             fotoUrl,
           }),
@@ -159,6 +160,14 @@ export function CadastroServico() {
         if (!response.ok) {
           const text = await response.text();
           throw new Error(text || "Erro ao editar serviço");
+        }
+
+        if (fotoAntiga) {
+          try {
+            await removerFoto(fotoAntiga);
+          } catch (err) {
+            console.error(err);
+          }
         }
 
         setEditando(null);
@@ -183,7 +192,6 @@ export function CadastroServico() {
             descricao: data.descricao,
             precoBase: Number(data.precoBase),
             tipo: data.tipo,
-            disponivel: true,
             porPessoa: data.porPessoa || false,
             fotoUrl,
           }),
@@ -209,6 +217,7 @@ export function CadastroServico() {
     const file = e.target.files[0];
     if (file) {
       setFotoPreview(URL.createObjectURL(file));
+      setFotoRemovida(false);
     } else {
       setFotoPreview(null);
     }
@@ -216,6 +225,7 @@ export function CadastroServico() {
 
   const handleRemoverFoto = () => {
     setFotoPreview(null);
+    setFotoRemovida(true);
     setValue("foto", null);
     const input = document.getElementById("foto");
     if (input) input.value = "";
@@ -228,10 +238,10 @@ export function CadastroServico() {
       precoBase: "",
       tipo: "",
       foto: null,
-      disponivel: true,
       porPessoa: false,
     });
     setFotoPreview(null);
+    setFotoRemovida(false);
   };
 
   const iniciarEdicao = (serv) => {
@@ -241,11 +251,11 @@ export function CadastroServico() {
       descricao: serv.descricao || "",
       precoBase: String(serv.precoBase),
       tipo: serv.tipo,
-      disponivel: serv.disponivel,
       porPessoa: serv.porPessoa,
       foto: null,
     });
     setFotoPreview(serv.fotoUrl || null);
+    setFotoRemovida(false);
     setErro("");
     setSucesso("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -379,7 +389,6 @@ export function CadastroServico() {
             descricao: descricoes?.trim() || `${item.nome} - ${item.categoria}`,
             precoBase: preco,
             tipo: item.categoria,
-            disponivel: true,
             porPessoa: false,
             fotoUrl: fotoUrl,
             itemEstoqueId: item.id,
@@ -439,7 +448,7 @@ export function CadastroServico() {
           <h1 className="text-2xl font-bold text-slate-800">
             Cadastro de Serviços
           </h1>
-          <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors"
+          <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors"
             onClick={abrirModalEstoque}
           >
             Vender itens do estoque como serviço
@@ -605,36 +614,17 @@ export function CadastroServico() {
                       <button
                         type="button"
                         onClick={handleRemoverFoto}
-                        className="px-4 py-2 text-sm font-medium text-red-600 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                        className="cursor-pointer px-4 py-2 text-sm font-medium text-red-600 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                       >
                         Remover foto
                       </button>
                     </div>
                   )}
                 </div>
-
-                {editando && (
-                  <div className="space-y-2">
-                    <label htmlFor="disponivel" className="text-sm font-medium">
-                      Disponível
-                    </label>
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        id="disponivel"
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-gray-300"
-                        {...register("disponivel")}
-                      />
-                      <span className="text-sm text-gray-700">
-                        {disponivel ? "Sim" : "Não"}
-                      </span>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="flex flex-col items-center gap-2">
-                <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
+                <button className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
                   type="submit"
                   disabled={uploading}
                 >
@@ -645,7 +635,7 @@ export function CadastroServico() {
                     : "Cadastrar Serviço"}
                 </button>
                 {editando && (
-                  <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+                  <button className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                     type="button"
                     onClick={cancelarEdicao}
                   >
@@ -689,7 +679,6 @@ export function CadastroServico() {
                       <th className="px-4 py-3">Preço</th>
                       <th className="px-4 py-3">Por Pessoa</th>
                       <th className="px-4 py-3">Tipo</th>
-                      <th className="px-4 py-3">Disponível</th>
                       <th className="px-4 py-3 text-right">Ações</th>
                     </tr>
                   </thead>
@@ -731,24 +720,13 @@ export function CadastroServico() {
                           {serv.tipo}
                         </td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
-                              serv.disponivel
-                                ? "bg-green-50 text-green-700"
-                                : "bg-red-50 text-red-700"
-                            }`}
-                          >
-                            {serv.disponivel ? "Sim" : "Não"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
-                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => iniciarEdicao(serv)}
                             >
                               Editar
                             </button>
-                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => excluirServico(serv.id)}
                             >
                               Excluir
@@ -783,7 +761,7 @@ export function CadastroServico() {
               </div>
               <button
                 onClick={() => setModalAberto(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl font-bold"
+                className="cursor-pointer text-gray-400 hover:text-gray-600 text-xl font-bold"
               >
                 ×
               </button>
@@ -917,12 +895,12 @@ export function CadastroServico() {
             </div>
 
             <div className="flex items-center justify-end gap-3 p-6 border-t">
-              <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+              <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                 onClick={() => setModalAberto(false)}
               >
                 Cancelar
               </button>
-              <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50"
+              <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50"
                 onClick={enviarItensEstoque}
                 disabled={
                   enviandoItens ||

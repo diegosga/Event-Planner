@@ -35,10 +35,6 @@ export class CreateServicoDto {
 
   @IsOptional()
   @IsBoolean()
-  disponivel?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
   porPessoa!: boolean;
 
   @IsOptional()

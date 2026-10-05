@@ -1,17 +1,34 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
+import { STATUS_LABELS } from "#lib/eventoFase.js";
+import { correspondeBusca } from "#lib/busca.js";
+import { CampoBusca } from "./CampoBusca";
 
 export function HistoricoEvento({ historico }) {
   const [aberto, setAberto] = useState(false);
   const registros = historico ?? [];
+  const [busca, setBusca] = useState("");
+  const filtrados = useMemo(
+    () =>
+      (historico ?? []).filter((r) =>
+        correspondeBusca(busca, [
+          r.observacao,
+          r.usuario?.nome,
+          r.criadoEm,
+          STATUS_LABELS[r.statusAnterior],
+          STATUS_LABELS[r.statusNovo],
+        ])
+      ),
+    [historico, busca]
+  );
 
   return (
     <div>
       <button
         type="button"
         onClick={() => setAberto((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 text-left"
+        className="cursor-pointer flex w-full items-center justify-between gap-2 text-left"
         aria-expanded={aberto}
       >
         <h2 className="text-lg font-bold text-slate-800">Histórico</h2>
@@ -21,15 +38,24 @@ export function HistoricoEvento({ historico }) {
       </button>
 
       {aberto && (
-        <div className="mt-4">
+        <div className="mt-4 space-y-3">
+          {registros.length > 0 && (
+            <CampoBusca
+              valor={busca}
+              onChange={setBusca}
+              placeholder="Buscar no histórico por alteração, tarefa, pagamento, usuário ou data..."
+            />
+          )}
           {registros.length === 0 ? (
             <p className="text-sm text-gray-500">Nenhum registro de histórico até o momento.</p>
+          ) : filtrados.length === 0 ? (
+            <p className="text-sm text-gray-500">Nenhum registro encontrado para "{busca.trim()}".</p>
           ) : (
             <ul className="space-y-3">
-              {registros.map((registro) => (
+              {filtrados.map((registro) => (
                 <li
                   key={registro.id}
-                  className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+                  className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 text-sm sm:grid-cols-2 sm:items-center"
                 >
                   <div className="flex flex-wrap items-center gap-3">
                     {registro.statusAnterior && (
@@ -50,19 +76,22 @@ export function HistoricoEvento({ historico }) {
                       <StatusBadge status={registro.statusNovo} />
                     </div>
                   </div>
-                  <div className="text-xs text-slate-500 sm:text-right">
-                    <p>Alterado em: {registro.criadoEm}</p>
-                    <p>Alterado por: {registro.usuario?.nome ?? "—"}</p>
+                  <div className="space-y-0.5 text-left text-sm text-slate-600 sm:border-l sm:border-gray-200 sm:pl-4">
+                    <p>
+                      <span className="font-medium text-slate-700">Alterado em:</span> {registro.criadoEm}
+                    </p>
+                    <p>
+                      <span className="font-medium text-slate-700">Alterado por:</span> {registro.usuario?.nome ?? "—"}
+                    </p>
                     {registro.observacao && (
-                    <div className="w-full text-xs text-slate-600 sm:basis-full">
-                      <p>Observações:</p>
-                      {registro.observacao.split(";").map((parte, index) => (
-                        <p key={index}>{parte.trim()}</p>
-                      ))}
-                    </div>
-                  )}
+                      <div className="pt-1">
+                        <p className="font-medium text-slate-700">Observações:</p>
+                        {registro.observacao.split(";").map((parte, index) => (
+                          <p key={index}>{parte.trim()}</p>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  
                 </li>
               ))}
             </ul>

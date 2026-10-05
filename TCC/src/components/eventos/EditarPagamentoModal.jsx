@@ -1,16 +1,20 @@
 import { useState } from "react";
 import { apiFetch } from "#lib/api.js";
 
+const paraInputData = (data) => ((data ?? "").includes("/") ? data.split("/").reverse().join("-") : data ?? "");
+
 export function EditarPagamentoModal({ pagamento, token, onAtualizado }) {
   const [aberto, setAberto] = useState(false);
+  const [descricao, setDescricao] = useState(pagamento.descricao || "");
   const [valor, setValor] = useState(pagamento.valor);
-  const [vencimento, setVencimento] = useState(pagamento.vencimento || "");
+  const [vencimento, setVencimento] = useState(paraInputData(pagamento.vencimento));
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
 
   const abrirModal = () => {
+    setDescricao(pagamento.descricao || "");
     setValor(pagamento.valor);
-    setVencimento(pagamento.vencimento || "");
+    setVencimento(paraInputData(pagamento.vencimento));
     setErro("");
     setAberto(true);
   };
@@ -36,8 +40,9 @@ export function EditarPagamentoModal({ pagamento, token, onAtualizado }) {
           eventoId: pagamento.eventoId,
           numeroParcela: pagamento.numeroParcela,
           totalParcelas: pagamento.totalParcelas,
+          descricao: descricao.trim() || null,
           valor: Number(valor),
-          vencimento,
+          vencimento: vencimento.split("-").reverse().join("/"),
           metodo: pagamento.metodo,
           registradoPorId: pagamento.registradoPorId,
           status: pagamento.status,
@@ -81,7 +86,7 @@ export function EditarPagamentoModal({ pagamento, token, onAtualizado }) {
               <button
                 type="button"
                 onClick={fecharModal}
-                className="text-slate-400 hover:text-slate-600"
+                className="cursor-pointer text-slate-400 hover:text-slate-600"
                 aria-label="Fechar"
               >
                 ✕
@@ -94,6 +99,16 @@ export function EditarPagamentoModal({ pagamento, token, onAtualizado }) {
                 {pagamento.motivoProrrogacao && <p>{pagamento.motivoProrrogacao}</p>}
               </div>
             )}
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Descrição do pagamento</label>
+              <textarea
+                rows={2}
+                value={descricao}
+                onChange={(e) => setDescricao(e.target.value)}
+                className="w-full text-sm border border-slate-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Valor (R$)</label>
@@ -130,7 +145,7 @@ export function EditarPagamentoModal({ pagamento, token, onAtualizado }) {
             <button
               type="submit"
               disabled={enviando}
-              className="w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
+              className="cursor-pointer w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
             >
               {enviando ? "Salvando..." : "Salvar alterações"}
             </button>

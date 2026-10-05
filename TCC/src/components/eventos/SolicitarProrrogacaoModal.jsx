@@ -76,7 +76,7 @@ export function SolicitarProrrogacaoModal({ pagamento, token, onAtualizado }) {
               <button
                 type="button"
                 onClick={fecharModal}
-                className="text-slate-400 hover:text-slate-600"
+                className="cursor-pointer text-slate-400 hover:text-slate-600"
                 aria-label="Fechar"
               >
                 ✕
@@ -117,7 +117,7 @@ export function SolicitarProrrogacaoModal({ pagamento, token, onAtualizado }) {
             <button
               type="submit"
               disabled={enviando}
-              className="w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
+              className="cursor-pointer w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
             >
               {enviando ? "Enviando..." : "Enviar solicitação"}
             </button>

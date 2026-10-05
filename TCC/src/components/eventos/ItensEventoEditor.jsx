@@ -12,7 +12,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
   useEffect(() => {
     if (!editable) return;
     apiFetch("/servicos", { token })
-      .then((data) => setServicosDisponiveis(Array.isArray(data) ? data.filter((s) => s.disponivel !== false) : []))
+      .then((data) => setServicosDisponiveis(Array.isArray(data) ? data : []))
       .catch(() => setServicosDisponiveis([]));
       
 }, [editable, token]);
@@ -202,7 +202,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                       <button
                         type="button"
                         onClick={() => removerItem(item)}
-                        className="px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50"
+                        className="cursor-pointer px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50"
                       >
                         Remover
                       </button>
@@ -262,7 +262,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
             type="button"
             onClick={adicionarItem}
             disabled={!servicoSelecionado}
-            className="px-3 py-2 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 disabled:opacity-50"
+            className="cursor-pointer px-3 py-2 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 disabled:opacity-50"
           >
             + Adicionar item
           </button>
@@ -270,7 +270,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
       )}
 
       <div className="flex items-center justify-end border-t border-slate-200 pt-3">
-        <p className="text-base font-bold text-slate-800">Valor proposto: R$ {valorTotal.toFixed(2)}</p>
+        <p className="text-base font-bold text-slate-800">Valor dos serviços: R$ {valorTotal.toFixed(2)}</p>
       </div>
     </div>
   );

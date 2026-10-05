@@ -233,7 +233,7 @@ export function MeusDocumentos() {
                     setBusca("");
                     setEventoFiltro("");
                   }}
-                  className="mt-2 inline-flex items-center gap-1 text-xs text-amber-700 underline"
+                  className="cursor-pointer mt-2 inline-flex items-center gap-1 text-xs text-amber-700 underline"
                 >
                   <X className="size-3" /> Limpar filtros
                 </button>
@@ -275,7 +275,7 @@ function BotaoCategoria({ ativo, onClick, icone: Icone, nome, quantidade }) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+      className={`cursor-pointer inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
         ativo ? "border-slate-800 bg-slate-800 text-white" : "border-gray-300 bg-white text-slate-700 hover:bg-gray-100"
       }`}
     >

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "#lib/api.js";
-import { formatarNumeroCartao, formatarValidade } from "./CartaoCreditoModal";
+import { formatarNumeroCartao, formatarValidade } from "#lib/mascaras.js";
 
 export const METODOS_DISPONIVEIS =["Pix", "Boleto", "Cartão"];
 
@@ -58,13 +58,44 @@ function QrCodePix({ codigo }) {
   );
 }
 
+function EscolhaQuandoPagar({ pagarAgora, onChange, vencimento, disabled }) {
+  const opcoes = [
+    { valor: true, titulo: "Pagar agora", descricao: "A parcela já fica paga" },
+    {
+      valor: false,
+      titulo: "Agendar pagamento",
+      descricao: vencimento ? `Débito automático em ${vencimento}` : "Débito automático no vencimento",
+    },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {opcoes.map((o) => (
+        <button
+          key={o.titulo}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(o.valor)}
+          className={`rounded-lg border p-2 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+            pagarAgora === o.valor
+              ? "border-amber-500 bg-amber-50 ring-1 ring-amber-500"
+              : "border-slate-300 hover:bg-slate-50"
+          }`}
+        >
+          <span className="block text-sm font-medium text-slate-800">{o.titulo}</span>
+          <span className="block text-[11px] text-slate-500">{o.descricao}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function DetalhePagamentoModal({
   pagamento,
   token,
   podeEscolherMetodo,
   onAtualizado,
-  onListaAtualizada,
+  cartaoSalvo,
+  onCartaoAtualizado,
   alterarMetodo = false,
 }) {
   const [aberto, setAberto] = useState(false);
@@ -75,7 +106,9 @@ export function DetalhePagamentoModal({
     validade: "",
     cvv: "",
   });
-  const [cartaoConfirmado, setCartaoConfirmado] = useState(false);
+  const [etapaCartao, setEtapaCartao] = useState(false);
+  const [usarOutroCartao, setUsarOutroCartao] = useState(false);
+  const [pagarAgora, setPagarAgora] = useState(false);
   const [metodoEscolhido, setMetodoEscolhido] = useState(null);
   const [enviandoMetodo, setEnviandoMetodo] = useState(false);
   const [erroMetodo, setErroMetodo] = useState("");
@@ -84,12 +117,27 @@ export function DetalhePagamentoModal({
 
   const metodoBruto = alterarMetodo ? null : pagamento.metodo || metodoEscolhido;
   const metodo = normalizar(metodoBruto);
+  const pago = !alterarMetodo && pagamento.status === "PAGO";
   const debitoAutomatico = !alterarMetodo && pagamento.status === "DEBITO_AUTOMATICO";
-  const escolhendoMetodo = alterarMetodo || (!metodoBruto && podeEscolherMetodo);
+  const escolhendoMetodo = !pago && (alterarMetodo || (!metodoBruto && podeEscolherMetodo)) && !etapaCartao;
+  const mostrarEtapaCartao =
+    !pago &&
+    (etapaCartao || (podeEscolherMetodo && metodo === "cartao" && !debitoAutomatico && !pagamento.cartao));
+  // Parcela paga mostra só o recibo, sem códigos de pagamento nem formulários
+  const metodoPendente = pago ? "" : metodo;
+  const dataPagamento = (pagamento.dataPagamento ?? "").includes("-")
+    ? pagamento.dataPagamento.split("-").reverse().join("/")
+    : pagamento.dataPagamento;
   const codigo = gerarCodigoPagamento(pagamento);
   const linhaDigitavel = codigo.replace(/(.{5})(?=.)/g, "$1 ");
 
   const escolherMetodo = async (m) => {
+    if (m === "Cartão") {
+      setErroCartao("");
+      setUsarOutroCartao(false);
+      setEtapaCartao(true);
+      return;
+    }
     setErroMetodo("");
     setEnviandoMetodo(true);
     try {
@@ -143,30 +191,52 @@ export function DetalhePagamentoModal({
     dadosCartao.validade.length === 5 &&
     dadosCartao.cvv.length >= 3;
 
-  const confirmarCartao = async (e) => {
-    e.preventDefault();
-    if (!cartaoValido) return;
+  const colocarNoCartao = async (rota, body) => {
     setErroCartao("");
     setEnviandoCartao(true);
     try {
-      const pagamentos = await apiFetch(`/pagamentos/evento/${pagamento.eventoId}/cartao`, {
-        token,
-        method: "PUT",
-        body: { ...dadosCartao, numero: dadosCartao.numero.replace(/\D/g, "") },
-      });
-      setCartaoConfirmado(true);
-      onListaAtualizada?.(pagamentos);
+      const atualizado = await apiFetch(`/pagamentos/${pagamento.id}/${rota}`, { token, method: "PUT", body });
+      onAtualizado?.(atualizado);
+      return true;
     } catch (err) {
-      setErroCartao(err.message || "Erro ao salvar os dados do cartão.");
+      setErroCartao(err.message || "Erro ao colocar a parcela no cartão.");
+      return false;
     } finally {
       setEnviandoCartao(false);
     }
   };
 
-  const fecharModal = () => {
-    if (enviandoCartao) return;
+  const usarCartaoSalvo = async () => {
+    if (await colocarNoCartao("cartao-salvo", { pagarAgora })) fecharModal(true);
+  };
+
+  const pagarDebitoAgora = async () => {
+    if (!window.confirm(`Pagar agora R$ ${Number(pagamento.valor).toFixed(2)} no cartão?`)) return;
+    if (await colocarNoCartao("cartao-salvo", { pagarAgora: true })) fecharModal(true);
+  };
+
+  const textoConfirmar = enviandoCartao
+    ? "Salvando..."
+    : pagarAgora
+      ? `Pagar R$ ${Number(pagamento.valor).toFixed(2)} agora`
+      : "Agendar pagamento";
+
+  const confirmarCartao = async (e) => {
+    e.preventDefault();
+    if (!cartaoValido) return;
+    const numero = dadosCartao.numero.replace(/\D/g, "");
+    if (await colocarNoCartao("cartao", { ...dadosCartao, numero, pagarAgora })) {
+      onCartaoAtualizado?.({ final: numero.slice(-4), nome: dadosCartao.nome.trim().toUpperCase(), validade: dadosCartao.validade });
+      fecharModal(true);
+    }
+  };
+
+  const fecharModal = (forcar = false) => {
+    if (enviandoCartao && !forcar) return;
     setAberto(false);
-    setCartaoConfirmado(false);
+    setEtapaCartao(false);
+    setUsarOutroCartao(false);
+    setPagarAgora(false);
     setErroCartao("");
     setDadosCartao({ numero: "", nome: "", validade: "", cvv: "" });
   };
@@ -184,6 +254,8 @@ export function DetalhePagamentoModal({
       >
         {alterarMetodo ? (
           "Alterar método de pagamento"
+        ) : pago ? (
+          pagamento.comprovanteUrl ? "Ver pagamento" : "Ver comprovante"
         ) : debitoAutomatico ? (
           "Ver débito automático"
         ) : (
@@ -200,7 +272,7 @@ export function DetalhePagamentoModal({
       {aberto && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={fecharModal}
+          onClick={() => fecharModal()}
         >
           <div
             className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4 text-left whitespace-normal"
@@ -208,12 +280,12 @@ export function DetalhePagamentoModal({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-800">
-                {alterarMetodo ? "Alterar método de pagamento" : metodoBruto || "Pagamento"}
+                {alterarMetodo ? "Alterar método de pagamento" : pago ? "Comprovante de pagamento" : metodoBruto || "Pagamento"}
               </h3>
               <button
                 type="button"
-                onClick={fecharModal}
-                className="text-slate-400 hover:text-slate-600"
+                onClick={() => fecharModal()}
+                className="cursor-pointer text-slate-400 hover:text-slate-600"
                 aria-label="Fechar"
               >
                 ✕
@@ -221,6 +293,7 @@ export function DetalhePagamentoModal({
             </div>
 
             <div className="text-sm text-slate-600 space-y-1">
+              {pagamento.descricao && <p>Descrição: {pagamento.descricao}</p>}
               <p>
                 Parcela:{" "}
                 {pagamento.numeroParcela
@@ -244,6 +317,33 @@ export function DetalhePagamentoModal({
               )}
             </div>
 
+            {pago && (
+              <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-3 space-y-1">
+                <p className="font-medium">Pagamento confirmado</p>
+                <p>Pago em: {dataPagamento || "—"}</p>
+                <p>
+                  Método:{" "}
+                  {pagamento.cartao
+                    ? `Cartão de crédito final ${pagamento.cartao.final} (${pagamento.cartao.nome})`
+                    : pagamento.metodo || "—"}
+                </p>
+                {metodo === "cartao" && <p>Autorização: {codigo.slice(0, 12)}</p>}
+                {pagamento.comprovanteUrl && (
+                  <a
+                    href={pagamento.comprovanteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block pt-1 text-xs text-emerald-700 underline"
+                  >
+                    Abrir comprovante enviado
+                  </a>
+                )}
+                {metodo === "cartao" && (
+                  <p className="text-xs text-emerald-700">Simulação — nenhuma cobrança real foi feita.</p>
+                )}
+              </div>
+            )}
+
             {escolhendoMetodo && (
               <div className="space-y-2">
                 <p className="text-sm text-slate-600">
@@ -260,29 +360,36 @@ export function DetalhePagamentoModal({
                   </div>
                 )}
                 <div className="flex flex-col gap-2">
-                  {METODOS_DISPONIVEIS.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      disabled={enviandoMetodo || (alterarMetodo && m === pagamento.metodo && pagamento.status !== "DEBITO_AUTOMATICO")}
-                      onClick={() => escolherMetodo(m)}
-                      className="w-full text-sm font-medium border border-slate-300 rounded-lg py-3 hover:bg-amber-50 hover:border-amber-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                      {m}
-                      {alterarMetodo && m === pagamento.metodo && pagamento.status !== "DEBITO_AUTOMATICO" && " (atual)"}
-                    </button>
-                  ))}
+                  {METODOS_DISPONIVEIS.map((m) => {
+                    const atual =
+                      alterarMetodo &&
+                      m === pagamento.metodo &&
+                      pagamento.status !== "DEBITO_AUTOMATICO" &&
+                      !(m === "Cartão" && !pagamento.cartao);
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={enviandoMetodo || atual}
+                        onClick={() => escolherMetodo(m)}
+                        className="w-full text-sm font-medium border border-slate-300 rounded-lg py-3 hover:bg-amber-50 hover:border-amber-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      >
+                        {m}
+                        {atual && " (atual)"}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {!escolhendoMetodo && !metodoBruto && (
+            {!escolhendoMetodo && !metodoBruto && !etapaCartao && !pago && (
               <div className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded p-3">
                 O cliente ainda não escolheu a forma de pagamento desta parcela.
               </div>
             )}
 
-            {metodo === "boleto" && (
+            {metodoPendente === "boleto" && (
               <div className="space-y-2">
                 <CodigoDeBarras codigo={codigo} />
                 <p className="text-xs font-mono text-slate-700 break-all bg-slate-50 border border-slate-200 rounded p-2">
@@ -291,14 +398,14 @@ export function DetalhePagamentoModal({
                 <button
                   type="button"
                   onClick={copiarCodigo}
-                  className="text-xs text-amber-700 underline"
+                  className="cursor-pointer text-xs text-amber-700 underline"
                 >
                   {copiado ? "Copiado!" : "Copiar linha digitável"}
                 </button>
               </div>
             )}
 
-            {metodo === "pix" && (
+            {metodoPendente === "pix" && (
               <div className="space-y-2">
                 <QrCodePix codigo={codigo} />
                 <p className="text-xs font-mono text-slate-700 break-all bg-slate-50 border border-slate-200 rounded p-2">
@@ -307,7 +414,7 @@ export function DetalhePagamentoModal({
                 <button
                   type="button"
                   onClick={copiarCodigo}
-                  className="text-xs text-amber-700 underline"
+                  className="cursor-pointer text-xs text-amber-700 underline"
                 >
                   {copiado ? "Copiado!" : "Copiar código Pix (copia e cola)"}
                 </button>
@@ -330,21 +437,93 @@ export function DetalhePagamentoModal({
               </div>
             )}
 
-            {metodo === "cartao" && !debitoAutomatico && (
+            {debitoAutomatico && podeEscolherMetodo && (
+              <div className="space-y-2">
+                {erroCartao && (
+                  <div className="bg-red-50 text-red-600 text-xs p-2 rounded border border-red-200">
+                    {erroCartao}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={pagarDebitoAgora}
+                  disabled={enviandoCartao}
+                  className="cursor-pointer w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
+                >
+                  {enviandoCartao ? "Pagando..." : `Pagar R$ ${Number(pagamento.valor).toFixed(2)} agora`}
+                </button>
+              </div>
+            )}
+
+            {metodoPendente === "cartao" && !debitoAutomatico && pagamento.cartao && !etapaCartao && (
+              <div className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-3 space-y-1">
+                <p>
+                  Dados do cartão salvos com sucesso! O pagamento será
+                  processado (simulação — nenhuma cobrança real é feita).
+                </p>
+                <p>Cartão final {pagamento.cartao.final}</p>
+              </div>
+            )}
+
+            {mostrarEtapaCartao && (
               <div className="space-y-3">
-                {cartaoConfirmado || pagamento.cartao ? (
-                  <div className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-3 space-y-1">
-                    <p>
-                      Dados do cartão salvos com sucesso! O pagamento será
-                      processado (simulação — nenhuma cobrança real é feita).
+                {etapaCartao && (
+                  <button
+                    type="button"
+                    onClick={() => setEtapaCartao(false)}
+                    disabled={enviandoCartao}
+                    className="cursor-pointer text-xs text-slate-500 hover:text-slate-700"
+                  >
+                    ← Escolher outro método
+                  </button>
+                )}
+                {cartaoSalvo && !usarOutroCartao ? (
+                  <div className="space-y-3">
+                    <div className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded p-3 space-y-1">
+                      <p className="font-medium">Cartão salvo</p>
+                      <p>Cartão final {cartaoSalvo.final}</p>
+                      <p>Titular: {cartaoSalvo.nome}</p>
+                      <p>Validade: {cartaoSalvo.validade}</p>
+                    </div>
+                    <EscolhaQuandoPagar
+                      pagarAgora={pagarAgora}
+                      onChange={setPagarAgora}
+                      vencimento={pagamento.vencimento}
+                      disabled={enviandoCartao}
+                    />
+                    <p className="text-xs text-slate-500">
+                      Simulação — nenhuma cobrança real é feita.
                     </p>
-                    {pagamento.cartao && <p>Cartão final {pagamento.cartao.final}</p>}
+                    {erroCartao && (
+                      <div className="bg-red-50 text-red-600 text-xs p-2 rounded border border-red-200">
+                        {erroCartao}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={usarCartaoSalvo}
+                      disabled={enviandoCartao}
+                      className="cursor-pointer w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
+                    >
+                      {textoConfirmar}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErroCartao("");
+                        setUsarOutroCartao(true);
+                      }}
+                      disabled={enviandoCartao}
+                      className="cursor-pointer block w-full text-center text-xs text-amber-700 underline"
+                    >
+                      Usar outro cartão
+                    </button>
                   </div>
                 ) : (
                   <form onSubmit={confirmarCartao} className="space-y-3">
                     <p className="text-xs text-slate-500">
-                      Ambiente de simulação: nenhum dado é enviado a uma
-                      operadora real.
+                      Os dados ficam salvos de forma criptografada para as próximas parcelas. Ambiente de
+                      simulação: nenhum dado é enviado a uma operadora real.
                     </p>
                     <div>
                       <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -426,6 +605,12 @@ export function DetalhePagamentoModal({
                         />
                       </div>
                     </div>
+                    <EscolhaQuandoPagar
+                      pagarAgora={pagarAgora}
+                      onChange={setPagarAgora}
+                      vencimento={pagamento.vencimento}
+                      disabled={enviandoCartao}
+                    />
                     {erroCartao && (
                       <div className="bg-red-50 text-red-600 text-xs p-2 rounded border border-red-200">
                         {erroCartao}
@@ -434,10 +619,23 @@ export function DetalhePagamentoModal({
                     <button
                       type="submit"
                       disabled={!cartaoValido || enviandoCartao}
-                      className="w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
+                      className="cursor-pointer w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
                     >
-                      {enviandoCartao ? "Salvando..." : "Confirmar pagamento"}
+                      {textoConfirmar}
                     </button>
+                    {cartaoSalvo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErroCartao("");
+                          setUsarOutroCartao(false);
+                        }}
+                        disabled={enviandoCartao}
+                        className="cursor-pointer block w-full text-center text-xs text-amber-700 underline"
+                      >
+                        Usar o cartão salvo (final {cartaoSalvo.final})
+                      </button>
+                    )}
                   </form>
                 )}
               </div>
@@ -445,7 +643,7 @@ export function DetalhePagamentoModal({
 
             
 
-            {metodoBruto && !["boleto", "pix", "cartao"].includes(metodo) && (
+            {metodoBruto && !pago && !["boleto", "pix", "cartao"].includes(metodo) && (
               <div className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded p-3">
                 Método: {metodoBruto}
               </div>

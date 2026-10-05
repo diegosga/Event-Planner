@@ -29,6 +29,7 @@ export function RegistroEstoque() {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm();
 
@@ -39,6 +40,7 @@ export function RegistroEstoque() {
   const [sucesso, setSucesso] = useState("");
   const [uploading, setUploading] = useState(false);
   const [fotoPreview, setFotoPreview] = useState(null);
+  const [fotoRemovida, setFotoRemovida] = useState(false);
   const [editando, setEditando] = useState(null);
   const [movimentacoes, setMovimentacoes] = useState([]);
   const [carregandoMovimentacoes, setCarregandoMovimentacoes] = useState(true);
@@ -103,18 +105,18 @@ export function RegistroEstoque() {
   }, [movimentacoes, buscaMovimentacao]);
 
   const handleUpload = async (file) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('path', `${file.name}`);
+    const nomeSeguro = file.name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]/g, '_');
+    const caminho = `${Date.now()}-${nomeSeguro}`;
 
     const {data:uploadData, error:uploadError} = await client.
-    storage.from('Produtos').upload(formData.get('path'), formData.get('file'));
+    storage.from('Produtos').upload(caminho, file);
 
-    
     if (uploadError) {
-    console.error('Erro no upload:', uploadError.message)
-    return;
-  }
+      throw new Error(`Erro no upload da foto: ${uploadError.message}`);
+    }
 
 
   const { data: urlData } = client
@@ -157,6 +159,7 @@ export function RegistroEstoque() {
     });
     console.log(item.fotoUrl);
     setFotoPreview(item.fotoUrl || null);
+    setFotoRemovida(false);
     setErro("");
     setSucesso("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -166,6 +169,7 @@ export function RegistroEstoque() {
     setEditando(null);
     reset();
     setFotoPreview(null);
+    setFotoRemovida(false);
     setErro("");
     setSucesso("");
   };
@@ -178,13 +182,14 @@ export function RegistroEstoque() {
       if (editando) {
         setUploading(true);
         let fotoUrl = editando.fotoUrl;
+        let fotoAntiga = null;
 
         if (data.foto && data.foto[0]) {
-          const novaUrl = await handleUpload(data.foto[0]);
-          if (novaUrl) {
-            await removerFoto(fotoUrl);
-            fotoUrl = novaUrl;
-          }
+          fotoUrl = await handleUpload(data.foto[0]);
+          fotoAntiga = editando.fotoUrl;
+        } else if (fotoRemovida) {
+          fotoUrl = null;
+          fotoAntiga = editando.fotoUrl;
         }
 
         const response = await fetch(`${url}/itens-estoque/${editando.id}`, {
@@ -209,8 +214,17 @@ export function RegistroEstoque() {
           throw new Error(text || "Erro ao editar item");
         }
 
+        if (fotoAntiga) {
+          try {
+            await removerFoto(fotoAntiga);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+
         setEditando(null);
         setFotoPreview(null);
+        setFotoRemovida(false);
         setSucesso("Item atualizado com sucesso!");
         buscarItens(orgId);
         buscarMovimentacoes(orgId);
@@ -275,9 +289,18 @@ export function RegistroEstoque() {
     const file = e.target.files[0];
     if (file) {
       setFotoPreview(URL.createObjectURL(file));
+      setFotoRemovida(false);
     } else {
       setFotoPreview(null);
     }
+  };
+
+  const handleRemoverFoto = () => {
+    setFotoPreview(null);
+    setFotoRemovida(true);
+    setValue("foto", null);
+    const input = document.getElementById("foto");
+    if (input) input.value = "";
   };
 
   const excluirItem = async (id) => {
@@ -464,18 +487,28 @@ export function RegistroEstoque() {
                       register("foto").onChange(e);
                     }}
                   />
+                  </div>
                   {fotoPreview && (
-                    <img
-                      src={fotoPreview}
-                      alt="Preview"
-                      className="mt-2 h-24 w-24 object-cover rounded-lg border border-gray-200"
-                    />
+                    <div className="sm:col-span-2 flex flex-col items-center gap-2">
+                      <img
+                        src={fotoPreview}
+                        alt="Preview"
+                        className="max-w-xl h-auto object-cover rounded-lg border border-gray-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRemoverFoto}
+                        className="cursor-pointer px-4 py-2 text-sm font-medium text-red-600 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                      >
+                        Remover foto
+                      </button>
+                    </div>
                   )}
-                </div>
+                
               </div>
 
               <div className="flex flex-col items-center ">
-                <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors" type="submit"disabled={uploading}>
+                <button className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-1 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors" type="submit"disabled={uploading}>
                   {uploading
                     ? "Salvando..."
                     : editando
@@ -483,7 +516,7 @@ export function RegistroEstoque() {
                     : "Registrar Item"}
                 </button>
                 {editando && (
-                  <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+                  <button className="mt-3 cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-8 py-6 text-xl font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                     type="button"
                     onClick={cancelarEdicao}
                   >
@@ -560,12 +593,12 @@ export function RegistroEstoque() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
-                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => iniciarEdicao(item)}
                             >
                               Editar
                             </button>
-                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => excluirItem(item.id)}
                             >
                               Excluir

@@ -60,10 +60,6 @@ export class CreateEventoDto {
   detalhes?: string;
 
   @IsOptional()
-  @IsString()
-  observacao?: string;
-
-  @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)

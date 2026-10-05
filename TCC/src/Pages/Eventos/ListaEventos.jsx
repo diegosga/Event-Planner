@@ -70,7 +70,7 @@ export function ListaEventos() {
           <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
             <p className="text-gray-500">Sem eventos no momento</p>
             {role === "CLIENTE" && (
-              <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
+              <button className="cursor-pointer inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                 type="button"
                 onClick={() => navigate("/encomendar-evento")}
               >
@@ -85,7 +85,7 @@ export function ListaEventos() {
                 <button
                   type="button"
                   onClick={() => navigate(`/eventos/${evento.id}`)}
-                  className="w-full text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+                  className="cursor-pointer w-full text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -100,7 +100,10 @@ export function ListaEventos() {
                         <p className="text-xs text-slate-500">Cliente: {evento.cliente.nome}</p>
                       )}
                     </div>
-                    <StatusBadge status={evento.status} />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm text-slate-500">Status do evento:</span>
+                      <StatusBadge status={evento.status} />
+                    </div>
                   </div>
                 </button>
               </li>

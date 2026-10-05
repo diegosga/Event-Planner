@@ -126,11 +126,11 @@ model Evento {
   necessidadeAcessibilidade String?
   status                StatusEvento            @default(RASCUNHO)
   detalhes              String?
-  observacao            String?
   valorProposto         Float?
   contratoUrl           String?
   contratoAssinadoUrl   String?
   contratoAceitoEm      String?
+  cartaoSalvo           Json?
   criadoEm              String               
   atualizadoEm          String               
 
@@ -191,7 +191,6 @@ model Servico {
   descricao      String?
   precoBase      Float
   tipo           String
-  disponivel     Boolean         @default(true)
   porPessoa      Boolean
   fotoUrl        String?
   criadoEm       String        
@@ -308,6 +307,7 @@ model Pagamento {
   eventoId              Int
   numeroParcela         Int?
   totalParcelas         Int?
+  descricao             String?
   valor                 Float
   vencimento            String?         
   dataPagamento         String?        

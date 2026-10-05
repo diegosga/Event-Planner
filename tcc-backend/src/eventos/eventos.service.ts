@@ -5,7 +5,8 @@ import { StatusEvento } from '@prisma/client';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { usuarioPertenceAOrganizacaoProprietaria } from 'src/common/organizacao-proprietaria';
-import { ocultarCartao } from 'src/pagamento/pagamento.service';
+import { cartaoMascarado, ocultarCartao } from 'src/pagamento/pagamento.service';
+import { recalcularValorEvento } from 'src/common/valor-evento';
 
 export interface FiltrosEventos {
     clienteId?: number;
@@ -33,7 +34,6 @@ const CAMPOS_HISTORICO: Record<string, string> = {
     horarioDesmontagem: 'Horário de desmontagem',
     necessidadeAcessibilidade: 'Acessibilidade',
     detalhes: 'Detalhes',
-    observacao: 'Observação',
     contratoUrl: 'Contrato',
     contratoAssinadoUrl: 'Contrato assinado',
 };
@@ -41,6 +41,22 @@ const CAMPOS_HISTORICO: Record<string, string> = {
 
 function normalizarParaComparacao(valor: unknown) {
     return valor === null || valor === undefined ? '' : valor;
+}
+
+const CAMPOS_IGNORADOS_NA_COMPARACAO = new Set(['cartaoSalvo', 'criadoEm', 'atualizadoEm']);
+
+function valorComparavel(valor: unknown) {
+    const normalizado = normalizarParaComparacao(valor);
+    return typeof normalizado === 'object' ? JSON.stringify(normalizado) : String(normalizado);
+}
+
+function houveAlteracao(atual: Record<string, any>, dado: Record<string, any>): boolean {
+    return Object.entries(dado).some(([campo, valorNovo]) => {
+        if (valorNovo === undefined) return false;
+        if (CAMPOS_IGNORADOS_NA_COMPARACAO.has(campo)) return false;
+        if (!(campo in atual)) return false;
+        return valorComparavel(atual[campo]) !== valorComparavel(valorNovo);
+    });
 }
 
 function descreverAlteracoes(atual: Record<string, any>, dado: Record<string, any>): string | undefined {
@@ -83,14 +99,14 @@ export class EventosService {
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const eventos = await this.prisma.$transaction(async (tx) => {
             const criado = await tx.evento.create({
-                data: { ...data, criadoEm: agora, atualizadoEm: agora },
+                data: { ...data, cartaoSalvo: undefined, criadoEm: agora, atualizadoEm: agora },
                 include: { cliente: { select: { nome: true, documento: true, email:true,contato:true} } },
             });
             await tx.historicoEvento.create({data:{
                 eventoId:criado.id,
                 usuarioId:data.clienteId,
                 statusNovo:data.status,
-                observacao: data.observacao,
+                observacao: "Evento criado",
                 criadoEm:agora
 
             }});
@@ -139,6 +155,7 @@ export class EventosService {
         const podeVerHistorico = await usuarioPertenceAOrganizacaoProprietaria(this.prisma, this.casl.usuario);
         const evento = await this.prisma.evento.findUnique({
             where: { id },
+            omit: { cartaoSalvo: false },
             include: {
                 cliente: { select: { id: true, nome: true, email: true,documento: true } },
                 itens: { include: { servico: true, fornecedor: true } },
@@ -166,7 +183,9 @@ export class EventosService {
                     : false,
             },
         });
-        return evento && { ...evento, pagamentos: evento.pagamentos.map(ocultarCartao) };
+        if (!evento) return evento;
+        const { cartaoSalvo, ...resto } = evento;
+        return { ...resto, cartao: cartaoMascarado(cartaoSalvo), pagamentos: evento.pagamentos.map(ocultarCartao) };
     }
 
     async update(id: number, dado: CreateEventoDto) {
@@ -197,9 +216,10 @@ export class EventosService {
         const contratoRejeitado = (atual.status === 'AGUARDANDO_APROVACAO' && dado.status === 'RASCUNHO');
         const descricaoAlteracoes = descreverAlteracoes(atual, dado);
         const precisaRegistrarHistorico = statusMudou || Boolean(descricaoAlteracoes);
+        const eventoMudou = houveAlteracao(atual, dado);
 
         const [eventos] = await this.prisma.$transaction([
-            this.prisma.evento.update({ where: { id }, data: { ...dado, atualizadoEm: agora },include:{itens:{include:{fornecedor:true}},cliente:{select:{nome:true,documento: true, email:true,contato:true}}} }),
+            this.prisma.evento.update({ where: { id }, data: { ...dado, cartaoSalvo: undefined, atualizadoEm: eventoMudou ? agora : undefined },include:{itens:{include:{fornecedor:true}},cliente:{select:{nome:true,documento: true, email:true,contato:true}}} }),
             ...itensPorPessoa.map((item) =>
                 this.prisma.itemEvento.update({
                     where: { id: item.id },
@@ -244,7 +264,9 @@ export class EventosService {
                 : []),
         ]);
 
-        return eventos;
+        // A quantidade de convidados muda o total dos itens por pessoa
+        const valorProposto = await recalcularValorEvento(this.prisma, id);
+        return valorProposto === undefined ? eventos : { ...eventos, valorProposto };
     }
 
     async delete(id: number) {

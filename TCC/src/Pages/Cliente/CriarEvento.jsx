@@ -132,7 +132,7 @@ export function CriarEvento() {
         });
         if (!response.ok) throw new Error("Erro ao buscar serviços");
         const data = await response.json();
-        setServicos(Array.isArray(data) ? data.filter((s) => s.disponivel !== false) : []);
+        setServicos(Array.isArray(data) ? data : []);
       } catch (e) {
         setErro(e.message);
       } finally {
@@ -403,6 +403,7 @@ export function CriarEvento() {
         eventoId,
         numeroParcela: i,
         totalParcelas,
+        descricao: "Despesas iniciais do evento",
         valor: Number(valorProposto.toFixed(2))/totalParcelas,
         status: "PENDENTE",
         vencimento: data,
@@ -486,14 +487,14 @@ export function CriarEvento() {
                 <button
                   type="button"
                   onClick={() => visualizarContratoEmNovaAba(contrato)}
-                  className="text-amber-700 underline font-medium"
+                  className="cursor-pointer text-amber-700 underline font-medium"
                 >
                   Abrir contrato em nova aba
                 </button>
                 <button
                   type="button"
                   onClick={() => setContratoAberto((prev) => !prev)}
-                  className="text-amber-700 underline font-medium"
+                  className="cursor-pointer text-amber-700 underline font-medium"
                 >
                   {contratoAberto ? "Ocultar prévia do contrato" : "Ver prévia do contrato aqui"}
                 </button>
@@ -534,7 +535,7 @@ export function CriarEvento() {
                     FOTOS_CASA_EVENTOS.length
                 )
               }
-              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 text-white w-10 h-10 text-xl hover:bg-black/70"
+              className="cursor-pointer absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 text-white w-10 h-10 text-xl hover:bg-black/70"
             >
               ‹
             </button>
@@ -544,7 +545,7 @@ export function CriarEvento() {
               onClick={() =>
                 setFotoAtual((prev) => (prev + 1) % FOTOS_CASA_EVENTOS.length)
               }
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 text-white w-10 h-10 text-xl hover:bg-black/70"
+              className="cursor-pointer absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 text-white w-10 h-10 text-xl hover:bg-black/70"
             >
               ›
             </button>
@@ -556,7 +557,7 @@ export function CriarEvento() {
                 type="button"
                 aria-label={`Ir para ${f.legenda}`}
                 onClick={() => setFotoAtual(idx)}
-                className={`h-2.5 rounded-full transition-all ${
+                className={`cursor-pointer h-2.5 rounded-full transition-all ${
                   idx === fotoAtual
                     ? "w-8 bg-amber-500"
                     : "w-2.5 bg-slate-300 hover:bg-slate-400"
@@ -566,7 +567,7 @@ export function CriarEvento() {
           </div>
           <div className="grid grid-cols-3 gap-2 p-2 bg-slate-50 pt-0">
             {FOTOS_CASA_EVENTOS.map((f, idx) => (
-              <button key={f.legenda} type="button" onClick={() => setFotoAtual(idx)}>
+              <button className="cursor-pointer" key={f.legenda} type="button" onClick={() => setFotoAtual(idx)}>
                 <img
                   src={f.src}
                   alt={f.alt}
@@ -722,7 +723,7 @@ export function CriarEvento() {
                       setFiltroTipo(t);
                       setServicosExpandidos(false);
                     }}
-                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                    className={`cursor-pointer rounded-full border px-3 py-1 text-sm transition-colors ${
                       filtroTipo === t
                         ? "border-amber-500 bg-amber-500 text-white"
                         : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
@@ -893,7 +894,7 @@ export function CriarEvento() {
               )}
               </div>
               {servicosExcedem && (
-                <button className="shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 mx-auto mt-4 block bg-amber-600 text-white hover:bg-amber-700"
+                <button className="cursor-pointer shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 mx-auto mt-4 block bg-amber-600 text-white hover:bg-amber-700"
                   type="button"
                   onClick={() => setServicosExpandidos((v) => !v)}
                 >

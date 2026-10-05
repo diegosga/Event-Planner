@@ -4,17 +4,40 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateDocumentoDto } from './dto/documento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
+import { registroHistorico } from 'src/common/historico';
 
 @Injectable()
 export class DocumentoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
+
+    // Arquivo anexado ou removido de uma tarefa do cronograma entra no histórico do evento
+    private async historicoArquivoTarefa(tarefaId: number | null | undefined, acao: string) {
+        if (!tarefaId) return [];
+        const tarefa = await this.prisma.tarefa.findUnique({
+            where: { id: tarefaId },
+            select: { descricao: true, cronograma: { select: { eventoId: true, evento: { select: { status: true } } } } },
+        });
+        if (!tarefa) return [];
+        return [
+            registroHistorico(this.prisma, {
+                eventoId: tarefa.cronograma.eventoId,
+                statusEvento: tarefa.cronograma.evento.status,
+                usuario: this.casl.usuario,
+                partes: [`Tarefa "${tarefa.descricao}" alterada`, acao],
+            }),
+        ];
+    }
 
     async create(data: CreateDocumentoDto) {
         const perm = this.casl.ability;
         if(!perm.can("create","Documento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        return this.prisma.documento.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } });
+        const [documento] = await this.prisma.$transaction([
+            this.prisma.documento.create({ data: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') } }),
+            ...(await this.historicoArquivoTarefa(data.tarefaId, 'Arquivo enviado')),
+        ]);
+        return documento;
     }
 
     async findAll() {
@@ -92,6 +115,10 @@ export class DocumentoService {
         if (!documento) {
             throw new UnauthorizedException("Comprovante não encontrado");
         }
-        return this.prisma.documento.delete({ where: { id } });
+        const [removido] = await this.prisma.$transaction([
+            this.prisma.documento.delete({ where: { id } }),
+            ...(await this.historicoArquivoTarefa(documento.tarefaId, 'Arquivo removido')),
+        ]);
+        return removido;
     }
 }

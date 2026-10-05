@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import { PagamentoService } from './pagamento.service';
-import { CreatePagamentoDto, DadosCartaoDto, MudarMetodoDto } from './dto/pagamento.dto';
+import { CartaoParcelaDto, CreatePagamentoDto, DadosCartaoDto, MudarMetodoDto, PagarParcelaDto } from './dto/pagamento.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
 
 @UseGuards(AuthGuard)
@@ -44,6 +44,23 @@ export class PagamentoController {
     @Delete('evento/:eventoId/cartao')
     async removerCartao(@Param('eventoId') eventoId: number) {
         return this.pagamentoService.removerCartao(Number(eventoId));
+    }
+
+    @Put(':id/cartao')
+    async cartaoNovoNaParcela(
+        @Param('id') id: number,
+        @Body(new ValidationPipe({ whitelist: true })) data: CartaoParcelaDto,
+    ) {
+        const { pagarAgora, ...cartao } = data;
+        return this.pagamentoService.cartaoNaParcela(Number(id), cartao, pagarAgora);
+    }
+
+    @Put(':id/cartao-salvo')
+    async cartaoSalvoNaParcela(
+        @Param('id') id: number,
+        @Body(new ValidationPipe({ whitelist: true })) data: PagarParcelaDto,
+    ) {
+        return this.pagamentoService.cartaoNaParcela(Number(id), undefined, data?.pagarAgora);
     }
 
     @Put(':id/metodo')

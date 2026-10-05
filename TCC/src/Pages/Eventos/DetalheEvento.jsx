@@ -82,7 +82,6 @@ export function DetalheEvento() {
           horarioInicio: data.horarioInicio ?? "",
           horarioTermino: data.horarioTermino ?? "",
           detalhes: data.detalhes ?? "",
-          observacao: data.observacao ?? "",
           necessidadeAcessibilidade: data.necessidadeAcessibilidade ?? "",
           horarioMontagem: data.horarioMontagem ?? "",
           horarioDesmontagem: data.horarioDesmontagem ?? "",
@@ -150,12 +149,11 @@ export function DetalheEvento() {
     ["ADMINISTRADOR", "FORNECEDOR"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
   const pagamentosEvento = evento.pagamentos ?? [];
+  const valorTotalEvento = pagamentosEvento.reduce((acc, p) => acc + Number(p.valor), 0);
+  const veValorTotal = ["ADMINISTRADOR", "CLIENTE"].includes(role);
   const temDebitoAutomatico = pagamentosEvento.some((p) => p.status === "DEBITO_AUTOMATICO");
-  const temParcelaParaCartao = pagamentosEvento.some(
-    (p) => ["PENDENTE", "ATRASADO"].includes(p.status) && (!p.metodo || p.metodo === "Cartão")
-  );
-  const podeInserirCartao = clientePodePagar && !temDebitoAutomatico && temParcelaParaCartao;
-  const podeRemoverCartao = clientePodePagar && temDebitoAutomatico;
+  const podeInserirCartao = clientePodePagar;
+  const podeRemoverCartao = clientePodePagar && (Boolean(evento.cartao) || temDebitoAutomatico);
 
   const podeAssinarContrato =
     role === "CLIENTE" &&
@@ -192,7 +190,6 @@ export function DetalheEvento() {
       if (editavelCamposOrganizacao) {
         payload.horarioMontagem = campos.horarioMontagem;
         payload.horarioDesmontagem = campos.horarioDesmontagem;
-        payload.observacao = campos.observacao;
       }
       
 
@@ -209,7 +206,8 @@ export function DetalheEvento() {
         emitidoEm: dayjs().format("DD/MM/YYYY HH:mm:ss")
       });
       
-      substituirContrato(contratoNovo);
+      await substituirContrato(contratoNovo);
+      recarregarPagamentos();
       setSucesso("Alterações salvas com sucesso.");
     } catch (err) {
       setErro(err.message || "Erro ao salvar alterações.");
@@ -283,6 +281,13 @@ export function DetalheEvento() {
 
   const substituirPagamentos = (pagamentos) => setEvento((prev) => ({ ...prev, pagamentos }));
 
+  // Em rascunho, o backend redistribui o total dos itens nas parcelas de "Despesas iniciais do evento"
+  const recarregarPagamentos = () =>
+    apiFetch(`/pagamentos/evento/${id}`, { token })
+      .then(substituirPagamentos)
+      .catch((err) => setErro(err.message || "Erro ao atualizar os pagamentos."));
+  const atualizarCartaoSalvo = (cartao) => setEvento((prev) => ({ ...prev, cartao }));
+
   const removerCartao = async () => {
     if (
       !window.confirm(
@@ -296,6 +301,7 @@ export function DetalheEvento() {
     try {
       const pagamentos = await apiFetch(`/pagamentos/evento/${id}/cartao`, { token, method: "DELETE" });
       substituirPagamentos(pagamentos);
+      atualizarCartaoSalvo(null);
       setSucesso("Cartão removido. Escolha a forma de pagamento de cada parcela.");
     } catch (err) {
       setErro(err.message || "Erro ao remover o cartão de crédito.");
@@ -311,11 +317,11 @@ export function DetalheEvento() {
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="text-sm text-slate-500 hover:text-slate-700"
+          className="cursor-pointer text-sm text-slate-500 hover:text-slate-700"
         >
           ← Voltar para a lista
         </button>
@@ -433,20 +439,10 @@ export function DetalheEvento() {
               />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <label className="text-sm font-medium">Observação</label>
-              <textarea
-                rows={3}
-                disabled={!editavelCamposOrganizacao}
-                value={campos.observacao}
-                onChange={atualizarCampo("observacao")}
-                className={inputCls}
-              />
-            </div>
-            <div className="space-y-2 sm:col-span-2">
               <label className="text-sm font-medium">Acessibilidade</label>
               <textarea
                 rows={3}
-                disabled={!editavelCamposBasicos}
+                disabled={!(editavelCamposBasicos && role === "CLIENTE")}
                 value={campos.necessidadeAcessibilidade}
                 onChange={atualizarCampo("necessidadeAcessibilidade")}
                 className={inputCls}
@@ -534,7 +530,10 @@ export function DetalheEvento() {
               itens={evento.itens ?? []}
               editable={editavelCamposBasicos}
               qtdConvidados={evento.qtdConvidados??campos.qtd_conv}
-              onItensChange={(itens) => setEvento((prev) => ({ ...prev, itens }))}
+              onItensChange={(itens) => {
+                setEvento((prev) => ({ ...prev, itens }));
+                recarregarPagamentos();
+              }}
             />
           </div>
           <div className="flex justify-between border-t border-slate-100 pt-4">
@@ -550,7 +549,7 @@ export function DetalheEvento() {
               <span />
             )}
             {editavelCamposBasicos && (
-              <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
+              <button className="cursor-pointer inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                 type="button"
                 disabled={salvando}
                 onClick={salvarAlteracoes}
@@ -566,7 +565,7 @@ export function DetalheEvento() {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-800">Cronograma</h2>
               {podeCriarCronograma && !criandoCronograma && (
-                <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
+                <button className="cursor-pointer inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                   type="button"
                   onClick={() => setCriandoCronograma(true)}
                 >
@@ -574,7 +573,7 @@ export function DetalheEvento() {
                 </button>
               )}
               {podeAprovarCronograma && (
-                <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
+                <button className="cursor-pointer inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                   type="button"
                   disabled={transicionando}
                   onClick={aprovarCronograma}
@@ -616,6 +615,20 @@ export function DetalheEvento() {
           </section>
         )}
 
+        {veValorTotal && (
+          <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">Valor total do evento</h2>
+                <p className="text-xs text-gray-500">
+                  Soma de {pagamentosEvento.length} {pagamentosEvento.length === 1 ? "parcela" : "parcelas"}
+                </p>
+              </div>
+              <p className="text-2xl font-bold text-slate-800">R$ {valorTotalEvento.toFixed(2)}</p>
+            </div>
+          </section>
+        )}
+
 
         {mostrarAcompanhamento && (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">
@@ -626,11 +639,12 @@ export function DetalheEvento() {
                   <CartaoCreditoModal
                     eventoId={evento.id}
                     token={token}
-                    label="Inserir dados do cartão"
+                    label={evento.cartao ? `Alterar dados do cartão (final ${evento.cartao.final})` : "Inserir dados do cartão"}
                     className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg"
-                    onSalvo={(pagamentos) => {
+                    onSalvo={(pagamentos, cartao) => {
                       substituirPagamentos(pagamentos);
-                      setSucesso("Cartão cadastrado. As parcelas pendentes sem método escolhido estão em débito automático.");
+                      atualizarCartaoSalvo(cartao);
+                      setSucesso("Cartão salvo. Escolha \"Cartão\" em cada parcela para pagar agora ou agendar o pagamento.");
                     }}
                   />
                 )}
@@ -661,7 +675,9 @@ export function DetalheEvento() {
               userId={userId}
               token={token}
               podePagar={clientePodePagar}
+              cartaoSalvo={evento.cartao}
               onListaAtualizada={substituirPagamentos}
+              onCartaoAtualizado={atualizarCartaoSalvo}
               onAtualizado={(pagamento) =>
                 setEvento((prev) => ({
                   ...prev,

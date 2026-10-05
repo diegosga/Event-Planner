@@ -1,18 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "#lib/api.js";
+import { formatarNumeroCartao, formatarValidade } from "#lib/mascaras.js";
 
-export function formatarNumeroCartao(valor) {
-  return valor
-    .replace(/\D/g, "")
-    .slice(0, 16)
-    .replace(/(.{4})(?=.)/g, "$1 ");
-}
-
-export function formatarValidade(valor) {
-  const digitos = valor.replace(/\D/g, "").slice(0, 4);
-  if (digitos.length <= 2) return digitos;
-  return `${digitos.slice(0, 2)}/${digitos.slice(2)}`;
-}
 
 const CARTAO_VAZIO = { numero: "", nome: "", validade: "", cvv: "" };
 
