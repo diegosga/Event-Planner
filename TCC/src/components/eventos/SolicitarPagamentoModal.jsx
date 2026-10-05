@@ -1,15 +1,8 @@
 import { useState } from "react";
 import { apiFetch } from "#lib/api.js";
-import { Button } from "../ui/button";
 
 const vazio = { valor: "", numeroParcela: "", totalParcelas: "", vencimento: "" };
 
-// Modal de "Solicitar pagamento ao cliente", disponível para
-// Administrador, Fornecedor e Funcionário durante a fase de execução. Cria um
-// registro em Pagamento com status PENDENTE; dataPagamento/comprovanteUrl
-// só são preenchidos depois, quando o cliente efetivamente paga. O método de
-// pagamento não é definido aqui: fica a critério do cliente, que o escolhe
-// no momento de pagar (ver DetalhePagamentoModal).
 export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCriado }) {
   const [aberto, setAberto] = useState(false);
   const [campos, setCampos] = useState(vazio);
@@ -33,7 +26,6 @@ export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCr
     }
     setEnviando(true);
     try {
-      // Chamada real: POST /pagamentos (tabela Pagamento).
       const pagamento = await apiFetch("/pagamentos", {
         token,
         method: "POST",
@@ -59,13 +51,12 @@ export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCr
 
   return (
     <>
-      <Button
+      <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
         type="button"
         onClick={() => setAberto(true)}
-        className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
       >
         Solicitar pagamento
-      </Button>
+      </button>
 
       {aberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -124,21 +115,19 @@ export function SolicitarPagamentoModal({ eventoId, token, registradoPorId, onCr
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button
+              <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
                 type="button"
                 onClick={fechar}
-                className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
               >
                 Cancelar
-              </Button>
-              <Button
+              </button>
+              <button className="inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700"
                 type="button"
                 disabled={enviando}
                 onClick={confirmar}
-                className="px-4 py-2 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700"
               >
                 {enviando ? "Enviando..." : "Solicitar"}
-              </Button>
+              </button>
             </div>
           </div>
         </div>

@@ -22,10 +22,6 @@ export function AuthProvider ({ children }) {
     setDecoded(null);
   };
 
-    // Agenda o logout para o instante exato em que o token expira, em vez de
-    // só detectar a expiração na próxima vez que a página for recarregada —
-    // as rotas protegidas (CustomRoute) já redirecionam para o login sozinhas
-    // assim que "token" vira nulo.
     const agendarExpiracao = (decodedToken) => {
     if (expiracaoTimeoutRef.current) {
       clearTimeout(expiracaoTimeoutRef.current);

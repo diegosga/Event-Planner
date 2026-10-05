@@ -25,8 +25,6 @@ function CustomRoute ({children, papel}){
     return children;
 }
 
-// "/eventos" é compartilhado por vários cargos, então o header exibido
-// depende do cargo logado em vez de ficar preso a uma única rota pai.
 function EventosLayout(){
     const {role} = useContext(AuthContext);
     if(role==="ADMINISTRADOR") return <AdmHeader/>;
@@ -39,7 +37,6 @@ export function RoutesEventos(){
     return(
         <BrowserRouter>
             <Routes>
-                {/* Part em que divido o acesso dos adms dos demais*/}
             
             <Route element= {<AdmHeader/>}>
                 <Route path="registro-estoque/1" element={
@@ -73,7 +70,6 @@ export function RoutesEventos(){
 
                 </Route>
 
-                {/*FORNECEDOR */}
                 <Route element= {<FornHeader/>}>
                 <Route path="registro-estoque/:orgIdUrl" element={
                     <CustomRoute papel={"FORNECEDOR"}>
@@ -100,10 +96,6 @@ export function RoutesEventos(){
                     } />
                 </Route>
 
-                {/* Acompanhar eventos: uma única rota compartilhada por vários
-                    cargos. O EventosLayout escolhe o header certo de acordo com o cargo logado — a
-                    própria página decide o que mostrar/editar com base no
-                    cargo (decoded.cargo) e no id (decoded.sub) do token. */}
                 <Route element={<EventosLayout/>}>
                 <Route path="eventos" element={
                     <CustomRoute papel={["ADMINISTRADOR","CLIENTE","FORNECEDOR"]}>

@@ -59,8 +59,6 @@ function QrCodePix({ codigo }) {
 }
 
 
-// Com `alterarMetodo`, o modal abre direto na escolha do método para trocar o
-// método já definido da parcela (tirando-a do débito automático, se for o caso).
 export function DetalhePagamentoModal({
   pagamento,
   token,
@@ -145,8 +143,6 @@ export function DetalhePagamentoModal({
     dadosCartao.validade.length === 5 &&
     dadosCartao.cvv.length >= 3;
 
-  // Salva o cartão no evento: esta parcela e as demais sem método escolhido
-  // passam para o cartão, e as pendentes vão para débito automático.
   const confirmarCartao = async (e) => {
     e.preventDefault();
     if (!cartaoValido) return;

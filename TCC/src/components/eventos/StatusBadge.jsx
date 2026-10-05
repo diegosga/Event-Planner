@@ -6,9 +6,6 @@ import {
   STATUS_PAGAMENTO_BADGE_CLASSES,
 } from "#lib/eventoFase.js";
 
-// Badge padronizado de status de evento — usado tanto na lista quanto no
-// detalhe. O estilo é definido pela FASE (proposta/execução/finalizada),
-// não pelo status individual, para o usuário escanear a lista rapidamente.
 export function StatusBadge({ status }) {
   const fase = getFase(status);
   const classe = FASE_BADGE_CLASSES[fase] ?? "bg-gray-100 text-gray-600 border border-gray-200";
@@ -19,7 +16,6 @@ export function StatusBadge({ status }) {
   );
 }
 
-// Badge para o status de um Pagamento (PENDENTE/PAGO/ATRASADO/CANCELADO).
 export function StatusPagamentoBadge({ status }) {
   const classe =
     STATUS_PAGAMENTO_BADGE_CLASSES[status] ?? "bg-gray-100 text-gray-600 border border-gray-200";

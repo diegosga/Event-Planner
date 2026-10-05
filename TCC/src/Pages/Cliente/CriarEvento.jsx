@@ -3,7 +3,6 @@ import { useForm } from "react-hook-form";
 import { jwtDecode } from "jwt-decode";
 import dayjs from "dayjs";
 import { AuthContext } from "#hooks/useAuth.jsx";
-import { Button } from "../../components/ui/button";
 import {
   Card,
   CardContent,
@@ -48,7 +47,7 @@ const FORMAS_PAGAMENTO = [
   { value: "CARTAO", label: "Cartão"}
 ];
 
-const ALTURA_SERVICOS_PX = 704; // 44rem: altura da lista recolhida
+const ALTURA_SERVICOS_PX = 704;
 
 const ehAluguelDoEspaco = (servico) =>
   servico.nome?.trim().toLowerCase() === "aluguel do espaço";
@@ -245,7 +244,6 @@ export function CriarEvento() {
     [selecionados, qtdConvidados]
   );
 
-  // Valor Total do evento (valorProposto): soma em tempo real dos serviços.
   const valorProposto = useMemo(
     () => itensCalculados.reduce((acc, i) => acc + i.valorTotal, 0),
     [itensCalculados]
@@ -891,13 +889,12 @@ export function CriarEvento() {
               )}
               </div>
               {servicosExcedem && (
-                <Button
+                <button className="shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 mx-auto mt-4 block bg-amber-600 text-white hover:bg-amber-700"
                   type="button"
                   onClick={() => setServicosExpandidos((v) => !v)}
-                  className="mx-auto mt-4 block bg-amber-600 text-white hover:bg-amber-700"
                 >
                   {servicosExpandidos ? "Mostrar menos" : "Mostrar mais serviços"}
-                </Button>
+                </button>
               )}
               </div>
             )}
@@ -966,14 +963,13 @@ export function CriarEvento() {
           </CardContent>
         </Card>
         <div className="flex items-center justify-center">
-        <Button
+        <button className="inline-flex shrink-0 items-center bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 p-8 text-3xl bg-amber-100 text-amber-700 hover:bg-amber-300 font-bold cursor-pointer border border-amber-700 rounded-lg justify-center"
             type="button"
             disabled={enviando}
             onClick={handleSubmit(onSubmit)}
-            className="p-8 text-3xl bg-amber-100 text-amber-700 hover:bg-amber-300 font-bold cursor-pointer border border-amber-700 rounded-lg justify-center "
           >
             {enviando ? "Enviando..." : "Solicitar evento"}
-          </Button>
+          </button>
           </div>
       </form>
     </div>

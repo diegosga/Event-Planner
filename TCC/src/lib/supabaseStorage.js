@@ -23,25 +23,18 @@ export function detectarTipoDoTexto(texto) {
   }
 }
 
-// Descobre o tipo do arquivo pelos primeiros bytes (assinatura do formato),
-// já que os arquivos salvos nem sempre vêm com o content-type certo.
 function detectarTipoDosBytes(bytes) {
   const comeca = (...assinatura) => assinatura.every((b, i) => bytes[i] === b);
   if (comeca(0x89, 0x50, 0x4e, 0x47)) return "image/png";
   if (comeca(0xff, 0xd8, 0xff)) return "image/jpeg";
   if (comeca(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
-  // O "%PDF-" pode não estar exatamente no byte 0, então procura no começo.
   const inicio = new TextDecoder("latin1").decode(bytes.slice(0, 1024));
   if (inicio.includes("%PDF-")) return "application/pdf";
   if (detectarTipoDoTexto(inicio)?.tipo === "text/html") return "text/html;charset=utf-8";
   return undefined;
 }
 
-// Baixa o arquivo pela URL (assinada ou pública), monta um Blob com o tipo
-// correto e abre numa nova aba — assim o navegador renderiza o PDF/imagem
-// em vez de mostrar os bytes como texto.
 export async function abrirArquivoComoBlob(url) {
-  // Abre a aba antes do download para o navegador não bloquear o pop-up.
   const aba = window.open("", "_blank");
   try {
     const resposta = await fetch(url);

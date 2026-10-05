@@ -15,7 +15,6 @@ import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
 import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoModal.jsx";
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
 import { CartaoCreditoModal } from "#components/eventos/CartaoCreditoModal.jsx";
-import { Button } from "../../components/ui/button";
 import gerarContrato from "../Cliente/gerarContrato";
 import { abrirArquivoComoBlob } from "#lib/supabaseStorage.js";
 const CONTRATOS_BUCKET = "Contrato";
@@ -150,45 +149,25 @@ export function DetalheEvento() {
     fase === FASES.EXECUCAO &&
     ["ADMINISTRADOR", "FORNECEDOR"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
-  // Débito automático: a partir de CONTRATADO o cliente cadastra um cartão
-  // que passa a valer para todas as parcelas não pagas do evento.
   const pagamentosEvento = evento.pagamentos ?? [];
   const temDebitoAutomatico = pagamentosEvento.some((p) => p.status === "DEBITO_AUTOMATICO");
-  // O cartão só vale para parcelas não pagas sem método escolhido (ou já no cartão).
   const temParcelaParaCartao = pagamentosEvento.some(
     (p) => ["PENDENTE", "ATRASADO"].includes(p.status) && (!p.metodo || p.metodo === "Cartão")
   );
   const podeInserirCartao = clientePodePagar && !temDebitoAutomatico && temParcelaParaCartao;
   const podeRemoverCartao = clientePodePagar && temDebitoAutomatico;
 
-  // Fluxo de assinatura do contrato: o cliente envia o contrato assinado
-  // (sai de RASCUNHO para AGUARDANDO_APROVACAO) e a organização confirma
-  // essa assinatura (sai de AGUARDANDO_APROVACAO para CONTRATADO). O input
-  // de envio continua disponível em AGUARDANDO_APROVACAO para o cliente
-  // poder substituir o arquivo enviado antes da confirmação.
   const podeAssinarContrato =
     role === "CLIENTE" &&
     ["RASCUNHO", "AGUARDANDO_APROVACAO"].includes(evento.status) &&
     Boolean(evento.contratoUrl);
-  // Cliente pode desistir do envio do contrato assinado enquanto o evento
-  // ainda está em fase de proposta (RASCUNHO ou AGUARDANDO_APROVACAO) — a
-  // URL enviada é removida e o status volta para RASCUNHO se necessário.
   const podeCancelarEnvioContrato =
     role === "CLIENTE" && fase === FASES.PROPOSTA && Boolean(evento.contratoAssinadoUrl);
   const podeConfirmarAssinatura =
     PODE_EDITAR_ORGANIZACAO.includes(role) && evento.status === "AGUARDANDO_APROVACAO";
-  // Enquanto o evento está em fase de proposta (RASCUNHO ou aguardando a
-  // confirmação da organização), "ver contrato" ainda aponta pro contrato
-  // original. Assim que a organização confirma a assinatura, passa a
-  // apontar pro contrato assinado enviado pelo cliente.
   const contratoAssinadoDisponivel = Boolean(evento.contratoAssinadoUrl);
   const contratoParaVisualizar = contratoAssinadoDisponivel ? evento.contratoAssinadoUrl : evento.contratoUrl;
-  // Cancelamento é sempre iniciativa do cliente e vale a partir de qualquer
-  // fase que ainda não tenha sido finalizada.
   const podeCancelar = role === "CLIENTE" && !FASE_FINALIZADA.includes(evento.status);
-  // Histórico do evento só é visível para quem trabalha na organização
-  // proprietária da plataforma (id 1) — o backend já omite evento.historico
-  // para os demais, isso só evita mostrar uma seção vazia sem sentido.
   const veHistorico = role === "ADMINISTRADOR" || Number(decoded?.orgId) === 1;
 
   const atualizarCampo = (campo) => (e) =>
@@ -201,7 +180,6 @@ export function DetalheEvento() {
     try {
       const payload = {
         nome: campos.nome,
-        // Volta para DD/MM/YYYY, o formato em que o evento é salvo.
         dataEvento: campos.dataEvento.split("-").reverse().join("/"),
         horarioInicio: campos.horarioInicio,
         horarioTermino: campos.horarioTermino,
@@ -248,7 +226,6 @@ export function DetalheEvento() {
       arquivo:file,
     });
     console.log(file);
-    // Chamada real: PUT /eventos/:id (apenas o campo contratoUrl).
     const atualizado = await apiFetch(`/eventos/${id}`, {
       token,
       method: "PUT",
@@ -258,7 +235,6 @@ export function DetalheEvento() {
     setEvento((prev) => ({ ...prev, ...atualizado }));
   };
 
-  // Cliente envia o contrato assinado: RASCUNHO -> AGUARDANDO_APROVACAO.
   const enviarContratoAssinado = async (file) => {
     const url = await uploadArquivoPublico({
       token,
@@ -273,7 +249,6 @@ export function DetalheEvento() {
     setSucesso("Contrato assinado enviado. Aguardando confirmação da organização.");
   };
 
-  // Administrador confirma a assinatura: AGUARDANDO_APROVACAO -> CONTRATADO.
   const confirmarAssinatura = () =>
     atualizarStatus("CONTRATADO").then(() => setSucesso("Assinatura confirmada. Evento contratado."));
 
@@ -290,8 +265,6 @@ export function DetalheEvento() {
     );
   };
 
-  // Cliente cancela o envio do contrato assinado: remove a URL enviada e
-  // volta o evento para RASCUNHO, permitindo reenviar depois.
   const cancelarEnvioContrato = () => {
     if (
       !window.confirm(
@@ -305,15 +278,11 @@ export function DetalheEvento() {
     );
   };
 
-  // Administrador aprova o cronograma e inicia a execução: EM_PLANEJAMENTO -> EM_EXECUCAO.
   const aprovarCronograma = () =>
     atualizarStatus("EM_EXECUCAO").then(() => setSucesso("Cronograma aprovado. Evento em execução."));
 
   const substituirPagamentos = (pagamentos) => setEvento((prev) => ({ ...prev, pagamentos }));
 
-  // Remove o cartão do evento: as parcelas em débito automático voltam para
-  // pendente e o cartão é removido de todas elas. O cliente escolhe o novo
-  // método em cada parcela.
   const removerCartao = async () => {
     if (
       !window.confirm(
@@ -333,7 +302,6 @@ export function DetalheEvento() {
     }
   };
 
-  // Cancelamento é sempre iniciativa do cliente, a partir de qualquer fase não finalizada.
   const cancelarEvento = () => {
     if (!window.confirm("Tem certeza que deseja cancelar este evento? Essa ação não pode ser desfeita.")) {
       return;
@@ -374,7 +342,6 @@ export function DetalheEvento() {
           </div>
         )}
 
-        {/* Dados do evento */}
         <section className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 space-y-4">
           <h2 className="text-lg font-bold text-slate-800">Dados do evento</h2>
 
@@ -572,26 +539,24 @@ export function DetalheEvento() {
           </div>
           <div className="flex justify-between border-t border-slate-100 pt-4">
             {podeCancelar ? (
-              <Button
+              <button className="inline-flex shrink-0 items-center justify-center border bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none h-8 gap-1.5 text-sm cursor-pointer text-red-600 border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
                 type="button"
                 disabled={transicionando}
                 onClick={cancelarEvento}
-                className="text-sm cursor-pointer text-red-600 border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
               >
                 Cancelar evento
-              </Button>
+              </button>
             ) : (
               <span />
             )}
             {editavelCamposBasicos && (
-              <Button
+              <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                 type="button"
                 disabled={salvando}
                 onClick={salvarAlteracoes}
-                className="bg-amber-600 text-white hover:bg-amber-700 "
               >
                 {salvando ? "Salvando..." : "Salvar alterações"}
-              </Button>
+              </button>
             )}
           </div>
         </section>
@@ -601,23 +566,21 @@ export function DetalheEvento() {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-800">Cronograma</h2>
               {podeCriarCronograma && !criandoCronograma && (
-                <Button
+                <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                   type="button"
                   onClick={() => setCriandoCronograma(true)}
-                  className="bg-amber-600 text-white hover:bg-amber-700"
                 >
                   Criar cronograma
-                </Button>
+                </button>
               )}
               {podeAprovarCronograma && (
-                <Button
+                <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                   type="button"
                   disabled={transicionando}
                   onClick={aprovarCronograma}
-                  className="bg-amber-600 text-white hover:bg-amber-700"
                 >
                   Aprovar cronograma e iniciar execução
-                </Button>
+                </button>
               )}
             </div>
 
@@ -628,7 +591,6 @@ export function DetalheEvento() {
                 candidatos={candidatosResponsavel}
                 onCancelar={() => setCriandoCronograma(false)}
                 onCriada={async () => {
-                  // Criar o cronograma efetiva a contratação: CONTRATADO -> EM_PLANEJAMENTO.
                   if (evento.status === "CONTRATADO") {
                     await atualizarStatus("EM_PLANEJAMENTO").catch(() => {});
                   }

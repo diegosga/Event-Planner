@@ -1,7 +1,3 @@
-// Centraliza a lógica de "fase" do evento, derivada do status (StatusEvento
-// no schema do Prisma). Todos os componentes de lista/detalhe de eventos
-// devem importar daqui em vez de duplicar essas listas/condicionais.
-
 export const FASE_PROPOSTA = ["RASCUNHO", "AGUARDANDO_APROVACAO"];
 
 export const FASE_EXECUCAO = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO"];
@@ -21,17 +17,10 @@ export function getFase(status) {
   return null;
 }
 
-// Regra absoluta: nenhum cargo edita um evento ENCERRADO ou CANCELADO.
-// Qualquer tela/componente de edição deve checar isso antes de liberar
-// campos, botões de ação, criação de cronograma/tarefa, upload etc.
 export function canEditEvento(status) {
   return !FASE_FINALIZADA.includes(status);
 }
 
-// Máquina de estados do evento. Espelha as transições validadas no backend
-// (EventosService.update) — qualquer novo botão de ação na UI deve checar
-// esse mapa antes de oferecer a transição, para não mostrar uma ação que o
-// backend vai rejeitar.
 export const TRANSICOES_VALIDAS = {
   RASCUNHO: ["AGUARDANDO_APROVACAO", "CANCELADO"],
   AGUARDANDO_APROVACAO: ["CONTRATADO", "RASCUNHO", "CANCELADO"],
@@ -64,8 +53,6 @@ export const STATUS_PAGAMENTO_LABELS = {
   DEBITO_AUTOMATICO: "Débito automático",
 };
 
-// Estilos visualmente distintos por grupo de fase, usados pelo StatusBadge
-// tanto na lista quanto no detalhe do evento.
 export const FASE_BADGE_CLASSES = {
   [FASES.PROPOSTA]: "bg-blue-50 text-blue-700 border border-blue-200",
   [FASES.EXECUCAO]: "bg-green-50 text-green-700 border border-green-200",

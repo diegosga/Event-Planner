@@ -22,7 +22,6 @@ export class AuthController {
     const token = await this.authService.validar(login);
     return {token:token.token};
   }
-//correção do cadastro e da função validação
   @Post("cadastrar-funcionarios")
   async cadastrarFuncionario(
     @Body() dto: UsuarioResponseDto,
@@ -82,6 +81,13 @@ export class AuthController {
   }
 
   @UseGuards(AuthGuard)
+  @Get('colaboradores')
+  findColaboradores(@Req() req: Request) {
+    this.exigirAdmin(req);
+    return this.authService.findColaboradores();
+  }
+
+  @UseGuards(AuthGuard)
   @Get('organizacao/:organizacaoId')
   findByOrganizacao(@Param('organizacaoId') organizacaoId: number) {
     return this.authService.findByOrganizacao(Number(organizacaoId));
@@ -94,13 +100,28 @@ export class AuthController {
 
 
 
+  @UseGuards(AuthGuard)
   @Patch(':id')
-  update() {
-    return;
+  update(
+    @Param('id') id: string,
+    @Body() dto: UsuarioResponseDto,
+    @Body('orgId') orgId: number,
+    @Req() req: Request,
+  ) {
+    this.exigirAdmin(req);
+    return this.authService.atualizarColaborador(+id, dto, orgId ? Number(orgId) : undefined);
   }
 
+  @UseGuards(AuthGuard)
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  remove(@Param('id') id: string, @Req() req: Request) {
+    this.exigirAdmin(req);
+    if (req.user?.id === +id) throw new BadRequestException('Você não pode excluir a própria conta');
     return this.authService.remove(+id);
+  }
+
+  private exigirAdmin(req: Request) {
+    if (req.user?.papel !== 'ADMINISTRADOR')
+      throw new UnauthorizedException('Apenas administradores podem gerenciar colaboradores');
   }
 }

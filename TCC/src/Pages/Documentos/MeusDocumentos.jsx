@@ -91,8 +91,6 @@ export function MeusDocumentos() {
     }
   };
 
-  // Só o administrador exclui documentos (de qualquer autor) — o backend
-  // confere o mesmo pelo CASL.
   const excluirDocumento = async (documento) => {
     if (!window.confirm(`Excluir o documento "${documento.nomeArquivo}"?`)) return;
     setExcluindoId(documento.id);

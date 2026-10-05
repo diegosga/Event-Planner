@@ -16,9 +16,6 @@ export function formatarValidade(valor) {
 
 const CARTAO_VAZIO = { numero: "", nome: "", validade: "", cvv: "" };
 
-// Cadastra ou troca o cartão do débito automático. O backend aplica o
-// cartão às parcelas não pagas sem método escolhido (ou já no cartão) e
-// devolve a lista inteira de pagamentos atualizada.
 export function CartaoCreditoModal({ eventoId, token, label, className, onSalvo }) {
   const [aberto, setAberto] = useState(false);
   const [dadosCartao, setDadosCartao] = useState(CARTAO_VAZIO);

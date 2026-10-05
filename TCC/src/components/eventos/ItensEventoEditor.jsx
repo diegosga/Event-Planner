@@ -76,7 +76,6 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
   const removerItem = async (item) => {
     setErro("");
     try {
-      // Chamada real: DELETE /itens-evento/:id.
       await apiFetch(`/itens-evento/${item.id}`, { token, method: "DELETE" });
       onItensChange(itens.filter((i) => i.id !== item.id));
     } catch (err) {
@@ -94,7 +93,6 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : quantidadeItem;
     const valorTotal = precoUnitario * multiplicador;
     try {
-      // Chamada real: POST /itens-evento.
       const novo = await apiFetch("/itens-evento", {
         token,
         method: "POST",

@@ -2,10 +2,6 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 
-// Linha do tempo do evento: cada mudança de status (RASCUNHO -> CONTRATADO
-// -> ... ) fica registrada no HistoricoEvento do backend. Reaproveita o
-// StatusBadge para mostrar o status anterior e o novo com o mesmo estilo
-// usado no restante da tela de detalhe.
 export function HistoricoEvento({ historico }) {
   const [aberto, setAberto] = useState(false);
   const registros = historico ?? [];

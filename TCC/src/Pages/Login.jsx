@@ -1,10 +1,10 @@
 import { useForm } from "react-hook-form";
 import { useEffect, useState,useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button } from "../components/ui/button";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import {jwtDecode} from "jwt-decode";
+import logo from "../assets/logo.png";
 const url = "http://localhost:3000";
 
 export function Login() {
@@ -19,7 +19,7 @@ export function Login() {
     ADMINISTRADOR: `/registro-estoque/${orgId}`,
     CLIENTE: "/encomendar-evento",
     FORNECEDOR: `/registro-estoque/${orgId}`,
-    }//    FAZER ISSO PRAS OUTRAS ROLES
+    }
   }
   
  useEffect(()=>{
@@ -73,19 +73,18 @@ export function Login() {
       setDecoded(decode);
       setToken(result.token);
       setRole(decode.cargo);
-      
-      //criar condicional pra navigate, dependendo do cargo do usuario, cada redirecionamento
-      //com seu proprio header e permissoes de acesso
-     
-      //fazer o mesmo para os outros cargos
-      //criar um arquivo de rotas para cada cargo
+    
     } catch (error) {
       setErro(error.message);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 px-4 py-8">
+      <img src={logo} alt="Event Planner" className="h-40 w-auto mix-blend-multiply" />
+      <p className="mt-2 mb-6 max-w-md text-center text-lg font-medium text-amber-900">
+        Bem vindo ao Event Planner, faça seu login para utilizar nosso sistema!
+      </p>
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl">Entrar</CardTitle>
@@ -134,10 +133,10 @@ export function Login() {
               )}
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-3">
-            <Button type="submit" className="w-full">
+          <CardFooter className="flex flex-col gap-3 ">
+            <button className="inline-flex shrink-0 items-center bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-4 px-6 cursor-pointer text-base bg-amber-100 text-amber-700 hover:bg-amber-300 font-bold border border-amber-700 rounded-lg justify-center" type="submit">
               Entrar
-            </Button>
+            </button>
             <div className="text-sm text-gray-500">
               Não tem uma conta?{" "}
               <Link to="/cadastrar-cliente" className="text-amber-600 hover:underline">

@@ -6,23 +6,18 @@ import { CreatePagamentoDto, DadosCartaoDto } from './dto/pagamento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
-// Dados do cartão guardados (criptografados) em Pagamento.dadosDoCartao.
-// O CVV nunca é persistido — só é validado no momento do cadastro.
 interface DadosCartao {
     numero: string;
     nome: string;
     validade: string;
 }
 
-// Formato do JSON salvo no banco. O "tag" é o código de autenticação do
-// AES-GCM: se alguém alterar o conteúdo no banco, a descriptografia falha.
 interface CartaoCriptografado {
     iv: string;
     tag: string;
     conteudo: string;
 }
 
-// A chave AES de 256 bits é o hash SHA-256 do segredo CARTAO_CHAVE do .env.
 function chaveCartao(): Buffer {
     const segredo = process.env.CARTAO_CHAVE;
     if (!segredo) {
@@ -52,8 +47,6 @@ function descriptografarCartao(cartao: CartaoCriptografado): DadosCartao {
     return JSON.parse(texto);
 }
 
-// O JSON criptografado nunca sai do backend: no lugar dele o frontend recebe
-// só o necessário pra exibição (final do número, titular e validade).
 export function ocultarCartao<T extends { dadosDoCartao?: unknown }>(pagamento: T) {
     const { dadosDoCartao, ...resto } = pagamento;
     if (!dadosDoCartao) return { ...resto, cartao: null };
@@ -65,17 +58,13 @@ export function ocultarCartao<T extends { dadosDoCartao?: unknown }>(pagamento: 
     }
 }
 
-// O cartão só pode ser cadastrado a partir da fase Contratado.
 const STATUS_EVENTO_COM_CARTAO: StatusEvento[] = ['CONTRATADO', 'EM_PLANEJAMENTO', 'EM_EXECUCAO'];
-// Parcelas que recebem o cartão: as sem método escolhido e as que já estão no cartão.
 const PARCELA_DO_CARTAO: Prisma.PagamentoWhereInput = { OR: [{ metodo: null }, { metodo: 'Cartão' }] };
 
 @Injectable()
 export class PagamentoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
 
-    // Se o evento já tem débito automático, a nova parcela já nasce nele,
-    // usando o mesmo cartão das demais.
     private async comCartaoDoEvento(data: CreatePagamentoDto) {
         if (data.status && data.status !== 'PENDENTE') return data;
         const comCartao = await this.prisma.pagamento.findFirst({
@@ -160,7 +149,6 @@ export class PagamentoService {
         if(!perm.can("update","Pagamento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        // O cartão só é alterado pelas rotas próprias (salvarCartao/removerCartao/mudarMetodoParcela).
         const { dadosDoCartao: _ignorado, ...dto } = data as CreatePagamentoDto & { dadosDoCartao?: unknown };
         data = dto;
         if (!data.comprovanteUrl) {
@@ -192,8 +180,6 @@ export class PagamentoService {
         return ocultarCartao(pagamento);
     }
 
-    // Só o cliente dono do evento (ou o administrador) mexe no cartão, e só
-    // a partir da fase Contratado.
     private async validarEventoDoCartao(eventoId: number) {
         const perm = this.casl.ability;
         if(!perm.can("update","Pagamento")){
@@ -207,9 +193,6 @@ export class PagamentoService {
        
     }
 
-    // Cadastra ou troca o cartão. As parcelas não pagas sem método escolhido
-    // (ou já no cartão) passam a usar o cartão; as pendentes entre elas vão
-    // para débito automático. Parcelas em Pix/Boleto continuam como estão.
     async salvarCartao(eventoId: number, dados: DadosCartaoDto) {
         await this.validarEventoDoCartao(eventoId);
         const [mes, ano] = dados.validade.split('/');
@@ -227,7 +210,6 @@ export class PagamentoService {
                 where: { eventoId, status: { in: ['PENDENTE', 'DEBITO_AUTOMATICO'] }, ...PARCELA_DO_CARTAO },
                 data: { status: 'DEBITO_AUTOMATICO', metodo: 'Cartão', dadosDoCartao: cartao },
             }),
-            // Atrasadas passam para o cartão, mas continuam marcadas como atrasadas.
             this.prisma.pagamento.updateMany({
                 where: { eventoId, status: 'ATRASADO', ...PARCELA_DO_CARTAO },
                 data: { metodo: 'Cartão', dadosDoCartao: cartao },
@@ -239,8 +221,6 @@ export class PagamentoService {
         return this.findByEvento(eventoId);
     }
 
-    // Remove o cartão do evento: todas as parcelas em débito automático voltam
-    // para pendente e o cartão é apagado de todas elas.
     async removerCartao(eventoId: number) {
         await this.validarEventoDoCartao(eventoId);
         await this.prisma.pagamento.updateMany({
@@ -250,8 +230,6 @@ export class PagamentoService {
         return this.findByEvento(eventoId);
     }
 
-    // Tira uma parcela específica do débito automático: ela volta para
-    // pendente e o cartão é apagado só dela.
     async mudarMetodoParcela(id: number, metodo?: string) {
         const pagamento = await this.prisma.pagamento.findUnique({ where: { id } });
         if (!pagamento) throw new NotFoundException('Pagamento não encontrado.');

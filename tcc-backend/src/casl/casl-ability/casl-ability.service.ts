@@ -45,7 +45,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('read', 'HistoricoEvento');
         can('read', 'Documento');
         can('create', 'Documento');
-        // Único papel que exclui documentos (de qualquer autor).
         can('delete', 'Documento');
         can('manage', 'Pagamento');
         can('read', 'ParticipanteEvento');
@@ -88,8 +87,6 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'ItemEvento');
   },
 
-  // Cargo simbólico: não faz login (ver src/auth/papeis.ts), então não
-  // recebe nenhuma permissão.
   FUNCIONARIO() {},
 };
 @Injectable({scope : Scope.REQUEST})

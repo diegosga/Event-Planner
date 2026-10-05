@@ -38,7 +38,6 @@ export class TarefaController {
         return this.tarefaService.findByResponsavel(Number(responsavelId));
     }
 
-    // Declarada antes de ':id' para "many" não ser lido como id.
     @Put('many')
     async updateMany(@Body() data: (CreateTarefaDto & { id: number })[]) {
         return this.tarefaService.updateMany(data);

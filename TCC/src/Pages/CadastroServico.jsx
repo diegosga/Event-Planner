@@ -1,7 +1,6 @@
 import { useForm } from "react-hook-form";
 import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "../components/ui/button";
 import {
   Card,
   CardHeader,
@@ -440,12 +439,11 @@ export function CadastroServico() {
           <h1 className="text-2xl font-bold text-slate-800">
             Cadastro de Serviços
           </h1>
-          <Button
+          <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors"
             onClick={abrirModalEstoque}
-            className="px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors"
           >
             Vender itens do estoque como serviço
-          </Button>
+          </button>
         </div>
 
         {erro && (
@@ -636,9 +634,8 @@ export function CadastroServico() {
               </div>
 
               <div className="flex flex-col items-center gap-2">
-                <Button
+                <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
                   type="submit"
-                  className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
                   disabled={uploading}
                 >
                   {uploading
@@ -646,15 +643,14 @@ export function CadastroServico() {
                     : editando
                     ? "Salvar Alterações"
                     : "Cadastrar Serviço"}
-                </Button>
+                </button>
                 {editando && (
-                  <Button
+                  <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                     type="button"
                     onClick={cancelarEdicao}
-                    className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                   >
                     Cancelar
-                  </Button>
+                  </button>
                 )}
               </div>
             </form>
@@ -747,21 +743,16 @@ export function CadastroServico() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
-                            <Button
-                              size="sm"
-                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => iniciarEdicao(serv)}
                             >
                               Editar
-                            </Button>
-                            <Button
-                              size="sm"
-                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
-                              variant="destructive"
+                            </button>
+                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => excluirServico(serv.id)}
                             >
                               Excluir
-                            </Button>
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -926,19 +917,17 @@ export function CadastroServico() {
             </div>
 
             <div className="flex items-center justify-end gap-3 p-6 border-t">
-              <Button
+              <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                 onClick={() => setModalAberto(false)}
-                className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
               >
                 Cancelar
-              </Button>
-              <Button
+              </button>
+              <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none h-8 gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50"
                 onClick={enviarItensEstoque}
                 disabled={
                   enviandoItens ||
                   !Object.values(itensSelecionados).some(Boolean)
                 }
-                className="px-4 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50"
               >
                 {enviandoItens
                   ? "Cadastrando..."
@@ -946,7 +935,7 @@ export function CadastroServico() {
                       Object.values(itensSelecionados).filter(Boolean).length ||
                       ""
                     } item(ns) como serviço(is)`}
-              </Button>
+              </button>
             </div>
           </div>
         </div>

@@ -38,9 +38,6 @@ export class ServService {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        // createMany não suporta relações (connect) — quando o serviço nasce
-        // de um item do estoque (itemEstoqueId), precisamos criar um a um
-        // para poder vincular o Servico ao ItemEstoque de origem.
         return this.prisma.$transaction(
             data.map(({ itemEstoqueId, ...resto }) =>
                 this.prisma.servico.create({
@@ -55,10 +52,6 @@ export class ServService {
         );
     }
 
-    // Um serviço "controla estoque" quando está vinculado a pelo menos um
-    // ItemEstoque — nesse caso ele representa um item físico do estoque, e o
-    // front deve pedir quantidade. Sem vínculo, é um serviço avulso e só
-    // faz sentido pedir a descrição.
     private comFlagDeEstoque<T extends { itemEstoque?: { id: number }[] }>(servico: T) {
         return { ...servico, controlaEstoque: (servico.itemEstoque?.length ?? 0) > 0 };
     }
@@ -125,8 +118,6 @@ export class ServService {
                     }  
                 } 
         
-                // Remove o serviço dos eventos que o utilizam, registrando a remoção
-                // no histórico de cada evento (visível em Acompanhar Eventos).
                 const itensEvento = await this.prisma.itemEvento.findMany({
                     where: { servicoId: id },
                     include: { evento: { select: { status: true } } },

@@ -1,4 +1,5 @@
 import { AuthContext } from "#hooks/useAuth.jsx";
+import logo from "../../../assets/logo.png";
 import { useContext } from "react";
 import { Link, Navigate, Outlet, useNavigate } from "react-router-dom";
 export default function FornHeader() {
@@ -14,7 +15,8 @@ export default function FornHeader() {
 
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-10">
-        <nav className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center gap-2">
+        <nav className="w-full px-6 py-3 flex flex-wrap items-center gap-2">
+          <img src={logo} alt="Event Planner" className="h-20 w-auto mr-4" />
           <Link
             to={`/registro-estoque/${orgId}`}
             className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
@@ -33,7 +35,7 @@ export default function FornHeader() {
             navigate("/");
             }
           }
-          className="px-4 py-2 text-sm font-medium text-red-500 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+          className="ml-auto px-4 py-2 text-sm font-medium text-red-500 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
           >Logout</button>
         </nav>
       </header>

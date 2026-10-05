@@ -2,7 +2,6 @@ import * as React from "react"
 import useEmblaCarousel from "embla-carousel-react";
 
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 const CarouselContext = React.createContext(null)
@@ -143,18 +142,15 @@ function CarouselItem({
 
 function CarouselPrevious({
   className,
-  variant = "outline",
-  size = "icon-sm",
   ...props
 }) {
   const { orientation, scrollPrev, canScrollPrev } = useCarousel()
 
   return (
-    <Button
+    <button
+      type="button"
       data-slot="carousel-previous"
-      variant={variant}
-      size={size}
-      className={cn("absolute touch-manipulation rounded-2xl", orientation === "horizontal"
+      className={cn("inline-flex size-7 shrink-0 items-center justify-center border border-border bg-background text-sm font-medium transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 absolute touch-manipulation rounded-2xl", orientation === "horizontal"
         ? "inset-y-0 -left-12 my-auto"
         : "-top-12 left-1/2 -translate-x-1/2 rotate-90", className)}
       disabled={!canScrollPrev}
@@ -162,24 +158,21 @@ function CarouselPrevious({
       {...props}>
       <ChevronLeftIcon />
       <span className="sr-only">Previous slide</span>
-    </Button>
+    </button>
   );
 }
 
 function CarouselNext({
   className,
-  variant = "outline",
-  size = "icon-sm",
   ...props
 }) {
   const { orientation, scrollNext, canScrollNext } = useCarousel()
 
   return (
-    <Button
+    <button
+      type="button"
       data-slot="carousel-next"
-      variant={variant}
-      size={size}
-      className={cn("absolute touch-manipulation rounded-2xl", orientation === "horizontal"
+      className={cn("inline-flex size-7 shrink-0 items-center justify-center border border-border bg-background text-sm font-medium transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 absolute touch-manipulation rounded-2xl", orientation === "horizontal"
         ? "inset-y-0 -right-12 my-auto"
         : "-bottom-12 left-1/2 -translate-x-1/2 rotate-90", className)}
       disabled={!canScrollNext}
@@ -187,7 +180,7 @@ function CarouselNext({
       {...props}>
       <ChevronRightIcon />
       <span className="sr-only">Next slide</span>
-    </Button>
+    </button>
   );
 }
 

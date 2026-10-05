@@ -5,10 +5,6 @@ import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { ParticipanteEventoService } from 'src/participante-evento/participante-evento.service';
 import dayjs from 'dayjs';
 
-// Organização que administra a plataforma/eventos — só pessoas vinculadas
-// a ela podem ser responsáveis por tarefas do cronograma. Responsáveis com
-// cargo simbólico (FUNCIONARIO) não fazem login, então o
-// administrador é quem dá segmento às tarefas deles.
 const ORGANIZACAO_PROPRIETARIA_ID = 1;
 
 @Injectable()
@@ -64,8 +60,6 @@ export class TarefaService {
 
         const tarefas = await this.prisma.tarefa.createManyAndReturn({ data });
 
-        // Mesmo vínculo do create: cada responsável vira participante do
-        // evento (uma vez só, mesmo com várias tarefas).
         const responsaveis = [...new Set(data.map((t) => t.responsavelId).filter((id): id is number => Boolean(id)))];
         if (responsaveis.length > 0) {
             const cronograma = await this.prisma.cronograma.findUnique({
@@ -177,8 +171,6 @@ export class TarefaService {
         return tarefa;
     }
 
-    // Atualiza cada tarefa pelo mesmo update individual, para manter as
-    // regras de quem pode alterar cada uma.
     async updateMany(data: (CreateTarefaDto & { id: number })[]) {
         const tarefas: Awaited<ReturnType<TarefaService['update']>>[] = [];
         for (const { id, ...tarefa } of data) {

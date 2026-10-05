@@ -18,7 +18,6 @@ export class DocumentoController {
         return this.documentoService.findAll();
     }
 
-    // Precisa vir antes de ':id', senão "meus" é tratado como id.
     @Get('meus')
     async findVisiveis() {
         return this.documentoService.findVisiveis();

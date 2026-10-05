@@ -4,7 +4,6 @@ import { CreateItemEventoDto } from './dto/item-evento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
-// Campos do item cuja mudança vale registrar no histórico do evento.
 const CAMPOS_ITEM_HISTORICO: Record<string, string> = {
     descricao: 'Descrição',
     quantidade: 'Quantidade',

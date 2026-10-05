@@ -1,4 +1,4 @@
-import { Injectable, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {compare} from "bcrypt"
 import * as bcrypt from 'bcrypt';
@@ -23,7 +23,6 @@ export class AuthService {
         try {
           
         
-          // Cargos simbólicos não fazem login, então não guardam senha.
           const simbolico = ehPapelSimbolico(UsuarioResponseDto.papel);
           if (!simbolico && !UsuarioResponseDto.senhaHash) throw new Error("Senha é obrigatória");
           const senhaHash = simbolico ? null : await bcrypt.hash(UsuarioResponseDto.senhaHash!, 10);
@@ -32,7 +31,6 @@ export class AuthService {
           const usuario_existe= await this.findUser(UsuarioResponseDto.email);
           const doc = UsuarioResponseDto.documento;
           const usuario_doc = await this.findUserDoc(doc);
-          //debug ok?
           if(usuario_existe || usuario_doc) throw new Error("Um usuário com essas credenciais já existe");
 
           const novaConta = await this.prisma.usuario.create({ data:{
@@ -79,6 +77,71 @@ export class AuthService {
 
   findAll() {
     return this.prisma.usuario.findMany();
+  }
+
+  async findColaboradores() {
+    return await this.prisma.usuario.findMany({
+      where: { papel: { not: 'CLIENTE' } },
+      select: {
+        id: true,
+        nome: true,
+        papel: true,
+        documento: true,
+        email: true,
+        contato: true,
+        criadoEm: true,
+        atualizadoEm: true,
+        vinculos: { include: { organizacao: true } },
+      },
+      orderBy: { nome: 'asc' },
+    });
+  }
+
+  async atualizarColaborador(id: number, dto: UsuarioResponseDto, orgId?: number) {
+    const atual = await this.prisma.usuario.findUnique({ where: { id }, include: { vinculos: true } });
+    if (!atual || atual.papel === 'CLIENTE') throw new NotFoundException("Colaborador não encontrado");
+    if (dto.papel === 'CLIENTE') throw new BadRequestException("Um colaborador não pode virar cliente");
+
+    if (dto.email && dto.email !== atual.email && await this.findUser(dto.email))
+      throw new ConflictException("Já existe um usuário com esse e-mail");
+    if (dto.documento && dto.documento !== atual.documento && await this.findUserDoc(dto.documento))
+      throw new ConflictException("Já existe um usuário com esse documento");
+
+    const papel = dto.papel ?? atual.papel;
+    let senhaHash: string | null | undefined;
+    if (ehPapelSimbolico(papel)) senhaHash = null;
+    else if (dto.senhaHash) senhaHash = await bcrypt.hash(dto.senhaHash, 10);
+    else if (!atual.senhaHash) throw new BadRequestException("Informe uma senha para dar acesso ao sistema a este cargo");
+
+    const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+
+    return await this.prisma.$transaction(async (tx) => {
+      const usuario = await tx.usuario.update({
+        where: { id },
+        data: {
+          nome: dto.nome,
+          documento: dto.documento,
+          contato: dto.contato,
+          email: dto.email,
+          papel,
+          senhaHash,
+          atualizadoEm: agora,
+        },
+        select: { id: true, nome: true, papel: true, documento: true, email: true, contato: true },
+      });
+
+      if (orgId && !atual.vinculos.some((v) => v.organizacaoId === orgId)) {
+        const principal = atual.vinculos[0];
+        if (principal)
+          await tx.usuarioOrganizacao.update({ where: { id: principal.id }, data: { organizacaoId: orgId } });
+        else
+          await tx.usuarioOrganizacao.create({
+            data: { usuarioId: id, organizacaoId: orgId, status: 'ATIVO', cadastradoEm: agora },
+          });
+      }
+
+      return usuario;
+    });
   }
 
   async findVinculos() {
@@ -130,9 +193,25 @@ export class AuthService {
 
 
 
-  remove(id: number) {
-    return this.prisma.usuario.delete({
-      where:{id}
-    })
+  async remove(id: number) {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id },
+      include: { _count: { select: { eventosDoCliente: true, documentos: true, alteracoesEvento: true } } },
+    });
+    if (!usuario) throw new NotFoundException("Usuário não encontrado");
+
+    const { eventosDoCliente, documentos, alteracoesEvento } = usuario._count;
+    if (eventosDoCliente || documentos || alteracoesEvento)
+      throw new ConflictException("Este usuário possui eventos, documentos ou histórico registrados e não pode ser excluído");
+
+    const [, , , , , removido] = await this.prisma.$transaction([
+      this.prisma.tarefa.updateMany({ where: { responsavelId: id }, data: { responsavelId: null } }),
+      this.prisma.pagamento.updateMany({ where: { registradoPorId: id }, data: { registradoPorId: null } }),
+      this.prisma.movimentacaoEstoque.updateMany({ where: { usuarioId: id }, data: { usuarioId: null } }),
+      this.prisma.participanteEvento.deleteMany({ where: { usuarioId: id, organizacaoId: null } }),
+      this.prisma.participanteEvento.updateMany({ where: { usuarioId: id }, data: { usuarioId: null } }),
+      this.prisma.usuario.delete({ where: { id }, select: { id: true, nome: true } }),
+    ]);
+    return removido;
   }
 }

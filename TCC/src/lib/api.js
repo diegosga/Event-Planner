@@ -1,8 +1,5 @@
 export const API_URL = "http://localhost:3000";
 
-// Wrapper fino sobre fetch, usado pelas telas de acompanhamento de eventos.
-// Mantém o mesmo padrão (Authorization: token cru, sem "Bearer ") já usado
-// no restante do projeto (CriarEvento.jsx, RegistroEstoque.jsx etc.).
 export async function apiFetch(path, { token, method = "GET", body } = {}) {
   const resp = await fetch(`${API_URL}${path}`, {
     method,

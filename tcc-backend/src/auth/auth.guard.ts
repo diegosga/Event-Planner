@@ -22,7 +22,7 @@ export class AuthGuard implements CanActivate {
   private abilityService: CaslAbilityService){}
   
   async canActivate(
-  context: ExecutionContext,//qualquer requisição no controller
+  context: ExecutionContext,
   ):
   Promise<boolean>{
 
@@ -44,7 +44,6 @@ export class AuthGuard implements CanActivate {
       include:{vinculos:true},
       });
       if(!user)throw new UnauthorizedException("Usuario não encontrado");
-      // Barra tokens antigos de quem passou a ter um cargo simbólico.
       if(ehPapelSimbolico(user.papel))throw new UnauthorizedException("Este cargo não tem acesso ao sistema");
         request.user= user;
         this.abilityService.createForUser(user);

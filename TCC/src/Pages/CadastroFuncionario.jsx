@@ -1,9 +1,9 @@
 import { useForm } from "react-hook-form";
 import { useState,useEffect,useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button } from "../components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import { AuthContext } from "#hooks/useAuth.jsx";
+import { comMascara, formatarCpf, formatarTelefone } from "#lib/mascaras.js";
 const url = "http://localhost:3000";
 
 const PAPEIS = [
@@ -12,19 +12,54 @@ const PAPEIS = [
   { value: "FUNCIONARIO", label: "Funcionário" },
 ];
 
-// Cargos simbólicos: só identificam a pessoa (ex.: responsável de tarefa),
-// são cadastrados sem senha e não entram no sistema.
 const PAPEIS_SIMBOLICOS = ["FUNCIONARIO"];
 
+const CAMPO = "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white";
+
+const lerErro = async (response, padrao) => {
+  const text = await response.text();
+  try {
+    return JSON.parse(text).message || padrao;
+  } catch {
+    return text || padrao;
+  }
+};
+
 export function CadastroFuncionario() {
-  const { register, handleSubmit, watch, formState: { errors } } = useForm();
+  const { register, handleSubmit, watch, reset, formState: { errors } } = useForm();
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const [organizacoes, setOrganizacoes] = useState([]);
   const navigate = useNavigate();
 
+  const [colaboradores, setColaboradores] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [busca, setBusca] = useState("");
+  const [erroLista, setErroLista] = useState("");
+  const [sucessoLista, setSucessoLista] = useState("");
+  const [editandoId, setEditandoId] = useState(null);
+  const [edicao, setEdicao] = useState(false);
+
 const{token, role, loading} =useContext(AuthContext);
   const simbolico = PAPEIS_SIMBOLICOS.includes(watch("papel"));
+
+  const buscarColaboradores = async () => {
+    try {
+      const response = await fetch(`${url}/auth/colaboradores`, {
+        headers: { "Authorization": token },
+      });
+      if (!response.ok) throw new Error(await lerErro(response, "Erro ao buscar colaboradores"));
+      setColaboradores(await response.json());
+    } catch (error) {
+      setErroLista(error.message);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  useEffect(() => {
+    buscarColaboradores();
+  }, []);
 
   useEffect(() => {
     const fetchOrgs = async () => {
@@ -72,27 +107,115 @@ const{token, role, loading} =useContext(AuthContext);
       }
 
       setSucesso("Funcionário cadastrado com sucesso!");
+      reset();
+      buscarColaboradores();
     } catch (error) {
       setErro(error.message);
     }
   };
 
+  const iniciarEdicao = (usuario) => {
+    setErro("");
+    setSucesso("");
+    setEditandoId(usuario.id);
+    setEdicao(true);
+    reset({
+      nome: usuario.nome,
+      documento: formatarCpf(usuario.documento),
+      contato: formatarTelefone(usuario.contato),
+      email: usuario.email,
+      papel: usuario.papel,
+      orgId: String(usuario.vinculos?.[0]?.organizacaoId ?? ""),
+      senha: "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const cancelarEdicao = () => {
+    setEditandoId(null);
+    setEdicao(false);
+    setErro("");
+    setSucesso("");
+    reset({ nome: "", documento: "", contato: "", email: "", papel: "", orgId: "", senha: "" });
+  };
+
+  const salvarEdicao = async (data) => {
+    setErro("");
+    setSucesso("");
+    try {
+      const response = await fetch(`${url}/auth/${editandoId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Authorization": token },
+        body: JSON.stringify({
+          nome: data.nome,
+          documento: data.documento,
+          contato: data.contato,
+          email: data.email,
+          papel: data.papel,
+          senhaHash: simbolico ? undefined : data.senha || undefined,
+          orgId: data.orgId ? Number(data.orgId) : undefined,
+        }),
+      });
+      if (!response.ok) throw new Error(await lerErro(response, "Erro ao editar colaborador"));
+      cancelarEdicao();
+      setSucesso("Colaborador atualizado com sucesso!");
+      buscarColaboradores();
+    } catch (error) {
+      setErro(error.message);
+    }
+  };
+
+  const excluirColaborador = async (usuario) => {
+    if (!window.confirm(`Tem certeza que deseja excluir ${usuario.nome}?`)) return;
+    setErroLista("");
+    setSucessoLista("");
+    try {
+      const response = await fetch(`${url}/auth/${usuario.id}`, {
+        method: "DELETE",
+        headers: { "Authorization": token },
+      });
+      if (!response.ok) throw new Error(await lerErro(response, "Erro ao excluir colaborador"));
+      setSucessoLista("Colaborador excluído com sucesso!");
+      buscarColaboradores();
+    } catch (error) {
+      setErroLista(error.message);
+    }
+  };
+
+  const colaboradoresFiltrados = colaboradores.filter((u) => {
+    const termo = busca.toLowerCase();
+    return (
+      u.nome.toLowerCase().includes(termo) ||
+      u.email.toLowerCase().includes(termo) ||
+      u.documento.toLowerCase().includes(termo)
+    );
+  });
+
+  const nomePapel = (papel) => PAPEIS.find((p) => p.value === papel)?.label ?? papel;
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <Card className="w-full max-w-md">
+    <div className="min-h-screen bg-gray-50 px-4 py-8">
+      <div className="max-w-7xl mx-auto space-y-6">
+      <Card>
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Cadastro de Funcionário</CardTitle>
-          <CardDescription>Cadastre um novo funcionário no sistema</CardDescription>
+          <CardTitle className="text-2xl">
+            {edicao ? "Editar Colaborador" : "Cadastro de Colaborador"}
+          </CardTitle>
+          <CardDescription>
+            {edicao
+              ? "Altere os campos abaixo e salve a edição"
+              : "Cadastre um novo colaborador no sistema"}
+          </CardDescription>
         </CardHeader>
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <CardContent className="space-y-4">
+        <form onSubmit={handleSubmit(edicao ? salvarEdicao : onSubmit)}>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {erro && (
-              <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200">
+              <div className="sm:col-span-2 bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200">
                 {erro}
               </div>
             )}
             {sucesso && (
-              <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
+              <div className="sm:col-span-2 bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
                 {sucesso}
               </div>
             )}
@@ -113,14 +236,15 @@ const{token, role, loading} =useContext(AuthContext);
             </div>
             <div className="space-y-2">
               <label htmlFor="documento" className="text-sm font-medium">
-                Documento (CPF/CNPJ)
+                CPF
               </label>
               <input
                 id="documento"
                 type="text"
+                inputMode="numeric"
                 placeholder="000.000.000-00"
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                {...register("documento", { required: "Documento é obrigatório" })}
+                {...comMascara(register("documento", { required: "Documento é obrigatório" }), formatarCpf)}
               />
               {errors.documento && (
                 <span className="text-red-500 text-xs">{errors.documento.message}</span>
@@ -133,9 +257,10 @@ const{token, role, loading} =useContext(AuthContext);
               <input
                 id="contato"
                 type="text"
+                inputMode="numeric"
                 placeholder="(00) 00000-0000"
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                {...register("contato", { required: "Contato é obrigatório" })}
+                {...comMascara(register("contato", { required: "Contato é obrigatório" }), formatarTelefone)}
               />
               {errors.contato && (
                 <span className="text-red-500 text-xs">{errors.contato.message}</span>
@@ -177,28 +302,28 @@ const{token, role, loading} =useContext(AuthContext);
               )}
             </div>
             {simbolico ? (
-              <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2">
+              <p className="self-end text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2">
                 Cargo simbólico: a pessoa fica registrada (por exemplo, como responsável de tarefas),
                 mas não tem senha nem acesso ao sistema.
               </p>
             ) : (
               <div className="space-y-2">
                 <label htmlFor="senha" className="text-sm font-medium">
-                  Senha
+                  {edicao ? "Nova senha" : "Senha"}
                 </label>
                 <input
                   id="senha"
                   type="password"
-                  placeholder="Crie uma senha"
+                  placeholder={edicao ? "Deixe em branco para manter a atual" : "Crie uma senha"}
                   className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                  {...register("senha", { required: "Senha é obrigatória" })}
+                  {...register("senha", { required: edicao ? false : "Senha é obrigatória" })}
                 />
                 {errors.senha && (
                   <span className="text-red-500 text-xs">{errors.senha.message}</span>
                 )}
               </div>
             )}
-            <div className="space-y-2">
+            <div className="space-y-2 sm:col-span-2">
               <label htmlFor="orgId" className="text-sm font-medium">
                 Organização
               </label>
@@ -220,15 +345,92 @@ const{token, role, loading} =useContext(AuthContext);
             </div>
           </CardContent>
           <CardFooter className="flex flex-col gap-3">
-            <Button  type="submit" 
-            className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"
+            <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-5 cursor-pointer px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"  type="submit"
 >
-              Cadastrar Funcionário
-            </Button>
-            
+              {edicao ? "Salvar edição" : "Cadastrar Colaborador"}
+            </button>
+            {edicao && (
+              <button className="inline-flex shrink-0 items-center justify-center border bg-clip-padding font-medium whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 hover:text-foreground h-8 gap-1.5 text-base p-5 border-black rounded-lg hover:bg-orange-300 transition-colors cursor-pointer" type="button" onClick={cancelarEdicao}>
+                Cancelar edição
+              </button>
+            )}
           </CardFooter>
         </form>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">Colaboradores cadastrados</CardTitle>
+          <CardDescription>
+            Pesquise, edite e exclua os usuários do sistema (exceto clientes)
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {erroLista && (
+            <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200">
+              {erroLista}
+            </div>
+          )}
+          {sucessoLista && (
+            <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
+              {sucessoLista}
+            </div>
+          )}
+
+          <input
+            type="text"
+            placeholder="Pesquisar por nome, e-mail ou documento..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            className={CAMPO}
+          />
+
+          {carregando ? (
+            <p className="text-sm text-gray-500">Carregando colaboradores...</p>
+          ) : colaboradoresFiltrados.length === 0 ? (
+            <p className="text-sm text-gray-500">Nenhum colaborador encontrado.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-gray-200">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
+                    <th className="px-4 py-3">Nome</th>
+                    <th className="px-4 py-3">E-mail</th>
+                    <th className="px-4 py-3">Documento</th>
+                    <th className="px-4 py-3">Contato</th>
+                    <th className="px-4 py-3">Papel</th>
+                    <th className="px-4 py-3">Organização</th>
+                    <th className="px-4 py-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 bg-white">
+                  {colaboradoresFiltrados.map((u) => (
+                    <tr key={u.id} >
+                      <td className="px-4 py-3">{u.nome}</td>
+                      <td className="px-4 py-3">{u.email}</td>
+                      <td className="px-4 py-3">{u.documento}</td>
+                      <td className="px-4 py-3">{u.contato || "—"}</td>
+                      <td className="px-4 py-3">{nomePapel(u.papel)}</td>
+                      <td className="px-4 py-3">{u.vinculos?.[0]?.organizacao?.nome ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-2">
+                          <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-2xl border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted cursor-pointer hover:text-foreground h-7 gap-1 px-3" onClick={() => iniciarEdicao(u)}>
+                            Editar
+                          </button>
+                          <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 cursor-pointer focus-visible:ring-destructive/20 h-7 gap-1 px-3" onClick={() => excluirColaborador(u)}>
+                            Excluir
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      </div>
     </div>
   );
 }

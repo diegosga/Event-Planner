@@ -6,8 +6,6 @@ import { useCandidatosResponsavel } from "#hooks/useCandidatosResponsavel.js";
 import { ComprovanteUpload } from "./ComprovanteUpload";
 
 const COMPROVANTES_BUCKET = "Comprovantes";
-// Tipo do Documento criado para os arquivos enviados nas tarefas — é por ele
-// que a página de Documentos agrupa em "Evidências de tarefas".
 const TIPO_EVIDENCIA_TAREFA = "Evidencia de tarefa";
 
 const STATUS_TAREFA_LABELS = {
@@ -19,17 +17,11 @@ const STATUS_TAREFA_LABELS = {
 
 
 
-// Uma tarefa "depende" do usuário logado se ele é o responsável por ela.
-// Administrador acompanha o processo inteiro, então para eles
-// destacamos qualquer tarefa já atribuída a alguém (não só as próprias).
 function dependeDoUsuario(tarefa, role, userId) {
   if (role === "ADMINISTRADOR") return Boolean(tarefa.responsavelId);
   return tarefa.responsavelId === userId;
 }
 
-// Campos de uma tarefa (descrição, responsável, datas, prioridade,
-// observação), usados tanto para editar uma tarefa existente quanto para
-// criar uma nova — mesma forma dos dois lados para não duplicar layout.
 function CamposTarefa({ valores, onChange, candidatos }) {
   const set = (campo) => (e) => onChange({ ...valores, [campo]: e.target.value });
   return (
@@ -100,15 +92,10 @@ function CamposTarefa({ valores, onChange, candidatos }) {
   );
 }
 
-// Responsáveis com cargo simbólico (Funcionário) não entram no
-// sistema, então o administrador dá segmento às tarefas em nome deles.
 function podeAgirNaTarefa(tarefa, role, userId, canEdit) {
   return canEdit && (tarefa.responsavelId === userId || (role === "ADMINISTRADOR" && Boolean(tarefa.responsavelId)));
 }
 
-// `alteracao` ({ status?, arquivo?, campos? }) é o que foi mudado nesta
-// tarefa e ainda não foi salvo — fica no CronogramaView, que salva todas de
-// uma vez. Enquanto houver `campos`, a tarefa aparece em modo de edição.
 function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma, candidatos, documentos, alteracao, onAlterar, salvandoStatus, onAtualizada }) {
   const campos = alteracao?.campos;
   const editando = Boolean(campos);
@@ -116,8 +103,6 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
   const comprovanteArquivo = alteracao?.arquivo ?? null;
   const destacada = dependeDoUsuario(tarefa, role, userId);
   const podeAgir = podeAgirNaTarefa(tarefa, role, userId, canEdit);
-  // Mesma regra de visibilidade da lista de comprovantes: admin
-  // veem tudo, os demais só o que eles próprios enviaram.
   const veTodosComprovantes = role === "ADMINISTRADOR";
   const comprovantes = (documentos ?? []).filter(
     (d) => d.tarefaId === tarefa.id && d.tipo === TIPO_EVIDENCIA_TAREFA && (veTodosComprovantes || d.enviadoPorId === userId)
@@ -142,8 +127,6 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
     onAtualizada?.();
   };
 
-  // Só o administrador exclui documentos (de qualquer autor) — o backend
-  // valida o mesmo, aqui só decide se o botão aparece.
   const podeRemoverComprovante = () => role === "ADMINISTRADOR";
 
   const removerComprovante = async (doc) => {
@@ -152,9 +135,6 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
     onAtualizada?.();
   };
 
-  // Selecionar o arquivo só guarda ele localmente — o upload de fato (e a
-  // criação do Documento) só acontece no "Salvar status" do cronograma, para
-  // que o comprovante vá junto da mesma ação.
   const selecionarComprovante = async (file) => {
     onAlterar({ arquivo: file });
   };
@@ -301,18 +281,11 @@ const CAMPOS_TAREFA_VAZIOS = {
   observacao: "",
 };
 
-// Formulário de novas tarefas, usado pelo administrador para acrescentar
-// itens ao cronograma (mesmos campos de CamposTarefa/TarefaItem). "Adicionar
-// tarefa" só coloca a tarefa num array local; "Salvar tarefas" envia o array
-// inteiro de uma vez (POST /tarefas/many). Sem `cronogramaId` (evento ainda
-// sem cronograma), cria o Cronograma do `eventoId` antes de salvar.
 export function NovaTarefaForm({ cronogramaId, eventoId, token, candidatos, onCriada, onCancelar }) {
   const [campos, setCampos] = useState(CAMPOS_TAREFA_VAZIOS);
   const [tarefas, setTarefas] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
-  // Guarda o cronograma criado aqui para que, se as tarefas falharem, uma nova
-  // tentativa não crie um segundo cronograma.
   const [cronogramaCriadoId, setCronogramaCriadoId] = useState(null);
 
   const adicionar = () => {
@@ -444,16 +417,6 @@ export function NovaTarefaForm({ cronogramaId, eventoId, token, candidatos, onCr
   );
 }
 
-// Visualização do cronograma do evento (Cronograma + Tarefa[] no schema —
-// não existe uma tabela de "etapas" separada, então cada Tarefa é
-// apresentada como um item da lista, na ordem em que foi criada).
-//
-// `canEdit` controla se o responsável pode dar progresso na própria tarefa
-// (só faz sentido durante EM_EXECUCAO). `podeEditarCronograma` controla se o
-// administrador pode editar a estrutura do cronograma (editar,
-// remover e adicionar tarefas) — liberado em qualquer fase de execução
-// (CONTRATADO, EM_PLANEJAMENTO, EM_EXECUCAO), já que planejar/ajustar o
-// cronograma não deveria esperar o evento estar em execução.
 export function CronogramaView({
   cronograma,
   role,
@@ -467,7 +430,6 @@ export function CronogramaView({
 }) {
   const candidatos = useCandidatosResponsavel(token, podeEditarCronograma);
   const [adicionando, setAdicionando] = useState(false);
-  // { [tarefaId]: { status?, arquivo?, campos? } } — alterações ainda não salvas.
   const [alteracoes, setAlteracoes] = useState({});
   const [salvandoStatus, setSalvandoStatus] = useState(false);
   const [erroStatus, setErroStatus] = useState("");

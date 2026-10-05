@@ -112,9 +112,6 @@ export class EventosService {
         return eventos;
     }
 
-    // clienteId -> usado pelo Cliente (só os próprios eventos).
-    // participanteUsuarioId -> usado por Fornecedor/Funcionário (só eventos em que participam).
-    // Sem filtros -> usado por Administrador (todos os eventos).
     async findAll(filtros: FiltrosEventos = {}) {
         const perm = this.casl.ability;
         if(!perm.can("read","Evento")){
@@ -139,9 +136,6 @@ export class EventosService {
         if(!perm.can("read","Evento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        // O histórico do evento só é visível para quem trabalha na
-        // organização proprietária da plataforma — os demais recebem o
-        // evento sem esse campo.
         const podeVerHistorico = await usuarioPertenceAOrganizacaoProprietaria(this.prisma, this.casl.usuario);
         const evento = await this.prisma.evento.findUnique({
             where: { id },

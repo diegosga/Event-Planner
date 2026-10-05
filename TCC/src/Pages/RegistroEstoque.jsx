@@ -1,7 +1,6 @@
 import { useForm } from "react-hook-form";
 import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "../components/ui/button";
 import {
   Card,
   CardHeader,
@@ -476,22 +475,20 @@ export function RegistroEstoque() {
               </div>
 
               <div className="flex flex-col items-center ">
-                <Button type="submit" 
-                className="mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors"disabled={uploading}>
+                <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 mt-5 px-8 py-6 text-xl font-semibold text-amber-700 bg-amber-100 border border-black rounded-lg hover:bg-orange-300 transition-colors" type="submit"disabled={uploading}>
                   {uploading
                     ? "Salvando..."
                     : editando
                     ? "Salvar Alterações"
                     : "Registrar Item"}
-                </Button>
+                </button>
                 {editando && (
-                  <Button
+                  <button className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                     type="button"
                     onClick={cancelarEdicao}
-                    className="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                   >
                     Cancelar
-                  </Button>
+                  </button>
                 )}
               </div>
             </form>
@@ -563,21 +560,16 @@ export function RegistroEstoque() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
-                            <Button
-                              size="sm"
-                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => iniciarEdicao(item)}
                             >
                               Editar
-                            </Button>
-                            <Button
-                              size="sm"
-                              className="px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
-                              variant="destructive"
+                            </button>
+                            <button type="button" className="inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => excluirItem(item.id)}
                             >
                               Excluir
-                            </Button>
+                            </button>
                           </div>
                         </td>
                       </tr>

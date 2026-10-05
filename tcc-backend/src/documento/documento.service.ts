@@ -25,9 +25,6 @@ export class DocumentoService {
         return this.prisma.documento.findMany();
     }
 
-    // Hub de documentos, acessível só por Administrador e Cliente.
-    // ADMINISTRADOR -> todos os documentos.
-    // CLIENTE -> os que enviou + os com visibilidade CLIENTE dos próprios eventos.
     async findVisiveis() {
         const perm = this.casl.ability;
         const usuario = this.casl.usuario;

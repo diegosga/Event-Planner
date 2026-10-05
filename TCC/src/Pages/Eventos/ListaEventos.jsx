@@ -3,12 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
-import { Button } from "../../components/ui/button";
 
-// Cada cargo enxerga um recorte diferente da lista de eventos:
-// - CLIENTE: só os próprios eventos (filtro pelo id do JWT).
-// - FORNECEDOR: só eventos em que participam.
-// - ADMINISTRADOR: todos os eventos do sistema.
 function construirQuery(role, userId) {
   if (role === "CLIENTE") return `?clienteId=${userId}`;
   if (role === "FORNECEDOR") return `?participanteUsuarioId=${userId}`;
@@ -29,8 +24,6 @@ export function ListaEventos() {
   useEffect(() => {
     if (!role || !userId) return;
     setCarregando(true);
-    // Chamada real: GET /eventos (com filtro por clienteId ou
-    // participanteUsuarioId, conforme o cargo do usuário logado).
     apiFetch(`/eventos${construirQuery(role, userId)}`, { token })
       .then((data) => setEventos(Array.isArray(data) ? data : []))
       .catch((e) => setErro(e.message || "Erro ao buscar eventos"))
@@ -77,13 +70,12 @@ export function ListaEventos() {
           <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
             <p className="text-gray-500">Sem eventos no momento</p>
             {role === "CLIENTE" && (
-              <Button
+              <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 px-3 bg-amber-600 text-white hover:bg-amber-700"
                 type="button"
                 onClick={() => navigate("/encomendar-evento")}
-                className="bg-amber-600 text-white hover:bg-amber-700"
               >
                 Encomendar evento
-              </Button>
+              </button>
             )}
           </div>
         ) : (

@@ -8,7 +8,6 @@ export class UsuarioResponseDto {
   @IsString()
   nome!: string;
 
-  // Opcional só para cargos simbólicos (FUNCIONARIO), que não fazem login.
   @IsString()
   @IsOptional()
   senhaHash?: string;

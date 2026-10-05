@@ -1,10 +1,10 @@
 import { useForm } from "react-hook-form";
 import { useState,useEffect,useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button } from "../../components/ui/button";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../../components/ui/card";
 import { jwtDecode } from "jwt-decode";
+import { comMascara, formatarCpf, formatarTelefone } from "#lib/mascaras.js";
 const url = "http://localhost:3000";
 
 export function CadastroCliente() {
@@ -135,14 +135,15 @@ useEffect(()=>{
             </div>
             <div className="space-y-2">
               <label htmlFor="documento" className="text-sm font-medium">
-                Documento (CPF/CNPJ)
+                CPF
               </label>
               <input
                 id="documento"
                 type="text"
+                inputMode="numeric"
                 placeholder="000.000.000-00"
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                {...register("documento", { required: "Documento é obrigatório" })}
+                {...comMascara(register("documento", { required: "Documento é obrigatório" }), formatarCpf)}
               />
               {errors.documento && (
                 <span className="text-red-500 text-xs">{errors.documento.message}</span>
@@ -155,9 +156,10 @@ useEffect(()=>{
               <input
                 id="contato"
                 type="text"
+                inputMode="numeric"
                 placeholder="(00) 00000-0000"
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                {...register("contato", { required: "Contato é obrigatório" })}
+                {...comMascara(register("contato", { required: "Contato é obrigatório" }), formatarTelefone)}
               />
               {errors.contato && (
                 <span className="text-red-500 text-xs">{errors.contato.message}</span>
@@ -195,9 +197,9 @@ useEffect(()=>{
             </div>
           </CardContent>
           <CardFooter className="flex flex-col gap-3">
-            <Button type="submit" className="w-full">
+            <button className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/80 h-8 gap-1.5 px-3 w-full" type="submit">
               Cadastrar
-            </Button>
+            </button>
             <div className="text-sm text-gray-500">
               Já tem uma conta?{" "}
               <Link to="/" className="text-amber-600 hover:underline">
