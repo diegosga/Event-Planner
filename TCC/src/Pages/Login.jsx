@@ -5,6 +5,7 @@ import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import {jwtDecode} from "jwt-decode";
 import logo from "../assets/logo.png";
+import { extrairMensagem } from "#lib/api.js";
 const url = "http://localhost:3000";
 
 export function Login() {
@@ -56,12 +57,11 @@ export function Login() {
         }),
       });
       const text = await response.text();
-      const result = text ? JSON.parse(text) : {};
 
       if (!response.ok) {
-        
-        throw new Error(response.message || "Credenciais inválidas");
+        throw new Error(extrairMensagem(text, "Credenciais inválidas"));
       }
+      const result = text ? JSON.parse(text) : {};
       if (!result.token) {
       throw new Error("Resposta da API não contém o token JWT.");
     }

@@ -35,6 +35,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('create', 'Evento');
         can('read', 'Evento');
         can('update', 'Evento');
+        can('delete', 'Evento');
         
         can('manage', 'ItemEstoque');
         can('manage', 'Servico');
@@ -43,9 +44,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('manage', 'Tarefa');
         
         can('read', 'HistoricoEvento');
-        can('read', 'Documento');
-        can('create', 'Documento');
-        can('delete', 'Documento');
+        can('manage', 'Documento');
         can('manage', 'Pagamento');
         can('read', 'ParticipanteEvento');
         can('create', 'ParticipanteEvento');
@@ -58,6 +57,7 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('create', 'Evento');
     can('read', 'Evento');
     can('update', 'Evento');
+    can('delete', 'Evento');
 
     can('manage', 'ItemEvento');
 
@@ -79,11 +79,8 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
 
   FORNECEDOR(user, { can }) {
     can('read', 'Organizacao');
-    can('read', 'Evento');
-    can('update', 'Evento');
     can('manage', 'Servico');
     can('manage', 'ItemEstoque');
-
     can('read', 'ItemEvento');
   },
 

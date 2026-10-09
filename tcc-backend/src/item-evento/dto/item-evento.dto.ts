@@ -29,8 +29,9 @@ export class CreateItemEventoDto {
     @Min(0)
     quantidade!: number;
 
+    @IsOptional()
     @IsString()
-    unidade!: string;
+    unidade?: string;
 
     @Type(() => Number)
     @IsNumber({ maxDecimalPlaces: 2 })

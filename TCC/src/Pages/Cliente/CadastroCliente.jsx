@@ -5,6 +5,7 @@ import { AuthContext } from "#hooks/useAuth.jsx";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../../components/ui/card";
 import { jwtDecode } from "jwt-decode";
 import { comMascara, formatarCpf, formatarTelefone } from "#lib/mascaras.js";
+import { extrairMensagem, lerMensagemErro } from "#lib/api.js";
 const url = "http://localhost:3000";
 
 export function CadastroCliente() {
@@ -39,12 +40,11 @@ export function CadastroCliente() {
         }),
       });
       const text = await response.text();
-      const result = text ? JSON.parse(text) : {};
 
       if (!response.ok) {
-        
-        throw new Error(response.message || "Credenciais inválidas");
+        throw new Error(extrairMensagem(text, "Credenciais inválidas"));
       }
+      const result = text ? JSON.parse(text) : {};
       if (!result.token) {
       throw new Error("Resposta da API não contém o token JWT.");
     }
@@ -88,11 +88,11 @@ useEffect(()=>{
         }),
       });
 
-      await login(data.email, data.senha)
-
       if (!response.ok) {
-        throw new Error(result.message || text || "Erro ao cadastrar");
+        throw new Error(await lerMensagemErro(response, "Erro ao cadastrar"));
       }
+
+      await login(data.email, data.senha)
 
     } catch (error) {
       setErro(error.message);

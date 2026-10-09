@@ -14,10 +14,6 @@ enum PapelUsuario {
   FUNCIONARIO
 }
 
-enum StatusVinculo {
-  ATIVO
-  SUSPENSO
-}
 
 enum StatusEvento {
   RASCUNHO
@@ -69,7 +65,7 @@ model Usuario {
   vinculos             UsuarioOrganizacao[]
   eventosDoCliente   Evento[]               @relation("ClienteDoEvento")
   participantes        ParticipanteEvento[]
-  responsaveisTarefas  Tarefa[]               @relation("ResponsavelDaTarefa")
+  responsaveisTarefas  Tarefa[]               @relation("ResponsaveisDaTarefa")
   documentos   Documento[]            @relation("AutorDoDocumento")
   alteracoesEvento     HistoricoEvento[]      @relation("AutorDoHistorico")
   pagamentosRegistrados Pagamento[]           @relation("RegistradoPor")
@@ -101,7 +97,6 @@ model UsuarioOrganizacao {
   id             Int              @id @default(autoincrement())
   usuarioId      Int
   organizacaoId  Int
-  status         StatusVinculo    
   cadastradoEm       String          
 
   usuario        Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
@@ -154,7 +149,8 @@ model ParticipanteEvento {
   eventoId       Int
   usuarioId      Int?
   organizacaoId  Int?
-  ativo          Boolean       @default(true)
+  Nome           String?
+  Cargo         String?
   criadoEm       String
 
   evento         Evento        @relation(fields: [eventoId], references: [id], onDelete: Cascade)
@@ -192,6 +188,8 @@ model Servico {
   precoBase      Float
   tipo           String
   porPessoa      Boolean
+  vaiEscolherQtd Boolean @default(false)
+  unidade        String?
   fotoUrl        String?
   criadoEm       String        
   atualizadoEm   String        
@@ -252,7 +250,7 @@ model ItemEvento {
   nome                 String?
   descricao            String
   quantidade           Int             
-  unidade              String
+  unidade              String?
   precoUnitario        Float
   total                Float @default(0.00)
   criadoEm             String
@@ -283,7 +281,6 @@ model Tarefa {
   id                    Int          @id @default(autoincrement())
   cronogramaId          Int
   descricao                  String
-  responsavelId         Int?
   dataInicio            String?    
   prazoFinal            String?    
   status                StatusTarefa @default(PENDENTE)
@@ -293,11 +290,12 @@ model Tarefa {
   concluidaEm           String?
 
   cronograma            Cronograma   @relation(fields: [cronogramaId], references: [id], onDelete: Cascade)
-  responsavel           Usuario?     @relation("ResponsavelDaTarefa", fields: [responsavelId], references: [id])
+  responsaveis          Usuario[]    @relation("ResponsaveisDaTarefa")
+  // "Nome — Cargo" de responsáveis excluídos do sistema, mantidos apenas em tarefas concluídas
+  responsaveisExcluidos String[]     @default([])
   documentos            Documento[]
 
   @@index([cronogramaId])
-  @@index([responsavelId])
   @@index([prazoFinal])
   @@map("tarefas")
 }

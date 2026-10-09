@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { jwtDecode } from "jwt-decode";
 import dayjs from "dayjs";
+import { ShoppingBag } from "lucide-react";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import {
   Card,
@@ -22,6 +23,7 @@ import fotoSalao1 from "../../assets/fotos/salao-para-casamento.jpg";
 import fotoSalao2 from "../../assets/fotos/images.jpg";
 import fotoSalao3 from "../../assets/fotos/6-1024x640.webp";
 import fotoFallback from "../../assets/fotos/salao-para-casamento.jpg";
+import { lerMensagemErro } from "#lib/api.js";
 
 const FOTOS_CASA_EVENTOS = [
   { src: fotoSalao1, alt: "Salão principal decorado para casamento", legenda: "Salão Principal" },
@@ -104,6 +106,9 @@ export function CriarEvento() {
 
 
   const formaPagamento = watch("formaPagamento");
+  const qtdParcelas = Number(watch("parcelas")) || 0;
+  const formaPagamentoLabel =
+    FORMAS_PAGAMENTO.find((f) => f.value === formaPagamento)?.label ?? "—";
 
   const visualizarContratoEmNovaAba = (html) => {
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -112,6 +117,28 @@ export function CriarEvento() {
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
   };
 
+
+  const resumoFixoRef = useRef(null);
+  const blurResumoRef = useRef(null);
+
+  // Estende o blur até o fim do header da aplicação quando o resumo fixo passa por cima dele
+  useEffect(() => {
+    const ajustarBlur = () => {
+      const resumo = resumoFixoRef.current;
+      const blur = blurResumoRef.current;
+      if (!resumo || !blur) return;
+      const fimHeaderApp = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+      const excedente = Math.max(0, fimHeaderApp - resumo.getBoundingClientRect().bottom);
+      blur.style.bottom = `-${excedente}px`;
+    };
+    ajustarBlur();
+    window.addEventListener("scroll", ajustarBlur, { passive: true });
+    window.addEventListener("resize", ajustarBlur);
+    return () => {
+      window.removeEventListener("scroll", ajustarBlur);
+      window.removeEventListener("resize", ajustarBlur);
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(
@@ -130,7 +157,7 @@ export function CriarEvento() {
         const response = await fetch(`${API_URL}/servicos`, {
           headers: token ? { Authorization: token } : {},
         });
-        if (!response.ok) throw new Error("Erro ao buscar serviços");
+        if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao buscar serviços"));
         const data = await response.json();
         setServicos(Array.isArray(data) ? data : []);
       } catch (e) {
@@ -149,7 +176,7 @@ export function CriarEvento() {
     const novo = { ...base };
     for (const s of aluguel) {
       if (!novo[s.id]) {
-        novo[s.id] = { servico: s, quantidade: 1, descricao: "" };
+        novo[s.id] = { servico: s, quantidade: 1, unidade: unidadePara(s), descricao: "" };
         mudou = true;
       }
     }
@@ -185,8 +212,8 @@ export function CriarEvento() {
     return () => obs.disconnect();
   }, [carregandoServicos, servicos.length]);
 
-  const unidadePara = (servico, quantidade) =>
-    quantidade>1 ? "un" : servico.porPessoa ? "por pessoa" : " ";
+  const unidadePara = (servico) =>
+    servico.porPessoa ? "por pessoa" : servico.vaiEscolherQtd ? servico.unidade || "" : "";
 
   const toggleServico = (servico) => {
     if (ehAluguelDoEspaco(servico)) return;
@@ -201,7 +228,7 @@ export function CriarEvento() {
         [servico.id]: {
           servico,
           quantidade: 1,
-          unidade: unidadePara(servico, 1),
+          unidade: unidadePara(servico),
           descricao: "",
         },
       };
@@ -214,9 +241,6 @@ export function CriarEvento() {
       [id]: {
         ...prev[id],
         [campo]: valor,
-        ...(campo === "quantidade"
-          ? { unidade: unidadePara(prev[id].servico, Number(valor)) }
-          : {}),
       },
     }));
   };
@@ -225,7 +249,7 @@ export function CriarEvento() {
     () =>
       Object.values(selecionados).map(({ servico, quantidade, unidade, descricao }) => {
         const isAluguel = servico.tipo === "Aluguel";
-        const qtd = isAluguel ? 1 : Math.max(0, Number(quantidade) || 0);
+        const qtd = isAluguel || !servico.vaiEscolherQtd ? 1 : Math.max(0, Number(quantidade) || 0);
         const precoUnitario = Number(servico.precoBase) || 0;
         const multiplicador = isAluguel ? 1 : servico.porPessoa ? Math.max(0, qtdConvidados) : 1;
         const valorTotal = precoUnitario * qtd * multiplicador;
@@ -236,7 +260,8 @@ export function CriarEvento() {
           nome:servico.nome,
           descricao: descricao?.trim() ?? "",
           quantidade: qtd,
-          unidade: isAluguel ? "Aluguel" : unidade,
+          unidade,
+          vaiEscolherQtd: servico.vaiEscolherQtd,
           precoUnitario,
           valorTotal,
         };
@@ -301,8 +326,7 @@ export function CriarEvento() {
 
       });
       if (!user.ok) {
-        const text = await user.text();
-        throw new Error(text || "Erro ao buscar informações do cliente");
+        throw new Error(await lerMensagemErro(user, "Erro ao buscar informações do cliente"));
       }
       const userData = await user.json();
 
@@ -365,8 +389,7 @@ export function CriarEvento() {
         body: JSON.stringify(eventoPayload),
       });
       if (!respEvento.ok) {
-        const text = await respEvento.text();
-        throw new Error(text || "Erro ao criar o evento");
+        throw new Error(await lerMensagemErro(respEvento, "Erro ao criar o evento"));
       }
       
 
@@ -386,8 +409,7 @@ export function CriarEvento() {
             body: JSON.stringify({ ...item, eventoId }),
           });
           if (!resp.ok) {
-            const text = await resp.text();
-            throw new Error(text || `Erro ao vincular o item "${item.descricao}"`);
+            throw new Error(await lerMensagemErro(resp, `Erro ao vincular o item "${item.descricao}"`));
           }
           return resp.json();
         })
@@ -420,11 +442,10 @@ export function CriarEvento() {
         body: JSON.stringify(pagamentosPayload),
       });
       if (!respPagamento.ok) {
-        const text = await respPagamento.text();
-        throw new Error(text || "Erro ao registrar a forma de pagamento");
+        throw new Error(await lerMensagemErro(respPagamento, "Erro ao registrar a forma de pagamento"));
       }
 
-      setSucesso(`Evento #${eventoId} criado com sucesso! Contrato e forma de pagamento registrados.`);
+      setSucesso(`Evento encomendado com sucesso! Contrato e forma de pagamento registrados. Caso haja mais pendencias vá à pagina de "Acompanhar meus eventos"`);
       reset();
       setSelecionados(garantirAluguelSelecionado({}));
     } catch (e) {
@@ -436,30 +457,53 @@ export function CriarEvento() {
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8 overflow-x-clip">
-      <div className="max-w-5xl mx-auto mb-4 sticky top-2 z-20">
+      <div ref={resumoFixoRef} className="w-fit max-w-full mx-auto mb-4 sticky top-2 z-20">
         <div
+          ref={blurResumoRef}
           aria-hidden="true"
           className="pointer-events-none absolute -top-2 bottom-0 left-1/2 -z-10 w-screen -translate-x-1/2 backdrop-blur-sm"
         />
-        <div className="flex flex-wrap items-center sticky justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-4 shadow-lg text-white backdrop-blur-md">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-amber-100">
-              Valor proposto
-            </p>
-            <p className="text-3xl font-extrabold">
-              R$ {valorProposto.toFixed(2)}
-            </p>
-            <p className="text-xs text-amber-100">
-              {itensCalculados.length === 0
-                ? "Nenhum serviço selecionado"
-                : `${itensCalculados.length} ${
-                    itensCalculados.length === 1 ? "serviço" : "serviços"
-                  } selecionado(s)${
-                    qtdConvidados > 0 ? ` · ${qtdConvidados} convidados` : ""
-                  }`}
-            </p>
+        <div className="flex flex-wrap items-center sticky justify-between gap-6 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-3 shadow-lg text-white backdrop-blur-md">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-amber-100">
+                Valor proposto
+              </p>
+              <p className="text-3xl font-extrabold">
+                R$ {valorProposto.toFixed(2)}
+              </p>
+            </div>
+            <div className="border-l border-amber-300/60 pl-6">
+              <p className="text-xs uppercase tracking-widest text-amber-100">
+                Quantidade de convidados
+              </p>
+              <p className="text-amber-100">
+                <span className="text-3xl font-extrabold text-white">{qtdConvidados || 0}</span>{" "}
+                pessoas
+              </p>
+            </div>
+            <div className="border-l border-amber-300/60 pl-6">
+              <p className="text-xs uppercase tracking-widest text-amber-100">
+                Forma de pagamento
+              </p>
+              <p className="text-amber-100">
+                <span className="text-3xl font-extrabold text-white">{formaPagamentoLabel}</span>{" "}
+                em <span className="text-3xl font-extrabold text-white">{qtdParcelas}x</span>
+              </p>
+            </div>
           </div>
-          
+          <div
+            className="relative ml-auto mr-2"
+            title={`${itensCalculados.length} serviço(s) selecionado(s)`}
+          >
+            <ShoppingBag className="h-9 w-9" aria-hidden="true" />
+            <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-amber-600 shadow">
+              {itensCalculados.length}
+            </span>
+            <span className="sr-only">
+              {itensCalculados.length} serviço(s) selecionado(s)
+            </span>
+          </div>
         </div>
       </div>
 
@@ -757,7 +801,7 @@ export function CriarEvento() {
                   const calc = itensCalculados.find((i) => i.servicoId === s.id);
                   const foto = s.fotoUrl || fotoFallback;
                   
-                  const semQtdUnidade = s.porPessoa || s.tipo === "Aluguel" || !s.controlaEstoque;
+                  const semQtdUnidade = !s.vaiEscolherQtd || s.tipo === "Aluguel";
                   const isAluguel = ehAluguelDoEspaco(s);
                   return (
                     <div
@@ -844,15 +888,11 @@ export function CriarEvento() {
                               Unidade
                             </span>)
                             }
-                            <input
-                              type={semQtdUnidade?"hidden":"text"}
-                              disabled={!sel}
-                              value={sel?.unidade ?? "un"}
-                              onChange={(e) =>
-                                atualizarItem(s.id, "unidade", e.target.value)
-                              }
-                              className="w-full rounded-lg border border-gray-300 p-2 text-sm disabled:bg-gray-100"
-                            />
+                            {!semQtdUnidade && (
+                              <p className="w-full rounded-lg border border-gray-200 bg-gray-50 p-2 text-sm text-slate-600">
+                                {s.unidade}
+                              </p>
+                            )}
                           </div>
                         </div>
 

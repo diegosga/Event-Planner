@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { comMascara, formatarCpf, formatarTelefone } from "#lib/mascaras.js";
+import { lerMensagemErro } from "#lib/api.js";
 const url = "http://localhost:3000";
 
 const PAPEIS = [
@@ -15,15 +16,6 @@ const PAPEIS = [
 const PAPEIS_SIMBOLICOS = ["FUNCIONARIO"];
 
 const CAMPO = "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white";
-
-const lerErro = async (response, padrao) => {
-  const text = await response.text();
-  try {
-    return JSON.parse(text).message || padrao;
-  } catch {
-    return text || padrao;
-  }
-};
 
 export function CadastroFuncionario() {
   const { register, handleSubmit, watch, reset, formState: { errors } } = useForm();
@@ -48,7 +40,7 @@ const{token, role, loading} =useContext(AuthContext);
       const response = await fetch(`${url}/auth/colaboradores`, {
         headers: { "Authorization": token },
       });
-      if (!response.ok) throw new Error(await lerErro(response, "Erro ao buscar colaboradores"));
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao buscar colaboradores"));
       setColaboradores(await response.json());
     } catch (error) {
       setErroLista(error.message);
@@ -97,13 +89,11 @@ const{token, role, loading} =useContext(AuthContext);
           senhaHash: simbolico ? undefined : data.senha,
           papel: data.papel,
           orgId: Number(data.orgId),
-          status: "ATIVO"
         }),
       });
 
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao cadastrar funcionário");
+        throw new Error(await lerMensagemErro(response, "Erro ao cadastrar funcionário"));
       }
 
       setSucesso("Funcionário cadastrado com sucesso!");
@@ -156,7 +146,7 @@ const{token, role, loading} =useContext(AuthContext);
           orgId: data.orgId ? Number(data.orgId) : undefined,
         }),
       });
-      if (!response.ok) throw new Error(await lerErro(response, "Erro ao editar colaborador"));
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao editar colaborador"));
       cancelarEdicao();
       setSucesso("Colaborador atualizado com sucesso!");
       buscarColaboradores();
@@ -174,7 +164,7 @@ const{token, role, loading} =useContext(AuthContext);
         method: "DELETE",
         headers: { "Authorization": token },
       });
-      if (!response.ok) throw new Error(await lerErro(response, "Erro ao excluir colaborador"));
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao excluir colaborador"));
       setSucessoLista("Colaborador excluído com sucesso!");
       buscarColaboradores();
     } catch (error) {
@@ -414,10 +404,10 @@ const{token, role, loading} =useContext(AuthContext);
                       <td className="px-4 py-3">{u.vinculos?.[0]?.organizacao?.nome ?? "—"}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
-                          <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-2xl border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted cursor-pointer hover:text-foreground h-7 gap-1 px-3" onClick={() => iniciarEdicao(u)}>
+                          <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-lg border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted cursor-pointer hover:text-foreground h-7 gap-1 px-3" onClick={() => iniciarEdicao(u)}>
                             Editar
                           </button>
-                          <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 cursor-pointer focus-visible:ring-destructive/20 h-7 gap-1 px-3" onClick={() => excluirColaborador(u)}>
+                          <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-lg text-red-600 border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-destructive/40 focus-visible:ring-3 focus-visible:ring-destructive/20 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted cursor-pointer text-destructive h-7 gap-1 px-3" onClick={() => excluirColaborador(u)}>
                             Excluir
                           </button>
                         </div>

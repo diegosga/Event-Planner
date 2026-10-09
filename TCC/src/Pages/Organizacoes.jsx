@@ -6,6 +6,7 @@ import {jwtDecode} from "jwt-decode";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import dayjs from "dayjs";
 import { comMascara, formatarCnpj, formatarTelefone } from "#lib/mascaras.js";
+import { lerMensagemErro } from "#lib/api.js";
 const url = "http://localhost:3000";
 
 
@@ -61,8 +62,7 @@ export function Organizacoes() {
         }),
       });
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao criar organização");
+        throw new Error(await lerMensagemErro(response, "Erro ao criar organização"));
       }
       setSucesso("Organização criada com sucesso!");
       reset({ nome: "", documento: "" , contato:""});
@@ -101,8 +101,7 @@ export function Organizacoes() {
 
       });
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao editar organização");
+        throw new Error(await lerMensagemErro(response, "Erro ao editar organização"));
       }
       setSucesso("Organização atualizada com sucesso!");
       cancelarEdicao();
@@ -122,8 +121,7 @@ export function Organizacoes() {
         method: "DELETE",
       });
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao excluir organização");
+        throw new Error(await lerMensagemErro(response, "Erro ao excluir organização"));
       }
       setSucesso("Organização excluída com sucesso!");
       if (editandoId === id) cancelarEdicao();
@@ -294,12 +292,12 @@ export function Organizacoes() {
                         <td className="px-4 py-3">{org.contato}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
-                            <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-2xl border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted hover:text-foreground h-7 gap-1 px-3 cursor-pointer"
+                            <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-lg border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted hover:text-foreground h-7 gap-1 px-3 cursor-pointer"
                               onClick={() => iniciarEdicao(org)}
                             >
                               Editar
                             </button>
-                            <button type="button" className="inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-3 cursor-pointer"
+                            <button type="button" className="text-red-600 inline-flex shrink-0 items-center justify-center rounded-lg border bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-destructive/40 focus-visible:ring-3 focus-visible:ring-destructive/20 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 border-border bg-background hover:bg-muted text-destructive h-7 gap-1 px-3 cursor-pointer"
                               onClick={() => excluirOrganizacao(org.id)}
                             >
                               Excluir

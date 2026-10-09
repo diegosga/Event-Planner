@@ -99,8 +99,7 @@ export class AuthService {
 
   async atualizarColaborador(id: number, dto: UsuarioResponseDto, orgId?: number) {
     const atual = await this.prisma.usuario.findUnique({ where: { id }, include: { vinculos: true } });
-    if (!atual || atual.papel === 'CLIENTE') throw new NotFoundException("Colaborador não encontrado");
-    if (dto.papel === 'CLIENTE') throw new BadRequestException("Um colaborador não pode virar cliente");
+    if (!atual) throw new NotFoundException("Colaborador não encontrado");
 
     if (dto.email && dto.email !== atual.email && await this.findUser(dto.email))
       throw new ConflictException("Já existe um usuário com esse e-mail");
@@ -136,7 +135,7 @@ export class AuthService {
           await tx.usuarioOrganizacao.update({ where: { id: principal.id }, data: { organizacaoId: orgId } });
         else
           await tx.usuarioOrganizacao.create({
-            data: { usuarioId: id, organizacaoId: orgId, status: 'ATIVO', cadastradoEm: agora },
+            data: { usuarioId: id, organizacaoId: orgId, cadastradoEm: agora },
           });
       }
 
@@ -150,7 +149,7 @@ export class AuthService {
 
   async findByOrganizacao(organizacaoId: number) {
     const vinculos = await this.prisma.usuarioOrganizacao.findMany({
-      where: { organizacaoId, status: 'ATIVO' },
+      where: { organizacaoId },
       include: { usuario: true },
     });
     return vinculos.map((v) => v.usuario);
@@ -161,7 +160,7 @@ export class AuthService {
     const usuario = await this.findUser(login.email);
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
     if(ehPapelSimbolico(usuario.papel) || !usuario.senhaHash)
-      throw new UnauthorizedException("Este cargo não tem acesso ao sistema");
+      throw new UnauthorizedException("Não foi possivel acessar o sistema");
     const senhaValida = await compare(login.senha, usuario.senhaHash);
     if (!senhaValida) throw new UnauthorizedException("Credencial invalida");
     if(usuario.vinculos?.[0]?.organizacaoId)
@@ -205,7 +204,11 @@ export class AuthService {
       throw new ConflictException("Este usuário possui eventos, documentos ou histórico registrados e não pode ser excluído");
 
     const [, , , , , removido] = await this.prisma.$transaction([
-      this.prisma.tarefa.updateMany({ where: { responsavelId: id }, data: { responsavelId: null } }),
+      // Tarefas concluídas guardam o nome e cargo do responsável excluído; nas demais o vínculo é removido direto
+      this.prisma.tarefa.updateMany({
+        where: { status: 'CONCLUIDA', responsaveis: { some: { id } } },
+        data: { responsaveisExcluidos: { push: `${usuario.nome} — ${usuario.papel}` } },
+      }),
       this.prisma.pagamento.updateMany({ where: { registradoPorId: id }, data: { registradoPorId: null } }),
       this.prisma.movimentacaoEstoque.updateMany({ where: { usuarioId: id }, data: { usuarioId: null } }),
       this.prisma.participanteEvento.deleteMany({ where: { usuarioId: id, organizacaoId: null } }),

@@ -3,18 +3,11 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateHistoricoEventoDto } from './dto/historico-evento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
-import { usuarioPertenceAOrganizacaoProprietaria } from 'src/common/organizacao-proprietaria';
 
 @Injectable()
 export class HistoricoEventoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
 
-    private async exigirAcessoAoHistorico() {
-        const podeVer = await usuarioPertenceAOrganizacaoProprietaria(this.prisma, this.casl.usuario);
-        if (!podeVer) {
-            throw new UnauthorizedException("Histórico disponível apenas para a organização proprietária");
-        }
-    }
 
     async create(data: CreateHistoricoEventoDto) {
         const perm = this.casl.ability;
@@ -29,7 +22,7 @@ export class HistoricoEventoService {
         if(!perm.can("read","HistoricoEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        await this.exigirAcessoAoHistorico();
+        
         return this.prisma.historicoEvento.findMany();
     }
 
@@ -38,7 +31,7 @@ export class HistoricoEventoService {
         if(!perm.can("read","HistoricoEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        await this.exigirAcessoAoHistorico();
+        
         return this.prisma.historicoEvento.findUnique({ where: { id } });
     }
 
@@ -47,7 +40,7 @@ export class HistoricoEventoService {
         if(!perm.can("read","HistoricoEvento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        await this.exigirAcessoAoHistorico();
+        
         return this.prisma.historicoEvento.findMany({
             where: { eventoId },
             orderBy: { criadoEm: 'desc' },

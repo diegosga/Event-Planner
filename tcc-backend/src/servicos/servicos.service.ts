@@ -5,6 +5,20 @@ import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
+// Só serviços com quantidade escolhida guardam unidade; os demais recebem "".
+function normalizarQuantidade<T extends Partial<CreateServicoDto>>(dado: T): T {
+    if (dado.vaiEscolherQtd === undefined) return dado;
+    if (!dado.vaiEscolherQtd) return { ...dado, unidade: '' };
+    if (dado.porPessoa) {
+        throw new BadRequestException('Um serviço por pessoa não pode ter a quantidade escolhida.');
+    }
+    const unidade = dado.unidade?.trim();
+    if (!unidade) {
+        throw new BadRequestException('Informe a unidade do serviço com quantidade escolhida.');
+    }
+    return { ...dado, unidade };
+}
+
 @Injectable()
 export class ServService {
     private supabase!: SupabaseClient;
@@ -18,11 +32,22 @@ export class ServService {
             process.env.SERVICE_ROLE!);
     }
 
+    // Serviço vendido a partir do estoque usa a unidade de medida do item de estoque.
+    private async comUnidadeDoEstoque(dado: CreateServicoDto, servicoId?: number): Promise<CreateServicoDto> {
+        if (!dado.vaiEscolherQtd) return dado;
+        const itemEstoque = dado.itemEstoqueId
+            ? await this.prisma.itemEstoque.findUnique({ where: { id: dado.itemEstoqueId }, select: { unidade: true } })
+            : servicoId
+                ? await this.prisma.itemEstoque.findFirst({ where: { servicos: { some: { id: servicoId } } }, select: { unidade: true } })
+                : null;
+        return itemEstoque ? { ...dado, unidade: itemEstoque.unidade } : dado;
+    }
+
     async create(data: CreateServicoDto) {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        const { itemEstoqueId, ...resto } = data;
+        const { itemEstoqueId, ...resto } = normalizarQuantidade(await this.comUnidadeDoEstoque(data));
         const serv = await this.prisma.servico.create({
             data: {
                 ...resto,
@@ -38,8 +63,9 @@ export class ServService {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const dados = await Promise.all(data.map((d) => this.comUnidadeDoEstoque(d)));
         return this.prisma.$transaction(
-            data.map(({ itemEstoqueId, ...resto }) =>
+            dados.map(normalizarQuantidade).map(({ itemEstoqueId, ...resto }) =>
                 this.prisma.servico.create({
                     data: {
                         ...resto,
@@ -62,7 +88,7 @@ export class ServService {
         const servicos = await this.prisma.servico.findMany(
       {include: {
             organizacao:true,
-            itemEstoque: { select: { id: true } },
+            itemEstoque: { select: { id: true, unidade: true } },
             }
 
         });
@@ -74,7 +100,7 @@ export class ServService {
         if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const servico = await this.prisma.servico.findUnique({
             where: { id },
-            include: { itemEstoque: { select: { id: true } } },
+            include: { itemEstoque: { select: { id: true, unidade: true } } },
         });
         return servico ? this.comFlagDeEstoque(servico) : servico;
     }
@@ -86,7 +112,7 @@ export class ServService {
                 }
         const servicos = await this.prisma.servico.findMany({
             where: { organizacaoId },
-            include: { itemEstoque: { select: { id: true } } },
+            include: { itemEstoque: { select: { id: true, unidade: true } } },
         });
         return servicos.map((s) => this.comFlagDeEstoque(s));
     }
@@ -152,7 +178,7 @@ export class ServService {
     async update(id: number, data: CreateServicoDto) {
         const perm = this.casl.ability;
         if(!perm.can("update","Servico"))throw new UnauthorizedException("Processo não autorizado");
-        const { itemEstoqueId, ...resto } = data;
+        const { itemEstoqueId, ...resto } = normalizarQuantidade(await this.comUnidadeDoEstoque(data, id));
         const serv = await this.prisma.servico.update({
             where: { id },
             data: {

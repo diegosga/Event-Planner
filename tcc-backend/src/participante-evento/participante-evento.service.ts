@@ -16,7 +16,7 @@ export class ParticipanteEventoService {
         if (data.usuarioId) {
             return this.prisma.participanteEvento.upsert({
                 where: { eventoId_usuarioId: { eventoId: data.eventoId, usuarioId: data.usuarioId } },
-                update: { ativo: data.ativo ?? true, organizacaoId: data.organizacaoId },
+                update: { organizacaoId: data.organizacaoId },
                 create: { ...data, criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') },
             });
         }

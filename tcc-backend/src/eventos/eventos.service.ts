@@ -4,7 +4,6 @@ import { CreateEventoDto } from './dto/eventos.dto';
 import { StatusEvento } from '@prisma/client';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
-import { usuarioPertenceAOrganizacaoProprietaria } from 'src/common/organizacao-proprietaria';
 import { cartaoMascarado, ocultarCartao } from 'src/pagamento/pagamento.service';
 import { recalcularValorEvento } from 'src/common/valor-evento';
 
@@ -38,6 +37,11 @@ const CAMPOS_HISTORICO: Record<string, string> = {
     contratoAssinadoUrl: 'Contrato assinado',
 };
 
+const permitidoDeletar: StatusEvento[] = [
+    StatusEvento.RASCUNHO,
+    StatusEvento.ENCERRADO,
+    StatusEvento.CANCELADO,
+];
 
 function normalizarParaComparacao(valor: unknown) {
     return valor === null || valor === undefined ? '' : valor;
@@ -149,10 +153,13 @@ export class EventosService {
 
     async findOne(id: number) {
         const perm = this.casl.ability;
+        let podeVerHistorico=false;
         if(!perm.can("read","Evento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        const podeVerHistorico = await usuarioPertenceAOrganizacaoProprietaria(this.prisma, this.casl.usuario);
+        if(perm.can("read","HistoricoEvento")){
+            podeVerHistorico = true;
+        }
         const evento = await this.prisma.evento.findUnique({
             where: { id },
             omit: { cartaoSalvo: false },
@@ -162,7 +169,7 @@ export class EventosService {
                 cronograma: {
                     include: {
                         tarefas: {
-                            include: { responsavel: { select: { id: true, nome: true, papel: true } } },
+                            include: { responsaveis: { select: { id: true, nome: true, papel: true } } },
                             orderBy: { id: 'asc' },
                         },
                     },
@@ -214,12 +221,13 @@ export class EventosService {
                 : undefined;
         const statusMudou = Boolean(dado.status && dado.status !== atual.status);
         const contratoRejeitado = (atual.status === 'AGUARDANDO_APROVACAO' && dado.status === 'RASCUNHO');
+        const contratoEditado = (atual.contratoUrl!==dado.contratoUrl);
         const descricaoAlteracoes = descreverAlteracoes(atual, dado);
         const precisaRegistrarHistorico = statusMudou || Boolean(descricaoAlteracoes);
         const eventoMudou = houveAlteracao(atual, dado);
 
         const [eventos] = await this.prisma.$transaction([
-            this.prisma.evento.update({ where: { id }, data: { ...dado, cartaoSalvo: undefined, atualizadoEm: eventoMudou ? agora : undefined },include:{itens:{include:{fornecedor:true}},cliente:{select:{nome:true,documento: true, email:true,contato:true}}} }),
+            this.prisma.evento.update({ where: { id }, data: { ...dado, cartaoSalvo: undefined, atualizadoEm: eventoMudou ? agora : undefined },include:{itens:{include:{fornecedor:true,servico:true}},cliente:{select:{nome:true,documento: true, email:true,contato:true}}} }),
             ...itensPorPessoa.map((item) =>
                 this.prisma.itemEvento.update({
                     where: { id: item.id },
@@ -255,6 +263,18 @@ export class EventosService {
                       }),
                   ]
                 : []),
+                ...(
+                   contratoEditado?
+                   [this.prisma.documento.updateMany({
+                    where:
+                        {eventoId:id,tipo:'Primeiro contrato do evento'},
+                        data:{
+                            url:dado.contratoUrl,
+                        }
+                    
+                   })]
+                   :[] 
+                ),
             ...(contratoRejeitado
                 ? [
                       this.prisma.documento.deleteMany({
@@ -264,7 +284,6 @@ export class EventosService {
                 : []),
         ]);
 
-        // A quantidade de convidados muda o total dos itens por pessoa
         const valorProposto = await recalcularValorEvento(this.prisma, id);
         return valorProposto === undefined ? eventos : { ...eventos, valorProposto };
     }
@@ -274,7 +293,15 @@ export class EventosService {
         if(!perm.can("delete","Evento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        const eventos = await this.prisma.evento.delete({ where: { id } });
-        return eventos;
+        const evento = await this.prisma.evento.findUnique({ where: { id } });
+        if (!evento) throw new NotFoundException('Evento não encontrado.');
+        if (this.casl.usuario.papel === 'CLIENTE' && evento.clienteId !== this.casl.usuario.id) {
+            throw new UnauthorizedException("Processo não autorizado")
+        }
+        if (!permitidoDeletar.includes(evento.status)) {
+            throw new BadRequestException('Só é possível excluir eventos em rascunho, encerrados ou cancelados.');
+        }
+
+        return this.prisma.evento.delete({ where: { id } });
     }
 }

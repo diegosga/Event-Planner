@@ -6,11 +6,20 @@ import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { registroHistorico } from 'src/common/historico';
 
+const statusProibidos = ['RASCUNHO',
+  'AGUARDANDO_APROVACAO',
+  'CONTRATADO',
+  'EM_PLANEJAMENTO',
+  'EM_EXECUCAO'
+];
+const assinadoNExclui=['CONTRATADO',
+  'EM_PLANEJAMENTO',
+  'EM_EXECUCAO',]
+
 @Injectable()
 export class DocumentoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
 
-    // Arquivo anexado ou removido de uma tarefa do cronograma entra no histórico do evento
     private async historicoArquivoTarefa(tarefaId: number | null | undefined, acao: string) {
         if (!tarefaId) return [];
         const tarefa = await this.prisma.tarefa.findUnique({
@@ -66,7 +75,7 @@ export class DocumentoService {
         return this.prisma.documento.findMany({
             where,
             include: {
-                evento: { select: { id: true, nome: true, dataEvento: true } },
+                evento: { select: { id: true, nome: true, status: true, dataEvento: true } },
                 tarefa: { select: { id: true, descricao: true } },
                 enviadoPor: { select: { id: true, nome: true, papel: true } },
             },
@@ -111,9 +120,17 @@ export class DocumentoService {
         if(!perm.can("delete","Documento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        const documento = await this.prisma.documento.findUnique({ where: { id } });
+        const documento = await this.prisma.documento.findUnique( {where: { id }, include: {
+                evento: { select: { id: true, nome: true, status: true, dataEvento: true } }}});
+
         if (!documento) {
             throw new UnauthorizedException("Comprovante não encontrado");
+        }
+        if(documento.tipo==="Primeiro contrato do evento"&&statusProibidos.includes(documento.evento.status) ){
+            throw new UnauthorizedException("Não é possível remover o primeiro contrato do evento em andamento");
+        }
+        if(documento.tipo==="Contrato assinado"&&assinadoNExclui.includes(documento.evento.status) ){
+            throw new UnauthorizedException("Não é possível remover o contrato assinado do evento em andamento");
         }
         const [removido] = await this.prisma.$transaction([
             this.prisma.documento.delete({ where: { id } }),

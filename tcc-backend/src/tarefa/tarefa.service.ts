@@ -1,13 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { StatusEvento, StatusTarefa } from '@prisma/client';
+import { StatusEvento, StatusTarefa, Tarefa } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { registroHistorico } from 'src/common/historico';
 import { CreateTarefaDto } from './dto/tarefa.dto';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { ParticipanteEventoService } from 'src/participante-evento/participante-evento.service';
 import dayjs from 'dayjs';
-
-const ORGANIZACAO_PROPRIETARIA_ID = 1;
 
 const NOMES_STATUS_TAREFA: Record<StatusTarefa, string> = {
     PENDENTE: 'Pendente',
@@ -18,7 +16,7 @@ const NOMES_STATUS_TAREFA: Record<StatusTarefa, string> = {
 
 const CAMPOS_HISTORICO_TAREFA: Record<string, string> = {
     descricao: 'Descrição',
-    responsavelId: 'Responsável',
+    responsavelIds: 'Responsáveis',
     dataInicio: 'Data de início',
     prazoFinal: 'Prazo final',
     status: 'Status',
@@ -32,10 +30,19 @@ function formatarData(valor: string) {
     return /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor.split('-').reverse().join('/') : valor;
 }
 
+function idsUnicos(ids: unknown[] = []) {
+    return [...new Set(ids.filter(Boolean).map(Number))];
+}
+
+const preenchido = (valor: unknown) => (Array.isArray(valor) ? valor.length > 0 : Boolean(valor));
+
 function valorLegivel(campo: string, valor: unknown, nomes: Map<number, string>) {
     if (valor === null || valor === undefined || valor === '') return '—';
     if (campo === 'status') return NOMES_STATUS_TAREFA[valor as StatusTarefa] ?? String(valor);
-    if (campo === 'responsavelId') return nomes.get(Number(valor)) ?? `#${valor}`;
+    if (campo === 'responsavelIds') {
+        const lista = (valor as number[]).map((id) => nomes.get(Number(id)) ?? `#${id}`).sort();
+        return lista.length > 0 ? lista.join(', ') : '—';
+    }
     if (campo === 'dataInicio' || campo === 'prazoFinal') return formatarData(String(valor));
     return String(valor);
 }
@@ -49,7 +56,7 @@ function descreverAlteracoesTarefa(atual: CamposTarefa, dado: CamposTarefa, nome
 
     const alteracoes: string[] = [];
     if (mudou('descricao')) alteracoes.push(`Descrição: "${legivel('descricao', atual)}" → "${legivel('descricao', dado)}"`);
-    for (const campo of ['status', 'responsavelId', 'prioridade', 'dataInicio', 'prazoFinal']) {
+    for (const campo of ['status', 'responsavelIds', 'prioridade', 'dataInicio', 'prazoFinal']) {
         if (mudou(campo)) alteracoes.push(seta(campo));
     }
     if (mudou('observacao')) {
@@ -64,8 +71,8 @@ function descreverAlteracoesTarefa(atual: CamposTarefa, dado: CamposTarefa, nome
 }
 
 function resumoNovaTarefa(tarefa: CamposTarefa, nomes: Map<number, string>) {
-    return (['responsavelId', 'dataInicio', 'prazoFinal'] as const)
-        .filter((campo) => tarefa[campo])
+    return (['responsavelIds', 'dataInicio', 'prazoFinal'] as const)
+        .filter((campo) => preenchido(tarefa[campo]))
         .map((campo) => `${CAMPOS_HISTORICO_TAREFA[campo]}: ${valorLegivel(campo, tarefa[campo], nomes)}`);
 }
 
@@ -83,10 +90,32 @@ export class TarefaService {
     }
 
     private async nomesDosUsuarios(ids: unknown[]) {
-        const unicos = [...new Set(ids.filter(Boolean).map(Number))];
+        const unicos = idsUnicos(ids);
         if (unicos.length === 0) return new Map<number, string>();
         const usuarios = await this.prisma.usuario.findMany({ where: { id: { in: unicos } }, select: { id: true, nome: true } });
         return new Map(usuarios.map((u) => [u.id, u.nome]));
+    }
+
+    // Todos os responsáveis precisam ser funcionários (qualquer usuário que não seja cliente)
+    private async validarResponsaveis(ids: number[]) {
+        if (ids.length === 0) return;
+        const funcionarios = await this.prisma.usuario.count({
+            where: { id: { in: ids }, papel: { not: 'CLIENTE' } },
+        });
+        if (funcionarios !== ids.length) {
+            throw new UnauthorizedException("Os responsáveis devem ser funcionários");
+        }
+    }
+
+    private async adicionarParticipantes(eventoId: number, ids: number[]) {
+        for (const usuarioId of ids) {
+            const vinculo = await this.prisma.usuarioOrganizacao.findFirst({ where: { usuarioId } });
+            await this.participanteEvento.create({
+                eventoId,
+                usuarioId,
+                organizacaoId: vinculo?.organizacaoId,
+            });
+        }
     }
 
     // Registra no histórico do evento uma mudança nas tarefas do cronograma, com data e hora
@@ -100,41 +129,23 @@ export class TarefaService {
     }
 
     async create(data: CreateTarefaDto) {
-        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const perm = this.casl.ability;
         if(!perm.can("create","Tarefa")){
             throw new UnauthorizedException("Processo não autorizado")
         }
 
+        const { responsavelIds, ...dados } = data;
+        const ids = idsUnicos(responsavelIds);
         const cronograma = await this.eventoDoCronograma(data.cronogramaId);
-        const nomes = await this.nomesDosUsuarios([data.responsavelId]);
-        const registroCriacao = () =>
-            this.historicoTarefa(cronograma, [`Tarefa "${data.descricao}" criada`, ...resumoNovaTarefa(data, nomes)]);
+        await this.validarResponsaveis(ids);
+        const nomes = await this.nomesDosUsuarios(ids);
 
-        if (!data.responsavelId) {
-            const [tarefa] = await this.prisma.$transaction([this.prisma.tarefa.create({ data }), registroCriacao()]);
-            return tarefa;
-        }
+        const [tarefa] = await this.prisma.$transaction([
+            this.prisma.tarefa.create({ data: { ...dados, responsaveis: { connect: ids.map((id) => ({ id })) } } }),
+            this.historicoTarefa(cronograma, [`Tarefa "${data.descricao}" criada`, ...resumoNovaTarefa(data, nomes)]),
+        ]);
 
-        const resp = await this.prisma.usuario.findUnique({where:{
-            id:data.responsavelId}, include:{vinculos:true}});
-
-        const vinculoProprietaria = resp?.vinculos.find(
-            (v) => v.organizacaoId === ORGANIZACAO_PROPRIETARIA_ID && v.status === 'ATIVO',
-        );
-        if (!resp || !vinculoProprietaria) {
-            throw new UnauthorizedException("O responsável deve ser um funcionário da organização proprietária");
-        }
-
-        const [tarefa] = await this.prisma.$transaction([this.prisma.tarefa.create({ data }), registroCriacao()]);
-
-        await this.participanteEvento.create({
-                eventoId: cronograma.eventoId,
-                usuarioId: resp.id,
-                organizacaoId: vinculoProprietaria.organizacaoId,
-                ativo:true
-
-            });
+        await this.adicionarParticipantes(cronograma.eventoId, ids);
         return tarefa
     }
 
@@ -146,30 +157,24 @@ export class TarefaService {
 
         if (data.length === 0) return [];
         const cronogramaDoHistorico = await this.eventoDoCronograma(data[0].cronogramaId);
-        const nomes = await this.nomesDosUsuarios(data.map((t) => t.responsavelId));
-        const [tarefas] = await this.prisma.$transaction([
-            this.prisma.tarefa.createManyAndReturn({ data }),
+        const responsaveis = idsUnicos(data.flatMap((t) => t.responsavelIds ?? []));
+        await this.validarResponsaveis(responsaveis);
+        const nomes = await this.nomesDosUsuarios(responsaveis);
+
+        const criacoes = data.map(({ responsavelIds, ...dados }) =>
+            this.prisma.tarefa.create({
+                data: { ...dados, responsaveis: { connect: idsUnicos(responsavelIds).map((id) => ({ id })) } },
+            }),
+        );
+        const resultados = await this.prisma.$transaction([
+            ...criacoes,
             ...data.map((t) =>
                 this.historicoTarefa(cronogramaDoHistorico, [`Tarefa "${t.descricao}" criada`, ...resumoNovaTarefa(t, nomes)]),
             ),
         ]);
 
-        const responsaveis = [...new Set(data.map((t) => t.responsavelId).filter((id): id is number => Boolean(id)))];
-        if (responsaveis.length > 0) {
-            const cronograma = await this.prisma.cronograma.findUnique({
-                where: { id: data[0].cronogramaId },
-                select: { eventoId: true },
-            });
-            for (const usuarioId of responsaveis) {
-                await this.participanteEvento.create({
-                    eventoId: cronograma!.eventoId,
-                    usuarioId,
-                    organizacaoId: ORGANIZACAO_PROPRIETARIA_ID,
-                    ativo: true,
-                });
-            }
-        }
-        return tarefas;
+        await this.adicionarParticipantes(cronogramaDoHistorico.eventoId, responsaveis);
+        return resultados.slice(0, criacoes.length) as Tarefa[];
     }
 
     async findAll() {
@@ -201,7 +206,7 @@ export class TarefaService {
         if(!perm.can("read","Tarefa")){
             throw new UnauthorizedException("Processo não autorizado")
         }
-        return this.prisma.tarefa.findMany({ where: { responsavelId } });
+        return this.prisma.tarefa.findMany({ where: { responsaveis: { some: { id: responsavelId } } } });
     }
 
     async update(id: number, data: CreateTarefaDto) {
@@ -211,35 +216,37 @@ export class TarefaService {
         }
 
         const usuario = this.casl.usuario;
-        const tarefaAtual = await this.prisma.tarefa.findUnique({ where: { id } });
+        const tarefaAtual = await this.prisma.tarefa.findUnique({
+            where: { id },
+            include: { responsaveis: { select: { id: true } } },
+        });
         if (!tarefaAtual) {
             throw new UnauthorizedException("Tarefa não encontrada");
         }
 
         if (usuario.papel !== 'ADMINISTRADOR') {
-            const vinculoProprietaria = await this.prisma.usuarioOrganizacao.findFirst({
-                where: { usuarioId: usuario.id, organizacaoId: ORGANIZACAO_PROPRIETARIA_ID, status: 'ATIVO' },
-            });
-            const ehResponsavel = tarefaAtual.responsavelId === usuario.id;
-            if (!vinculoProprietaria || !ehResponsavel) {
-                throw new UnauthorizedException(
-                    "Apenas funcionários da organização proprietária responsáveis pela tarefa podem alterá-la",
-                );
+            const ehResponsavel = tarefaAtual.responsaveis.some((r) => r.id === usuario.id);
+            if (!ehResponsavel) {
+                throw new UnauthorizedException("Apenas os responsáveis pela tarefa podem alterá-la");
             }
         }
 
-        if (data.responsavelId) {
-            const vinculoResponsavel = await this.prisma.usuarioOrganizacao.findFirst({
-                where: { usuarioId: data.responsavelId, organizacaoId: ORGANIZACAO_PROPRIETARIA_ID, status: 'ATIVO' },
-            });
-            if (!vinculoResponsavel) {
-                throw new UnauthorizedException("O responsável deve ser um funcionário da organização proprietária");
-            }
-        }
+        const { responsavelIds, ...dados } = data;
+        const idsAtuais = tarefaAtual.responsaveis.map((r) => r.id);
+        const novosIds = responsavelIds === undefined ? undefined : idsUnicos(responsavelIds);
+        if (novosIds) await this.validarResponsaveis(novosIds);
+        const dadosAtualizacao = { ...dados, responsaveis: novosIds && { set: novosIds.map((id) => ({ id })) } };
 
         const cronograma = await this.eventoDoCronograma(tarefaAtual.cronogramaId);
-        const nomes = await this.nomesDosUsuarios([tarefaAtual.responsavelId, data.responsavelId]);
-        const alteracoes = descreverAlteracoesTarefa(tarefaAtual, data, nomes, usuario.nome);
+        const nomes = await this.nomesDosUsuarios([...idsAtuais, ...(novosIds ?? [])]);
+        const alteracoes = descreverAlteracoesTarefa(
+            { ...tarefaAtual, responsavelIds: idsAtuais },
+            { ...data, responsavelIds: novosIds },
+            nomes,
+            usuario.nome,
+        );
+        const adicionados = (novosIds ?? []).filter((id) => !idsAtuais.includes(id));
+        const responsaveisFinais = novosIds ?? idsAtuais;
         const registroAlteracao =
             alteracoes.length > 0
                 ? [this.historicoTarefa(cronograma, [`Tarefa "${tarefaAtual.descricao}" alterada`, ...alteracoes])]
@@ -248,20 +255,21 @@ export class TarefaService {
         const evidenciaNova = data.evidenciaUrl && data.evidenciaUrl !== tarefaAtual.evidenciaUrl;
         if (!evidenciaNova) {
             const [tarefa] = await this.prisma.$transaction([
-                this.prisma.tarefa.update({ where: { id }, data }),
+                this.prisma.tarefa.update({ where: { id }, data: dadosAtualizacao }),
                 ...registroAlteracao,
             ]);
+            await this.adicionarParticipantes(cronograma.eventoId, adicionados);
             return tarefa;
         }
         const concluidaEm = data.concluidaEm ?? tarefaAtual.concluidaEm;
         const [tarefa] = await this.prisma.$transaction([
-            this.prisma.tarefa.update({ where: { id }, data }),
+            this.prisma.tarefa.update({ where: { id }, data: dadosAtualizacao }),
             ...registroAlteracao,
             this.prisma.documento.create({
                 data: {
                     eventoId: cronograma.eventoId,
                     tarefaId: id,
-                    enviadoPorId: data.responsavelId ?? tarefaAtual.responsavelId ?? usuario.id,
+                    enviadoPorId: responsaveisFinais.includes(usuario.id) ? usuario.id : responsaveisFinais[0] ?? usuario.id,
                     nomeArquivo: `Evidência de conclusão da tarefa ${data.descricao ?? tarefaAtual.descricao} do evento ${cronograma.evento.nome} concluido em ${concluidaEm}`,
                     tipo: 'Evidencia de conclusão da tarefa',
                     url: data.evidenciaUrl!,
@@ -270,6 +278,7 @@ export class TarefaService {
                 },
             }),
         ]);
+        await this.adicionarParticipantes(cronograma.eventoId, adicionados);
         return tarefa;
     }
 

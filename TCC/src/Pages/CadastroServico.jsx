@@ -12,6 +12,7 @@ import { Check } from "lucide-react";
 import { criarClienteStorage } from "#lib/supabaseStorage.js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { useParams } from "react-router-dom";
+import { lerMensagemErro } from "#lib/api.js";
 const url = "http://localhost:3000";
 const client = criarClienteStorage();
 
@@ -38,6 +39,9 @@ export function CadastroServico() {
   const [fotoRemovida, setFotoRemovida] = useState(false);
   const [editando, setEditando] = useState(null);
   const porPessoa = watch("porPessoa");
+  const vaiEscolherQtd = watch("vaiEscolherQtd");
+  // Serviço criado a partir do estoque: a unidade é sempre a do item de estoque.
+  const unidadeDoEstoque = editando?.itemEstoque?.[0]?.unidade;
 
   const [modalAberto, setModalAberto] = useState(false);
   const [itensEstoqueCarregando, setItensEstoqueCarregando] = useState(false);
@@ -59,7 +63,7 @@ export function CadastroServico() {
       const response = await fetch(`${url}/servicos/organizacao/${id}`, {
         headers: { Authorization: token },
       });
-      if (!response.ok) throw new Error("Erro ao buscar serviços");
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao buscar serviços"));
       const data = await response.json();
       setServicos(data);
     } catch (error) {
@@ -76,7 +80,7 @@ export function CadastroServico() {
         `${url}/itens-estoque/organizacao/${orgId}`,
         { headers: { Authorization: token } }
       );
-      if (!response.ok) throw new Error("Erro ao buscar itens de estoque");
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao buscar itens de estoque"));
       const data = await response.json();
       setItensEstoque(data);
     } catch (error) {
@@ -153,13 +157,14 @@ export function CadastroServico() {
             precoBase: Number(data.precoBase),
             tipo: data.tipo,
             porPessoa: data.porPessoa || false,
+            vaiEscolherQtd: data.vaiEscolherQtd || false,
+            unidade: data.vaiEscolherQtd ? data.unidade.trim() : "",
             fotoUrl,
           }),
         });
 
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(text || "Erro ao editar serviço");
+          throw new Error(await lerMensagemErro(response, "Erro ao editar serviço"));
         }
 
         if (fotoAntiga) {
@@ -193,13 +198,14 @@ export function CadastroServico() {
             precoBase: Number(data.precoBase),
             tipo: data.tipo,
             porPessoa: data.porPessoa || false,
+            vaiEscolherQtd: data.vaiEscolherQtd || false,
+            unidade: data.vaiEscolherQtd ? data.unidade.trim() : "",
             fotoUrl,
           }),
         });
 
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(text || "Erro ao cadastrar serviço");
+          throw new Error(await lerMensagemErro(response, "Erro ao cadastrar serviço"));
         }
 
         setSucesso("Serviço cadastrado com sucesso!");
@@ -239,6 +245,8 @@ export function CadastroServico() {
       tipo: "",
       foto: null,
       porPessoa: false,
+      vaiEscolherQtd: false,
+      unidade: "",
     });
     setFotoPreview(null);
     setFotoRemovida(false);
@@ -252,6 +260,8 @@ export function CadastroServico() {
       precoBase: String(serv.precoBase),
       tipo: serv.tipo,
       porPessoa: serv.porPessoa,
+      vaiEscolherQtd: serv.vaiEscolherQtd,
+      unidade: serv.unidade || "",
       foto: null,
     });
     setFotoPreview(serv.fotoUrl || null);
@@ -278,8 +288,7 @@ export function CadastroServico() {
         headers: { Authorization: token },
       });
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao excluir serviço");
+        throw new Error(await lerMensagemErro(response, "Erro ao excluir serviço"));
       }
       setSucesso("Serviço excluído com sucesso!");
       buscarServicos(orgId);
@@ -308,7 +317,8 @@ export function CadastroServico() {
         [item.id]: {
           item,
           precoBase: item.precoBase,
-          descricao: item.descricao
+          descricao: item.descricao,
+          vaiEscolherQtd: false,
         },
       };
     });
@@ -318,7 +328,19 @@ export function CadastroServico() {
     const todosIds = itensEstoque.map((i) => i.id);
     const todosSelecionados = todosIds.every((id) => itensSelecionados[id]);
     setItensSelecionados(
-      todosSelecionados ? {} : Object.fromEntries(todosIds.map((id) => [id, true]))
+      todosSelecionados
+        ? {}
+        : Object.fromEntries(
+            itensEstoque.map((item) => [
+              item.id,
+              itensSelecionados[item.id] ?? {
+                item,
+                precoBase: item.precoBase,
+                descricao: item.descricao,
+                vaiEscolherQtd: false,
+              },
+            ])
+          )
     );
   };
 
@@ -332,6 +354,7 @@ export function CadastroServico() {
 
 
   async function downloadProdtoServ(item) {
+    if (!item.fotoUrl) return null;
     const urlParts = item.fotoUrl.split('/storage/v1/object/public/');
     if(urlParts.length>=2){
       const caminhoTotal = urlParts[1];
@@ -390,6 +413,8 @@ export function CadastroServico() {
             precoBase: preco,
             tipo: item.categoria,
             porPessoa: false,
+            vaiEscolherQtd: valores.vaiEscolherQtd,
+            unidade: valores.vaiEscolherQtd ? item.unidade : "",
             fotoUrl: fotoUrl,
             itemEstoqueId: item.id,
           };
@@ -418,8 +443,7 @@ export function CadastroServico() {
       });
 
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao cadastrar itens como serviço");
+        throw new Error(await lerMensagemErro(response, "Erro ao cadastrar itens como serviço"));
       }
 
       setSucesso(
@@ -560,31 +584,18 @@ export function CadastroServico() {
                   />
                 </div>
 
-                <div className="sm:col-span-2 space-y-2">
-                  <div className="flex flex-col sm:flex-row gap-4 sm:items-end">
-                    <div className="space-y-2 flex-1">
-                      <label htmlFor="foto" className="text-sm font-medium">
-                        Foto do Serviço
-                      </label>
-                      <input
-                        id="foto"
-                        type="file"
-                        accept="image/*"
-                        className="w-full h-12 rounded-lg border border-gray-300 p-3 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-gray-200 file:text-gray-900 file:font-medium file:text-sm hover:file:bg-gray-300 transition-colors"
-                        {...register("foto")}
-                        onChange={(e) => {
-                          handleFotoChange(e);
-                          register("foto").onChange(e);
-                        }}
-                      />
-                    </div>
-
+                <div className="sm:col-span-2 space-y-4">
+                  <div className="flex flex-col sm:flex-row flex-wrap gap-4 sm:items-end">
                     <div className="shrink-0">
                       <input
                         id="porPessoa"
                         type="checkbox"
                         className="sr-only peer"
-                        {...register("porPessoa")}
+                        {...register("porPessoa", {
+                          onChange: (e) => {
+                            if (e.target.checked) setValue("vaiEscolherQtd", false);
+                          },
+                        })}
                       />
                       <label
                         htmlFor="porPessoa"
@@ -602,6 +613,80 @@ export function CadastroServico() {
                         />
                       </label>
                     </div>
+
+                    <div className="shrink-0">
+                      <input
+                        id="vaiEscolherQtd"
+                        type="checkbox"
+                        className="sr-only peer"
+                        {...register("vaiEscolherQtd", {
+                          onChange: (e) => {
+                            if (!e.target.checked) return;
+                            setValue("porPessoa", false);
+                            if (unidadeDoEstoque) setValue("unidade", unidadeDoEstoque);
+                          },
+                        })}
+                      />
+                      <label
+                        htmlFor="vaiEscolherQtd"
+                        className={`flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 px-1 text-sm font-medium cursor-pointer select-none transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 ${
+                          vaiEscolherQtd
+                            ? "border-amber-500 bg-amber-50 text-amber-700"
+                            : "border-gray-300 text-gray-700 hover:border-gray-400"
+                        }`}
+                      >
+                        Clique se o cliente escolhe a quantidade
+                        <Check
+                          className={`h-4 w-4 transition-opacity ${
+                            vaiEscolherQtd ? "opacity-100" : "opacity-0"
+                          }`}
+                        />
+                      </label>
+                    </div>
+
+                    {vaiEscolherQtd && (
+                      <div className="space-y-2 sm:w-44 shrink-0">
+                        <label htmlFor="unidade" className="text-sm font-medium">
+                          Unidade
+                        </label>
+                        <input
+                          id="unidade"
+                          type="text"
+                          autoFocus={!unidadeDoEstoque}
+                          readOnly={!!unidadeDoEstoque}
+                          title={unidadeDoEstoque ? "Unidade definida pelo item de estoque" : undefined}
+                          placeholder="Ex: un, kg, garrafas"
+                          className="w-full h-12 rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none read-only:bg-gray-100 read-only:text-gray-500"
+                          {...register("unidade", {
+                            validate: (valor) =>
+                              !vaiEscolherQtd || !!valor?.trim() || "Unidade é obrigatória",
+                          })}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {vaiEscolherQtd && errors.unidade && (
+                    <span className="text-red-500 text-xs">
+                      {errors.unidade.message}
+                    </span>
+                  )}
+
+                  <div className="space-y-2">
+                    <label htmlFor="foto" className="text-sm font-medium">
+                      Foto do Serviço
+                    </label>
+                    <input
+                      id="foto"
+                      type="file"
+                      accept="image/*"
+                      className="w-full h-12 rounded-lg border border-gray-300 p-3 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-gray-200 file:text-gray-900 file:font-medium file:text-sm hover:file:bg-gray-300 transition-colors"
+                      {...register("foto")}
+                      onChange={(e) => {
+                        handleFotoChange(e);
+                        register("foto").onChange(e);
+                      }}
+                    />
                   </div>
 
                   {fotoPreview && (
@@ -678,6 +763,7 @@ export function CadastroServico() {
                       <th className="px-4 py-3">Descrição</th>
                       <th className="px-4 py-3">Preço</th>
                       <th className="px-4 py-3">Por Pessoa</th>
+                      <th className="px-4 py-3">Quantidade</th>
                       <th className="px-4 py-3">Tipo</th>
                       <th className="px-4 py-3 text-right">Ações</th>
                     </tr>
@@ -717,6 +803,9 @@ export function CadastroServico() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-slate-500">
+                          {serv.vaiEscolherQtd ? `Escolhida (${serv.unidade})` : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">
                           {serv.tipo}
                         </td>
                         <td className="px-4 py-3">
@@ -726,7 +815,7 @@ export function CadastroServico() {
                             >
                               Editar
                             </button>
-                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-red-600 bg-white border rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => excluirServico(serv.id)}
                             >
                               Excluir

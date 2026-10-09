@@ -210,7 +210,7 @@ export function ListaPagamentos({
                               <button
                                 type="button"
                                 onClick={() => excluirPagamento(p)}
-                                className="block w-full text-center text-red-600 bg-red-50 py-0.5 px-2.5 rounded-lg leading-6 border border-red-200 text-sm cursor-pointer whitespace-nowrap hover:bg-red-100 transition-colors"
+                                className="block w-full text-center text-red-600 bg-white py-0.5 px-2.5 rounded-lg leading-6 border border-gray-300 text-sm cursor-pointer whitespace-nowrap hover:bg-gray-100 transition-colors"
                               >
                                 Excluir
                               </button>

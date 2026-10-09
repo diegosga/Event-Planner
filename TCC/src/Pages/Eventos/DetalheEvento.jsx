@@ -7,8 +7,7 @@ import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { FASES, FASE_FINALIZADA, getFase, canEditEvento } from "#lib/eventoFase.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 import { ItensEventoEditor } from "#components/eventos/ItensEventoEditor.jsx";
-import { CronogramaView, NovaTarefaForm } from "#components/eventos/CronogramaView.jsx";
-import { useCandidatosResponsavel } from "#hooks/useCandidatosResponsavel.js";
+import { CronogramaView, NovaTarefaForm, buscarFuncionarios } from "#components/eventos/CronogramaView.jsx";
 import { ComprovantesList } from "#components/eventos/ComprovantesList.jsx";
 import { HistoricoEvento } from "#components/eventos/HistoricoEvento.jsx";
 import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
@@ -34,13 +33,12 @@ export function DetalheEvento() {
   const userId = Number(decoded?.sub);
 
   const [evento, setEvento] = useState(null);
-  const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const [campos, setCampos] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [criandoCronograma, setCriandoCronograma] = useState(false);
-  const candidatosResponsavel = useCandidatosResponsavel(token, criandoCronograma);
+  const [funcionarios, setFuncionarios] = useState([]);
   const [transicionando, setTransicionando] = useState(false);
   const encerramentoAutomaticoRef = useRef(false);
 
@@ -67,8 +65,8 @@ export function DetalheEvento() {
   const visualizarContrato = (url) =>
     abrirArquivoComoBlob(url).catch((err) => setErro(err.message || "Erro ao abrir o contrato."));
 
+  // Atualiza os dados do evento sem tela de carregamento, mantendo a página como está
   const carregarEvento = async () => {
-    setCarregando(true);
 
     return await apiFetch(`/eventos/${id}`, { token })
       .then((data) => {
@@ -87,15 +85,24 @@ export function DetalheEvento() {
           horarioDesmontagem: data.horarioDesmontagem ?? "",
         });
       })
-      .catch((e) => setErro(e.message || "Erro ao carregar o evento"))
-      .finally(() => setCarregando(false));
+      .catch((e) => setErro(e.message || "Erro ao carregar o evento"));
   };
 
   useEffect(() => {
     if (!id || !token) return;
-    
     carregarEvento();
-  }, [id, token,transicionando]);
+  }, [id, token]);
+
+  useEffect(() => {
+    // Recarrega após uma mudança de status (o carregamento inicial fica com o efeito acima)
+    if (!evento || transicionando) return;
+    carregarEvento();
+  }, [transicionando]);
+
+  useEffect(() => {
+    if (!criandoCronograma) return;
+    buscarFuncionarios(token).then(setFuncionarios);
+  }, [criandoCronograma, token]);
   
 
   useEffect(() => {
@@ -110,9 +117,6 @@ export function DetalheEvento() {
     });
   }, [evento]);
 
-  if (carregando) {
-    return <p className="text-sm text-gray-500 p-8">Carregando evento...</p>;
-  }
   if (erro && !evento) {
     return (
       <div className="max-w-3xl mx-auto p-8">
@@ -587,7 +591,7 @@ export function DetalheEvento() {
               <NovaTarefaForm
                 eventoId={evento.id}
                 token={token}
-                candidatos={candidatosResponsavel}
+                funcionarios={funcionarios}
                 onCancelar={() => setCriandoCronograma(false)}
                 onCriada={async () => {
                   if (evento.status === "CONTRATADO") {

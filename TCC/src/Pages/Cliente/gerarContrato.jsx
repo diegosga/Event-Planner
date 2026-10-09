@@ -36,17 +36,22 @@ export default async function gerarContrato({
     .map((item) => {
       const nome = escaparHtml(item?.nome || "—");
       const fornecedor = escaparHtml(item?.fornecedor?.nome || "—");
-      const unidade = item?.unidade || "—";
+      const unidade = item?.unidade ?? "";
+      const vaiEscolherQtd = item?.servico?.vaiEscolherQtd ?? item?.vaiEscolherQtd;
       const quantidade =
         unidade.toLowerCase() === "por pessoa"
           ? "Conforme número de convidados"
-          : unidade.toLowerCase()==="un" ? `${escaparHtml(item?.quantidade || "—")} ${escaparHtml(unidade)}` : " ";
+          : vaiEscolherQtd
+            ? `${escaparHtml(item?.quantidade || "—")} ${escaparHtml(unidade)}`
+            : "";
+      const detalhesdoItem = textoComQuebraDeLinha(item?.descricao || "");
 
       return `
         <tr>
           <td>${nome}</td>
           <td>${fornecedor}</td>
           <td>${quantidade}</td>
+          <td>${detalhesdoItem}</td>
           <td>${valorMonetario(item?.precoUnitario)}</td>
           <td>${valorMonetario(item?.valorTotal)}</td>
         </tr>
@@ -392,6 +397,7 @@ export default async function gerarContrato({
             <th>Serviço / Produto</th>
             <th>Responsável / Fornecedor</th>
             <th>Quantidade</th>
+            <th>Descrição</th>
             <th>Preço unitário</th>
             <th>Valor total</th>
           </tr>
@@ -401,7 +407,7 @@ export default async function gerarContrato({
           ${
             linhas ||
             `<tr>
-              <td colspan="5" style="text-align: center;">
+              <td colspan="6" style="text-align: center;">
                 Nenhum item contratado foi informado.
               </td>
             </tr>`

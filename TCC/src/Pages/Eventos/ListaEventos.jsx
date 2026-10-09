@@ -4,6 +4,8 @@ import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 
+const STATUS_DELETAVEIS = ["RASCUNHO", "ENCERRADO", "CANCELADO"];
+
 function construirQuery(role, userId) {
   if (role === "CLIENTE") return `?clienteId=${userId}`;
   if (role === "FORNECEDOR") return `?participanteUsuarioId=${userId}`;
@@ -20,6 +22,7 @@ export function ListaEventos() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [busca, setBusca] = useState("");
+  const [excluindoId, setExcluindoId] = useState(null);
 
   useEffect(() => {
     if (!role || !userId) return;
@@ -39,6 +42,21 @@ export function ListaEventos() {
   }, [eventos, busca]);
 
   const veNomeCliente = role === "ADMINISTRADOR";
+  const podeExcluir = role === "ADMINISTRADOR" || role === "CLIENTE";
+
+  async function excluirEvento(evento) {
+    if (!window.confirm(`Excluir o evento "${evento.nome}"? Essa ação não pode ser desfeita.`)) return;
+    setErro("");
+    setExcluindoId(evento.id);
+    try {
+      await apiFetch(`/eventos/${evento.id}`, { token, method: "DELETE" });
+      setEventos((atuais) => atuais.filter((e) => e.id !== evento.id));
+    } catch (e) {
+      setErro(e.message || "Erro ao excluir evento");
+    } finally {
+      setExcluindoId(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
@@ -81,11 +99,11 @@ export function ListaEventos() {
         ) : (
           <ul className="space-y-3">
             {eventosFiltrados.map((evento) => (
-              <li key={evento.id}>
+              <li key={evento.id} className="flex items-stretch gap-2">
                 <button
                   type="button"
                   onClick={() => navigate(`/eventos/${evento.id}`)}
-                  className="cursor-pointer w-full text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+                  className="cursor-pointer flex-1 min-w-0 text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -106,6 +124,17 @@ export function ListaEventos() {
                     </div>
                   </div>
                 </button>
+                {podeExcluir && STATUS_DELETAVEIS.includes(evento.status) && (
+                  <button
+                    type="button"
+                    onClick={() => excluirEvento(evento)}
+                    disabled={excluindoId === evento.id}
+                    title="Excluir evento"
+                    className="cursor-pointer shrink-0 rounded-2xl border border-red-200 bg-white px-4 text-sm font-medium text-red-600 shadow-sm hover:bg-red-50 transition-all disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    {excluindoId === evento.id ? "Excluindo..." : "Excluir"}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

@@ -38,6 +38,15 @@ export class CreateServicoDto {
   porPessoa!: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  vaiEscolherQtd?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 30)
+  unidade?: string;
+
+  @IsOptional()
   @IsUrl()
   fotoUrl?: string;
 

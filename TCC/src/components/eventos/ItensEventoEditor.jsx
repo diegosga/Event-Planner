@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "#lib/api.js";
+const unidadeDoServico = (servico) =>
+  servico.porPessoa ? "por pessoa" : servico.vaiEscolherQtd ? servico.unidade || "" : "";
+
+// O aluguel do espaço é obrigatório: ignora maiúsculas/minúsculas e espaços extras.
+const ehAluguelDoEspaco = (item) =>
+  [item.nome, item.servico?.nome].some((nome) => nome?.trim().toLowerCase() === "aluguel do espaço");
+
 export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdConvidados, onItensChange }) {
   const [servicosDisponiveis, setServicosDisponiveis] = useState([]);
   const [servicoSelecionado, setServicoSelecionado] = useState("");
@@ -16,6 +23,14 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
       .catch(() => setServicosDisponiveis([]));
       
 }, [editable, token]);
+
+  // Cada serviço só pode aparecer uma vez no evento.
+  const servicosNaoAdicionados = useMemo(() => {
+    const jaAdicionados = new Set(itens.map((i) => i.servicoId));
+    return servicosDisponiveis.filter((s) => !jaAdicionados.has(s.id));
+  }, [servicosDisponiveis, itens]);
+
+  const servicoEscolhido = servicosDisponiveis.find((s) => String(s.id) === servicoSelecionado);
 
   const valorTotal = useMemo(
     () => itens.reduce((acc, i) => acc + Number(i.total), 0),
@@ -46,7 +61,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     const totalPorPessoa = campo ==="total" ? Number(valor): Number(item.total)
     const total= item.unidade==="por pessoa"? totalPorPessoa: quantidade * precoUnitario
     const descricao = campo === "descricao" ? valor : item.descricao;
-    const unidade = item.unidade !== "por pessoa" && quantidade > 1 ? "un" : item.unidade;
+    const unidade = item.unidade;
 
     try {
       const atualizado = await apiFetch(`/itens-evento/${item.id}`, {
@@ -75,6 +90,10 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
 
   const removerItem = async (item) => {
     setErro("");
+    if (ehAluguelDoEspaco(item)) {
+      setErro("Não é possível remover o item 'Aluguel do espaço' do evento.");
+      return;
+    }
     try {
       await apiFetch(`/itens-evento/${item.id}`, { token, method: "DELETE" });
       onItensChange(itens.filter((i) => i.id !== item.id));
@@ -86,10 +105,10 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
   const adicionarItem = async () => {
     if (!servicoSelecionado) return;
     setErro("");
-    const servico = servicosDisponiveis.find((s) => String(s.id) === servicoSelecionado);
+    const servico = servicoEscolhido;
     if (!servico) return;
     const precoUnitario = Number(servico.precoBase) || 0;
-    const quantidadeItem = servico.porPessoa ? 1 : Math.max(1, Number(quantidade) || 1);
+    const quantidadeItem = servico.vaiEscolherQtd ? Math.max(1, Number(quantidade) || 1) : 1;
     const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : quantidadeItem;
     const valorTotal = precoUnitario * multiplicador;
     try {
@@ -103,7 +122,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
           nome: servico.nome,
           descricao: desc,
           quantidade: quantidadeItem,
-          unidade: servico.porPessoa ? "por pessoa" : quantidadeItem > 1 ? "un" : " ",
+          unidade: unidadeDoServico(servico),
           precoUnitario: Number(servico.precoBase),
           total: valorTotal,
         },
@@ -143,24 +162,25 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                 <tr key={item.id}>
                   <td className="px-4 py-3">
                     <p className="font-medium">{item.nome}</p>
-                    {(item.unidade === "por pessoa" || Number(item.quantidade) > 1) && (
+                    {item.unidade?.trim() && (
                       <p className="text-xs text-slate-500">{item.unidade}</p>
                     )}
                   </td>
                  
                   <td className="px-4 py-3">
-                    {editable ? (
-                      
+                    {editable && item.servico?.vaiEscolherQtd ? (
                       <input
                         type="number"
                         min="0"
                         step="1"
-                        disabled= {role !=="CLIENTE"|| item.unidade==="por pessoa"}
+                        disabled= {role !=="CLIENTE"}
                         defaultValue={item.quantidade}
                         onChange={(e) => {salvarItem(item, "quantidade", e.target.value)
                         }}
                         className="w-20 rounded-lg border border-gray-300 p-1.5 text-sm"
                       />
+                    ) : item.servico && !item.servico.vaiEscolherQtd ? (
+                      "—"
                     ) : (
                       item.quantidade
                     )}
@@ -199,13 +219,17 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                   <td className="px-4 py-3 font-semibold">R$ {Number(item.total).toFixed(2)}</td>
                   {editable && (
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => removerItem(item)}
-                        className="cursor-pointer px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50"
-                      >
-                        Remover
-                      </button>
+                      {ehAluguelDoEspaco(item) ? (
+                        <span className="text-xs text-slate-500">Obrigatório</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => removerItem(item)}
+                          className="cursor-pointer px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50"
+                        >
+                          Remover
+                        </button>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -227,15 +251,15 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
               className="rounded-lg border border-gray-300 p-2 text-sm"
             >
               <option value="">Adicionar serviço...</option>
-              {servicosDisponiveis.map((s) => (
+              {servicosNaoAdicionados.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nome} — R$ {Number(s.precoBase).toFixed(2)}
                 </option>
               ))}
 
             </select>
-            {servicoSelecionado !== "" &&
-              !servicosDisponiveis.find((s) => String(s.id) === servicoSelecionado)?.porPessoa && (
+            {servicoEscolhido?.vaiEscolherQtd && (
+              <>
                 <input
                   type="number"
                   min="1"
@@ -245,7 +269,9 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                   className="w-14 rounded-lg border border-gray-300 p-2 text-sm"
                   placeholder="Qtd."
                 />
-              )}
+                <span className="text-sm text-slate-500">{servicoEscolhido.unidade}</span>
+              </>
+            )}
           </div>
           {servicoSelecionado!== ""&&(
               <textarea

@@ -11,6 +11,7 @@ import {
 import { criarClienteStorage } from "#lib/supabaseStorage.js";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { useParams } from "react-router-dom";
+import { lerMensagemErro } from "#lib/api.js";
 
 const url = "http://localhost:3000";
 
@@ -63,7 +64,7 @@ export function RegistroEstoque() {
       const response = await fetch(`${url}/itens-estoque/organizacao/${id}`
         ,{headers: { "Authorization": token}}
       );
-      if (!response.ok) throw new Error("Erro ao buscar itens de estoque");
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao buscar itens de estoque"));
       const data = await response.json();
       setItens(data);
     } catch (error) {
@@ -78,7 +79,7 @@ export function RegistroEstoque() {
       const response = await fetch(`${url}/itens-estoque/organizacao/${id}/movimentacoes`
         ,{headers: { "Authorization": token}}
       );
-      if (!response.ok) throw new Error("Erro ao buscar histórico de estoque");
+      if (!response.ok) throw new Error(await lerMensagemErro(response, "Erro ao buscar histórico de estoque"));
       const data = await response.json();
       setMovimentacoes(data);
     } catch (error) {
@@ -210,8 +211,7 @@ export function RegistroEstoque() {
         });
 
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(text || "Erro ao editar item");
+          throw new Error(await lerMensagemErro(response, "Erro ao editar item"));
         }
 
         if (fotoAntiga) {
@@ -260,8 +260,7 @@ export function RegistroEstoque() {
         });
 
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(text || "Erro ao cadastrar item");
+          throw new Error(await lerMensagemErro(response, "Erro ao cadastrar item"));
         }
 
         setSucesso("Item cadastrado com sucesso!");
@@ -314,8 +313,7 @@ export function RegistroEstoque() {
         "Authorization": token
       }});
       if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || "Erro ao excluir item");
+        throw new Error(await lerMensagemErro(response, "Erro ao excluir item"));
       }
       setSucesso("Item excluído com sucesso!");
       buscarItens(orgId);
@@ -598,7 +596,7 @@ export function RegistroEstoque() {
                             >
                               Editar
                             </button>
-                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"
+                            <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:ring-3 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 h-7 gap-1 px-4 py-2 text-sm font-medium text-red-600 bg-white border rounded-lg hover:bg-gray-100 transition-colors"
                               onClick={() => excluirItem(item.id)}
                             >
                               Excluir

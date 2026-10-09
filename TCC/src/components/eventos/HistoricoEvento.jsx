@@ -55,9 +55,9 @@ export function HistoricoEvento({ historico }) {
               {filtrados.map((registro) => (
                 <li
                   key={registro.id}
-                  className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 text-sm sm:grid-cols-2 sm:items-center"
+                  className="grid grid-cols-1 gap-3 overflow-hidden rounded-lg border border-gray-200 p-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center"
                 >
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-3">
                     {registro.statusAnterior && (
                       <>
                         <div className="flex flex-col items-start gap-1">
@@ -76,7 +76,7 @@ export function HistoricoEvento({ historico }) {
                       <StatusBadge status={registro.statusNovo} />
                     </div>
                   </div>
-                  <div className="space-y-0.5 text-left text-sm text-slate-600 sm:border-l sm:border-gray-200 sm:pl-4">
+                  <div className="min-w-0 space-y-0.5 text-left text-sm text-slate-600 wrap-anywhere sm:border-l sm:border-gray-200 sm:pl-4">
                     <p>
                       <span className="font-medium text-slate-700">Alterado em:</span> {registro.criadoEm}
                     </p>

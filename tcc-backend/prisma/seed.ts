@@ -38,7 +38,6 @@ await prisma.usuarioOrganizacao.create({
     data:{
     usuarioId:1,
     organizacaoId:1,
-    status:"ATIVO",    
     cadastradoEm:criadoEm
 }
 })

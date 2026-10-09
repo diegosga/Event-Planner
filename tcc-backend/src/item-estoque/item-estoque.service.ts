@@ -12,7 +12,7 @@ export class ItemEstoqueService {
             private casl:CaslAbilityService
         ) {
         if (!process.env.SUPABASE_URL || !process.env.SERVICE_ROLE || !process.env.SUPABASE_PUBLISHABLE_KEY) {
-        console.error('❌ ERRO CRÍTICO: Variáveis do Supabase não encontradas no .env!');
+        console.error('Variáveis do Supabase não encontradas no .env!');
     }
         this.supabase = createClient(process.env.SUPABASE_URL!, 
             process.env.SERVICE_ROLE!);

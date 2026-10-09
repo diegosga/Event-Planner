@@ -2,9 +2,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 
 export const DESCRICAO_DESPESAS_INICIAIS = 'Despesas iniciais do evento';
 
-// Enquanto o evento está em rascunho, o valor acompanha os itens: recalcula o valorProposto
-// pela soma dos itens e redistribui esse total entre as parcelas de "Despesas iniciais do evento".
-// A última parcela absorve a diferença de arredondamento para a soma bater com o total.
+
 export async function recalcularValorEvento(prisma: PrismaService, eventoId: number) {
     const evento = await prisma.evento.findUnique({ where: { id: eventoId }, select: { status: true } });
     if (evento?.status !== 'RASCUNHO') return undefined;

@@ -1,5 +1,4 @@
 import { PapelUsuario } from '@prisma/client';
-import { StatusVinculo } from '@prisma/client';
 import { IsString, IsOptional, IsBoolean, IsEmail, IsNumber } from 'class-validator';
 export class UsuarioResponseDto {
   @IsNumber()
@@ -38,7 +37,6 @@ export type UsuarioOrganizacaoResponseDto = {
   id?: number;
   usuarioId: number;
   organizacaoId: number;
-  status: StatusVinculo;
   cadastradoEm: string;
 }
 

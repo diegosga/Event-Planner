@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
+import { IsArray, IsEnum, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
 import { StatusTarefa } from '@prisma/client';
 
 export class CreateTarefaDto {
@@ -12,9 +12,10 @@ export class CreateTarefaDto {
     descricao!: string;
 
     @IsOptional()
+    @IsArray()
     @Type(() => Number)
-    @IsInt()
-    responsavelId?: number;
+    @IsInt({ each: true })
+    responsavelIds?: number[];
 
     @IsOptional()
     @IsString()

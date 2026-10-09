@@ -1,7 +1,6 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Req, UnauthorizedException, BadRequestException, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UsuarioResponseDto, UsuarioOrganizacaoResponseDto, LoginDTO } from  './dto/create-auth.dto';
-import { StatusVinculo } from '@prisma/client';
 import dayjs from 'dayjs';
 import type { Response,Request } from 'express';
 import { JwtService } from '@nestjs/jwt';
@@ -25,15 +24,14 @@ export class AuthController {
   @Post("cadastrar-funcionarios")
   async cadastrarFuncionario(
     @Body() dto: UsuarioResponseDto,
-    @Body('status') status: StatusVinculo,
     @Body('orgId') orgId: number,
   ){
   if (dto.id != undefined) {
     throw new BadRequestException('id não deve ser enviado no cadastro');
   }
 
-  if (!orgId || !status) {
-    throw new BadRequestException('orgId e status são obrigatórios');
+  if (!orgId) {
+    throw new BadRequestException('orgId é obrigatório');
   }
 
   const dadosConta = {
@@ -58,7 +56,6 @@ export class AuthController {
   const dtoVin = {
     usuarioId: usuarioIdGerado,
     organizacaoId: orgId,
-    status: status,
     cadastradoEm: dayjs().format('DD/MM/YYYY HH:mm:ss')
   };
 
