@@ -8,11 +8,12 @@ import { JwtService } from '@nestjs/jwt';
 import type { Response,Request } from 'express';
 import { AuthGuard } from './auth.guard';
 import { ehPapelSimbolico } from './papeis';
+import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
 
 @Injectable()
 export class AuthService {
-  constructor( private prisma: PrismaService, private JwtService: JwtService) {}
+  constructor( private prisma: PrismaService, private JwtService: JwtService, private casl: CaslAbilityService) {}
   
       async criarVinculo(data: UsuarioOrganizacaoResponseDto) {
           const vinculo = await this.prisma.usuarioOrganizacao.create({ data });
@@ -20,18 +21,15 @@ export class AuthService {
       }
   
       async criarConta(UsuarioResponseDto: UsuarioResponseDto) {
-        try {
-          
-        
           const simbolico = ehPapelSimbolico(UsuarioResponseDto.papel);
-          if (!simbolico && !UsuarioResponseDto.senhaHash) throw new Error("Senha é obrigatória");
+          if (!simbolico && !UsuarioResponseDto.senhaHash) throw new BadRequestException("Senha é obrigatória");
           const senhaHash = simbolico ? null : await bcrypt.hash(UsuarioResponseDto.senhaHash!, 10);
           const criadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const atualizadoEm = dayjs().format('DD/MM/YYYY HH:mm:ss');
           const usuario_existe= await this.findUser(UsuarioResponseDto.email);
           const doc = UsuarioResponseDto.documento;
           const usuario_doc = await this.findUserDoc(doc);
-          if(usuario_existe || usuario_doc) throw new Error("Um usuário com essas credenciais já existe");
+          if(usuario_existe || usuario_doc) throw new ConflictException("Um usuário com essas credenciais já existe");
 
           const novaConta = await this.prisma.usuario.create({ data:{
             ...UsuarioResponseDto,
@@ -41,11 +39,6 @@ export class AuthService {
 
           } });
           return novaConta;
-          
-          } 
-          catch (error) {
-          console.error(`Erro ao cadastrar: ${error}`)
-        }
       }
 
       async findUserDoc(documento:string){
@@ -76,6 +69,10 @@ export class AuthService {
   
 
   findAll() {
+    const perm = this.casl.ability;
+    if(!perm.can("read","usuario")){
+      throw new UnauthorizedException("Processo não autorizado")
+            }
     return this.prisma.usuario.findMany();
   }
 
@@ -157,6 +154,7 @@ export class AuthService {
 
   async validar(login:LoginDTO){
     let token;
+    if(!login?.email || !login?.senha) throw new BadRequestException("Informe e-mail e senha");
     const usuario = await this.findUser(login.email);
     if(!usuario) throw new UnauthorizedException("Usuario não encontrado");
     if(ehPapelSimbolico(usuario.papel) || !usuario.senhaHash)

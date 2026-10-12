@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { cartaoMascarado, ocultarCartao } from 'src/pagamento/pagamento.service';
 import { recalcularValorEvento } from 'src/common/valor-evento';
+import { WhatsappService } from 'src/whatsapp/whatsapp.service';
 
 export interface FiltrosEventos {
     clienteId?: number;
@@ -93,7 +94,34 @@ function descreverAlteracoes(atual: Record<string, any>, dado: Record<string, an
 
 @Injectable()
 export class EventosService {
-    constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
+    constructor(private prisma: PrismaService, 
+        private casl: CaslAbilityService
+    ,private whatsapp: WhatsappService) {}
+
+    private async mensagem(usuarioId:number,montarMensagem: (nomeUsuario:string) => string){
+        try {
+            const usuario = await this.prisma.usuario.findUnique({
+                where: {  id: usuarioId, vaiReceberNovidades: true },
+                select: { id: true,nome: true, contato: true, whatsappJid: true },
+            });
+            if (!usuario) return;
+            await this.whatsapp.enviarParaUsuario(usuario, montarMensagem(usuario.nome));
+        } catch (error) {
+            console.error('Erro ao avisar novidade por WhatsApp:', error);
+        }
+    }
+    private async agradecerTerComprado(usuarioId: number) {
+        const usuario = await this.prisma.usuario.findUnique({
+            where: { id: usuarioId },
+            select: { nome: true },
+        });
+        if (!usuario) return;
+        void this.mensagem(usuarioId, (nomeUsuario) =>
+            `Olá ${nomeUsuario}, agradecemos por ter adquirido um serviço conosco 😄😁😊 esperamos que seu evento seja incrível!`,
+        );
+    }
+
+
 
     async create(data: CreateEventoDto) {
         const perm = this.casl.ability;
@@ -127,6 +155,7 @@ export class EventosService {
                     },
                 });
             }
+            this.agradecerTerComprado(data.clienteId);
             return criado;
         });
         return eventos;

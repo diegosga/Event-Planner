@@ -42,6 +42,9 @@ lerna-debug.log*
 .env.production.local
 .env.local
 
+# Sessão do WhatsApp (credenciais da conta conectada)
+/.whatsapp-sessao
+
 # temp directory
 .temp
 .tmp

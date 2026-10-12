@@ -19,6 +19,10 @@ export class UsuarioResponseDto {
   
   @IsOptional()
   contato?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  vaiReceberNovidades?: boolean;
   
   @IsString()
   @IsEmail()

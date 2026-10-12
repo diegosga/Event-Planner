@@ -9,6 +9,7 @@ import { Usuario } from '@prisma/client';
 export type Acoes = 'manage'|'create' |'read'| 'update'| 'delete';
 
 export type Recurso = Subjects<{ 
+    usuario: Usuario,
     ItemEstoque: ItemEstoque,
     Documento: Documento,
     HistoricoEvento: HistoricoEvento,
@@ -42,7 +43,8 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
         can('manage', 'ItemEvento');
         can('manage', 'Cronograma');
         can('manage', 'Tarefa');
-        
+        can('read','usuario');
+        can('create','usuario');
         can('read', 'HistoricoEvento');
         can('manage', 'Documento');
         can('manage', 'Pagamento');
@@ -58,9 +60,8 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('read', 'Evento');
     can('update', 'Evento');
     can('delete', 'Evento');
-
+    can('create','usuario');
     can('manage', 'ItemEvento');
-
 
     can('read', 'Servico');
     can('read', 'ItemEstoque');
@@ -77,11 +78,12 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('update',"Pagamento")
   },
 
-  FORNECEDOR(user, { can }) {
+  FORNECEDOR(user, { can,cannot }) {
     can('read', 'Organizacao');
     can('manage', 'Servico');
     can('manage', 'ItemEstoque');
     can('read', 'ItemEvento');
+    
   },
 
   FUNCIONARIO() {},
@@ -99,3 +101,5 @@ export class CaslAbilityService {
         return this.ability;
 }
 }
+
+

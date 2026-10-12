@@ -59,6 +59,8 @@ model Usuario {
   email                String                 @unique
   senhaHash           String?
   contato             String?
+  vaiReceberNovidades Boolean               @default(false)
+  whatsappJid         String?
   criadoEm            String               
   atualizadoEm        String
     

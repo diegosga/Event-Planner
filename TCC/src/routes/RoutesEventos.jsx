@@ -9,6 +9,7 @@ import { Login } from '../Pages/Login'
 import { CadastroCliente } from '../Pages/Cliente/CadastroCliente'
 import { CadastroFuncionario } from '../Pages/CadastroFuncionario'
 import { CadastroServico } from '../Pages/CadastroServico'
+import { Whatsapp } from '../Pages/Whatsapp'
 import AdmHeader from '../components/Header/ADM/AdmHeader';
 import { AuthContext } from '#hooks/useAuth.jsx';
 import { useContext } from 'react';
@@ -64,6 +65,12 @@ export function RoutesEventos(){
                     </CustomRoute>
 
                     
+                    } />
+
+                    <Route path="whatsapp" element={
+                    <CustomRoute papel = {"ADMINISTRADOR"}>
+                    <Whatsapp />
+                    </CustomRoute>
                     } />
                    
                     

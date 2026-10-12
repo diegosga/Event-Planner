@@ -3,9 +3,10 @@ import { EventosController } from './eventos.controller';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { EventosService } from './eventos.service';
 import { DocumentoModule } from 'src/documento/documento.module';
+import { WhatsappModule } from 'src/whatsapp/whatsapp.module';
 
 @Module({
-    imports: [DocumentoModule],
+    imports: [DocumentoModule, WhatsappModule],
     providers: [EventosService, PrismaService],
     controllers: [EventosController],
 })

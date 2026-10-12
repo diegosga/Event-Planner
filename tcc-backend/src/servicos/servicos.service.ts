@@ -4,6 +4,9 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { WhatsappService } from 'src/whatsapp/whatsapp.service';
+
+const LINK_ENCOMENDAR = 'localhost:5173/encomendar-evento';
 
 // Só serviços com quantidade escolhida guardam unidade; os demais recebem "".
 function normalizarQuantidade<T extends Partial<CreateServicoDto>>(dado: T): T {
@@ -23,16 +26,16 @@ function normalizarQuantidade<T extends Partial<CreateServicoDto>>(dado: T): T {
 export class ServService {
     private supabase!: SupabaseClient;
     constructor(private prisma: PrismaService,
-        private casl:CaslAbilityService
+        private casl:CaslAbilityService,
+        private whatsapp: WhatsappService
     ) {
         if (!process.env.SUPABASE_URL || !process.env.SERVICE_ROLE || !process.env.SUPABASE_PUBLISHABLE_KEY) {
-        console.error('❌ ERRO CRÍTICO: Variáveis do Supabase não encontradas no .env!');
+        console.error(' ERRO CRÍTICO: Variáveis do Supabase não encontradas no .env!');
     }
         this.supabase = createClient(process.env.SUPABASE_URL!, 
             process.env.SERVICE_ROLE!);
     }
 
-    // Serviço vendido a partir do estoque usa a unidade de medida do item de estoque.
     private async comUnidadeDoEstoque(dado: CreateServicoDto, servicoId?: number): Promise<CreateServicoDto> {
         if (!dado.vaiEscolherQtd) return dado;
         const itemEstoque = dado.itemEstoqueId
@@ -41,6 +44,36 @@ export class ServService {
                 ? await this.prisma.itemEstoque.findFirst({ where: { servicos: { some: { id: servicoId } } }, select: { unidade: true } })
                 : null;
         return itemEstoque ? { ...dado, unidade: itemEstoque.unidade } : dado;
+    }
+
+    private async avisarNovidade(montarMensagem: (nome: string) => string) {
+        try {
+            const usuarios = await this.prisma.usuario.findMany({
+                where: { vaiReceberNovidades: true },
+                select: { nome: true, contato: true, whatsappJid: true },
+            });
+            const envios = await Promise.allSettled(
+                usuarios.map((u) => this.whatsapp.enviarParaUsuario(u, montarMensagem(u.nome))),
+            );
+            envios.forEach((envio) => {
+                if (envio.status === 'rejected') console.error('Erro ao enviar novidade por WhatsApp:', envio.reason);
+            });
+        } catch (error) {
+            console.error('Erro ao avisar novidade por WhatsApp:', error);
+        }
+    }
+
+    private avisarNovoServico(nomeServico: string) {
+        void this.avisarNovidade((nome) =>
+            `Olá ${nome}, recebemos aqui um novo serviço de ${nomeServico} imperdível para seu evento 😄😁😊 venha agendar um evento conosco para conferir, ${LINK_ENCOMENDAR}`,
+        );
+    }
+
+    private avisarPrecoReduzido(nomeServico: string, porcentagem: number) {
+
+        void this.avisarNovidade((nome) =>
+            `Olá ${nome}, o serviço ${nomeServico} está com um preço imperdível, ${porcentagem}% de desconto! 😮😲😱 venha agendar um evento conosco para conferir, ${LINK_ENCOMENDAR}`,
+        );
     }
 
     async create(data: CreateServicoDto) {
@@ -56,6 +89,7 @@ export class ServService {
                 ...(itemEstoqueId ? { itemEstoque: { connect: { id: itemEstoqueId } } } : {}),
             },
         });
+        this.avisarNovoServico(data.nome);
         return serv;
     }
 
@@ -64,7 +98,7 @@ export class ServService {
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const dados = await Promise.all(data.map((d) => this.comUnidadeDoEstoque(d)));
-        return this.prisma.$transaction(
+        const servicos = await this.prisma.$transaction(
             dados.map(normalizarQuantidade).map(({ itemEstoqueId, ...resto }) =>
                 this.prisma.servico.create({
                     data: {
@@ -76,6 +110,9 @@ export class ServService {
                 }),
             ),
         );
+        // Um único aviso por lote, para não mandar uma mensagem por serviço criado.
+        if (servicos.length > 0) this.avisarNovoServico(data[0].nome);
+        return servicos;
     }
 
     private comFlagDeEstoque<T extends { itemEstoque?: { id: number }[] }>(servico: T) {
@@ -179,6 +216,7 @@ export class ServService {
         const perm = this.casl.ability;
         if(!perm.can("update","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const { itemEstoqueId, ...resto } = normalizarQuantidade(await this.comUnidadeDoEstoque(data, id));
+        const anterior = await this.prisma.servico.findUnique({ where: { id }, select: { precoBase: true } });
         const serv = await this.prisma.servico.update({
             where: { id },
             data: {
@@ -186,6 +224,8 @@ export class ServService {
                 ...(itemEstoqueId ? { itemEstoque: { connect: { id: itemEstoqueId } } } : {}),
             },
         });
+        const porcentagem = anterior ? Math.round(((anterior.precoBase - serv.precoBase) / anterior.precoBase) * 100) : 0;
+        if (anterior && serv.precoBase < anterior.precoBase) this.avisarPrecoReduzido(serv.nome, porcentagem);
         return serv;
     }
 

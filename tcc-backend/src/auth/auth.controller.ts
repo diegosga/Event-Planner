@@ -6,6 +6,7 @@ import type { Response,Request } from 'express';
 import { JwtService } from '@nestjs/jwt';
 import {jwtDecode} from "jwt-decode";
 import { AuthGuard } from './auth.guard';
+UseGuards(AuthGuard)
 @Controller('auth')
 export class AuthController {
   usuarioService: any;
