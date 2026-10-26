@@ -23,11 +23,6 @@ export class WhatsappController {
     return this.whatsappService.desconectar();
   }
 
-  @Get('confirmacao')
-  confirmacao(@Req() req: Request) {
-    return this.whatsappService.confirmacao(req.user!);
-  }
-
   private exigirAdmin(req: Request) {
     if (req.user?.papel !== 'ADMINISTRADOR')
       throw new UnauthorizedException('Apenas administradores podem gerenciar o WhatsApp');

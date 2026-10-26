@@ -5,6 +5,7 @@ import { WhatsappService } from './whatsapp.service';
 
 // A conexão com o WhatsApp é única: quem precisar enviar mensagens importa este módulo.
 @Module({
+  // O AuthGuard do controller depende do PrismaService.
   imports: [PrismaModule],
   controllers: [WhatsappController],
   providers: [WhatsappService],

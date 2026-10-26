@@ -1,12 +1,36 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateEventoDto } from './dto/eventos.dto';
-import { StatusEvento } from '@prisma/client';
+import { Prisma, StatusEvento } from '@prisma/client';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { cartaoMascarado, ocultarCartao } from 'src/pagamento/pagamento.service';
 import { recalcularValorEvento } from 'src/common/valor-evento';
 import { WhatsappService } from 'src/whatsapp/whatsapp.service';
+import { calcularDataInicio, calcularDataTermino, formatarDataTermino } from 'src/common/data-termino';
+import { quitarPagamentosAutomaticos } from 'src/common/pagamento-automatico';
+import { enviarDocumentoHtml } from 'src/common/documentos-storage';
+import {
+    abrirAditivo,
+    aditivoPendente,
+    descartarAditivoSeVazio,
+    descricaoAditivo,
+    STATUS_ACEITAM_ADITIVO,
+} from 'src/common/aditivo';
+
+const EM_ADITIVO: StatusEvento[] = [...STATUS_ACEITAM_ADITIVO, StatusEvento.AGUARDANDO_ADITIVO];
+
+const TIPO_PRIMEIRO_CONTRATO = 'Primeiro contrato do evento';
+
+// Local sem espaço definido: não dá para saber se coincide com outro evento.
+const LOCAL_SEM_CONFLITO = 'Outro (descrever nas observações)';
+
+export interface HorarioNoLocal {
+    local: string;
+    dataEvento: string;
+    horarioInicio: string;
+    horarioTermino: string;
+}
 
 export interface FiltrosEventos {
     clienteId?: number;
@@ -19,6 +43,8 @@ const TRANSICOES_VALIDAS: Record<StatusEvento, StatusEvento[]> = {
     CONTRATADO: ['EM_PLANEJAMENTO', 'CANCELADO'],
     EM_PLANEJAMENTO: ['EM_EXECUCAO', 'CANCELADO'],
     EM_EXECUCAO: ['ENCERRADO', 'CANCELADO'],
+    // Entrada e saída deste status ficam a cargo do fluxo do aditivo (itens e confirmação da assinatura).
+    AGUARDANDO_ADITIVO: ['CANCELADO'],
     ENCERRADO: [],
     CANCELADO: [],
 };
@@ -37,6 +63,16 @@ const CAMPOS_HISTORICO: Record<string, string> = {
     contratoUrl: 'Contrato',
     contratoAssinadoUrl: 'Contrato assinado',
 };
+
+const STATUS_FINALIZADOS: StatusEvento[] = [StatusEvento.ENCERRADO, StatusEvento.CANCELADO];
+const STATUS_CONTRATADOS: StatusEvento[] = [
+    StatusEvento.CONTRATADO,
+    StatusEvento.EM_PLANEJAMENTO,
+    StatusEvento.EM_EXECUCAO,
+    StatusEvento.AGUARDANDO_ADITIVO,
+];
+// Usuário ao qual são atribuídas as mudanças automáticas de status no histórico
+const USUARIO_SISTEMA_ID = 1;
 
 const permitidoDeletar: StatusEvento[] = [
     StatusEvento.RASCUNHO,
@@ -123,11 +159,95 @@ export class EventosService {
 
 
 
+    // Após a data de término: eventos contratados são encerrados; os demais, cancelados.
+    private async finalizarEventosVencidos(where: Record<string, unknown> = {}) {
+        const pendentes = await this.prisma.evento.findMany({
+            where: { ...where, status: { notIn: STATUS_FINALIZADOS } },
+            select: { id: true, status: true, dataEvento: true, horarioInicio: true, horarioTermino: true },
+        });
+        const agora = dayjs();
+        const vencidos = pendentes.filter((evento) => {
+            const dataTermino = calcularDataTermino(evento);
+            return dataTermino !== null && agora.isAfter(dataTermino);
+        });
+        if (vencidos.length === 0) return;
+
+        const criadoEm = agora.format('DD/MM/YYYY HH:mm:ss');
+        await this.prisma.$transaction(
+            vencidos.flatMap((evento) => {
+                const contratado = STATUS_CONTRATADOS.includes(evento.status);
+                const statusNovo = contratado ? StatusEvento.ENCERRADO : StatusEvento.CANCELADO;
+                return [
+                    this.prisma.evento.update({
+                        where: { id: evento.id },
+                        data: { status: statusNovo, atualizadoEm: criadoEm },
+                    }),
+                    this.prisma.historicoEvento.create({
+                        data: {
+                            eventoId: evento.id,
+                            usuarioId: USUARIO_SISTEMA_ID,
+                            statusAnterior: evento.status,
+                            statusNovo,
+                            observacao: contratado
+                                ? 'Evento encerrado automaticamente após a data de término'
+                                : 'Evento cancelado automaticamente: a data de término passou sem contratação',
+                            criadoEm,
+                        },
+                    }),
+                ];
+            }),
+        );
+    }
+
+    // Outro evento ativo no mesmo local com horário que se sobrepõe ao informado (considera eventos que viram a noite).
+    private async eventoNoMesmoHorario(horario: HorarioNoLocal, ignorarId?: number) {
+        if (!horario.local || horario.local === LOCAL_SEM_CONFLITO) return null;
+        const inicio = calcularDataInicio(horario);
+        const fim = calcularDataTermino(horario);
+        if (!inicio || !fim) return null;
+        const outros = await this.prisma.evento.findMany({
+            where: {
+                local: horario.local,
+                status: { notIn: STATUS_FINALIZADOS },
+                ...(ignorarId ? { id: { not: ignorarId } } : {}),
+            },
+            select: { local: true, dataEvento: true, horarioInicio: true, horarioTermino: true },
+        });
+        return (
+            outros.find((outro) => {
+                const outroInicio = calcularDataInicio(outro);
+                const outroFim = calcularDataTermino(outro);
+                // Conflita se pegar o início, o término ou qualquer horário entre os dois (encostar também conta).
+                return outroInicio && outroFim && !inicio.isAfter(outroFim) && !outroInicio.isAfter(fim);
+            }) ?? null
+        );
+    }
+
+    // Não revela de quem é o outro evento, só o horário ocupado.
+    private mensagemDeConflito(conflito: HorarioNoLocal) {
+        return `Não é possível criar o evento: já existe um evento agendado no local "${conflito.local}" em ${conflito.dataEvento}, das ${conflito.horarioInicio} às ${conflito.horarioTermino}. Escolha outro dia, horário ou local.`;
+    }
+
+    async verificarDisponibilidade(horario: HorarioNoLocal, ignorarId?: number) {
+        const perm = this.casl.ability;
+        if(!perm.can("read","Evento")){
+            throw new UnauthorizedException("Processo não autorizado")
+        }
+        const conflito = await this.eventoNoMesmoHorario(horario, ignorarId);
+        return conflito ? { disponivel: false, mensagem: this.mensagemDeConflito(conflito) } : { disponivel: true, mensagem: null };
+    }
+
+    private async exigirHorarioLivre(horario: HorarioNoLocal, ignorarId?: number) {
+        const conflito = await this.eventoNoMesmoHorario(horario, ignorarId);
+        if (conflito) throw new BadRequestException(this.mensagemDeConflito(conflito));
+    }
+
     async create(data: CreateEventoDto) {
         const perm = this.casl.ability;
         if(!perm.can("create","Evento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        await this.exigirHorarioLivre(data);
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const eventos = await this.prisma.$transaction(async (tx) => {
             const criado = await tx.evento.create({
@@ -171,13 +291,15 @@ export class EventosService {
         if (filtros.participanteUsuarioId) {
             where.participantes = { some: { usuarioId: filtros.participanteUsuarioId } };
         }
-        return this.prisma.evento.findMany({
+        await this.finalizarEventosVencidos(where);
+        const eventos = await this.prisma.evento.findMany({
             where,
             include: { cliente: { select: { id: true, nome: true,documento: true } },
             participantes:{select:{usuarioId:true, organizacaoId:true}},
             itens: { include: { servico: true, fornecedor: true } }},
             orderBy: { dataEvento: 'desc' },
         });
+        return eventos.map((evento) => ({ ...evento, dataTermino: formatarDataTermino(evento) }));
     }
 
     async findOne(id: number) {
@@ -189,16 +311,19 @@ export class EventosService {
         if(perm.can("read","HistoricoEvento")){
             podeVerHistorico = true;
         }
+        await this.finalizarEventosVencidos({ id });
+        await quitarPagamentosAutomaticos(this.prisma, { eventoId: id });
         const evento = await this.prisma.evento.findUnique({
             where: { id },
             omit: { cartaoSalvo: false },
             include: {
-                cliente: { select: { id: true, nome: true, email: true,documento: true } },
+                cliente: { select: { id: true, nome: true, email: true,documento: true, contato: true } },
                 itens: { include: { servico: true, fornecedor: true } },
+                aditivos: { orderBy: { numero: 'asc' }, include: { alteracoes: true } },
                 cronograma: {
                     include: {
                         tarefas: {
-                            include: { responsaveis: { select: { id: true, nome: true, papel: true } } },
+                            include: { responsaveis: { select: { id: true, nome: true, papel: true, cargo: true } } },
                             orderBy: { id: 'asc' },
                         },
                     },
@@ -221,7 +346,54 @@ export class EventosService {
         });
         if (!evento) return evento;
         const { cartaoSalvo, ...resto } = evento;
-        return { ...resto, cartao: cartaoMascarado(cartaoSalvo), pagamentos: evento.pagamentos.map(ocultarCartao) };
+        // Organização dona do sistema, que aparece como prestadora nos aditivos.
+        const prestador = await this.prisma.organizacao.findUnique({
+            where: { id: 1 },
+            select: { nome: true, documento: true, contato: true },
+        });
+        return {
+            ...resto,
+            prestador,
+            dataTermino: formatarDataTermino(evento),
+            cartao: cartaoMascarado(cartaoSalvo),
+            pagamentos: evento.pagamentos.map(ocultarCartao),
+        };
+    }
+
+    // Guarda o novo número de convidados no aditivo pendente (ou cria um). Voltar ao número atual tira a
+    // mudança do aditivo. Retorna true quando a mudança foi tratada pelo aditivo (não vale na hora).
+    private async convidadosPorAditivo(atual: { id: number; status: StatusEvento; quantidadeConvidados: number }, novo: number) {
+        if (!EM_ADITIVO.includes(atual.status)) return false;
+        const porPessoa = await this.prisma.itemEvento.count({ where: { eventoId: atual.id, unidade: 'por pessoa' } });
+        if (porPessoa === 0) return false;
+        if (!Number.isInteger(novo) || novo < 1) throw new BadRequestException('Informe a quantidade de convidados.');
+
+        const pendente = await aditivoPendente(this.prisma, atual.id);
+        const vigente = pendente?.quantidadeConvidadosNova ?? atual.quantidadeConvidados;
+        if (novo === vigente) return true;
+        if (pendente?.assinadoUrl) {
+            throw new BadRequestException('Cancele o envio do aditivo assinado para alterar o número de convidados.');
+        }
+        const usuarioId = this.casl.usuario.id;
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const historico = (tx: Prisma.TransactionClient, observacao: string) =>
+            tx.historicoEvento.create({
+                data: { eventoId: atual.id, usuarioId, statusNovo: StatusEvento.AGUARDANDO_ADITIVO, observacao, criadoEm: agora },
+            });
+
+        await this.prisma.$transaction(async (tx) => {
+            if (novo === atual.quantidadeConvidados) {
+                if (!pendente) return;
+                const semConvidados = await tx.aditivo.update({ where: { id: pendente.id }, data: { quantidadeConvidadosNova: null } });
+                await historico(tx, `Número de convidados: ${vigente} → ${novo} (retirado do ${descricaoAditivo(pendente.numero)})`);
+                await descartarAditivoSeVazio(tx, semConvidados, usuarioId, agora);
+                return;
+            }
+            const aditivo = await abrirAditivo(tx, pendente, atual, usuarioId, agora);
+            await tx.aditivo.update({ where: { id: aditivo.id }, data: { quantidadeConvidadosNova: novo } });
+            await historico(tx, `Número de convidados: ${vigente} → ${novo} (no ${descricaoAditivo(aditivo.numero)})`);
+        });
+        return true;
     }
 
     async update(id: number, dado: CreateEventoDto) {
@@ -236,7 +408,21 @@ export class EventosService {
                 `Transição de status inválida: ${atual.status} -> ${dado.status}.`,
             );
         }
+        const novoHorario: HorarioNoLocal = {
+            local: dado.local ?? atual.local,
+            dataEvento: dado.dataEvento ?? atual.dataEvento,
+            horarioInicio: dado.horarioInicio ?? atual.horarioInicio,
+            horarioTermino: dado.horarioTermino ?? atual.horarioTermino,
+        };
+        const horarioMudou = (Object.keys(novoHorario) as (keyof HorarioNoLocal)[]).some((campo) => novoHorario[campo] !== atual[campo]);
+        if (horarioMudou) await this.exigirHorarioLivre(novoHorario, id);
         
+        // Na execução, com itens por pessoa, mudar os convidados muda valores contratados: vai para o aditivo.
+        if (dado.quantidadeConvidados !== undefined && (await this.convidadosPorAditivo(atual, Number(dado.quantidadeConvidados)))) {
+            const { quantidadeConvidados: _noAditivo, ...semConvidados } = dado;
+            dado = semConvidados as CreateEventoDto;
+        }
+
         const qtdConv = dado.quantidadeConvidados ?? atual.quantidadeConvidados;
         const itensPorPessoa = await this.prisma.itemEvento.findMany({
             where: { eventoId: id, unidade: 'por pessoa' },
@@ -250,7 +436,7 @@ export class EventosService {
                 : undefined;
         const statusMudou = Boolean(dado.status && dado.status !== atual.status);
         const contratoRejeitado = (atual.status === 'AGUARDANDO_APROVACAO' && dado.status === 'RASCUNHO');
-        const contratoEditado = (atual.contratoUrl!==dado.contratoUrl);
+        const contratoEditado = dado.contratoUrl !== undefined && atual.contratoUrl !== dado.contratoUrl;
         const descricaoAlteracoes = descreverAlteracoes(atual, dado);
         const precisaRegistrarHistorico = statusMudou || Boolean(descricaoAlteracoes);
         const eventoMudou = houveAlteracao(atual, dado);
@@ -315,6 +501,54 @@ export class EventosService {
 
         const valorProposto = await recalcularValorEvento(this.prisma, id);
         return valorProposto === undefined ? eventos : { ...eventos, valorProposto };
+    }
+
+    // O administrador gera o contrato no detalhe do evento e o atualiza quando o rascunho muda;
+    // o documento só muda quando ele pede (o HTML é montado no navegador, o envio é feito aqui).
+    async salvarContrato(id: number, html: unknown) {
+        const perm = this.casl.ability;
+        if (!perm.can('update', 'Evento') || this.casl.usuario.papel !== 'ADMINISTRADOR') {
+            throw new UnauthorizedException('Só a organização pode gerar o contrato.');
+        }
+        if (typeof html !== 'string' || html.length < 20) throw new BadRequestException('Contrato inválido.');
+        const evento = await this.prisma.evento.findUnique({
+            where: { id },
+            include: { cliente: { select: { nome: true } } },
+        });
+        if (!evento) throw new NotFoundException('Evento não encontrado.');
+        if (evento.status !== StatusEvento.RASCUNHO) {
+            throw new BadRequestException('O contrato só pode ser gerado ou atualizado com o evento em rascunho.');
+        }
+
+        const url = await enviarDocumentoHtml(`contratos/${evento.clienteId}`, html, 'contrato');
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const documento = await this.prisma.documento.findFirst({ where: { eventoId: id, tipo: TIPO_PRIMEIRO_CONTRATO } });
+        const [atualizado] = await this.prisma.$transaction([
+            this.prisma.evento.update({ where: { id }, data: { contratoUrl: url, atualizadoEm: agora } }),
+            documento
+                ? this.prisma.documento.update({ where: { id: documento.id }, data: { url } })
+                : this.prisma.documento.create({
+                      data: {
+                          eventoId: id,
+                          enviadoPorId: this.casl.usuario.id,
+                          nomeArquivo: `${evento.nome} - ${evento.cliente.nome} - ${agora}`,
+                          tipo: TIPO_PRIMEIRO_CONTRATO,
+                          url,
+                          visibilidade: ['CLIENTE', 'EQUIPE'],
+                          criadoEm: agora,
+                      },
+                  }),
+            this.prisma.historicoEvento.create({
+                data: {
+                    eventoId: id,
+                    usuarioId: this.casl.usuario.id,
+                    statusNovo: evento.status,
+                    observacao: evento.contratoUrl ? 'Contrato atualizado' : 'Contrato gerado',
+                    criadoEm: agora,
+                },
+            }),
+        ]);
+        return atualizado;
     }
 
     async delete(id: number) {

@@ -5,13 +5,8 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { comMascara, formatarCpf, formatarTelefone } from "#lib/mascaras.js";
 import { lerMensagemErro } from "#lib/api.js";
+import { PERMISSOES, nomePermissao } from "#lib/permissoes.js";
 const url = "http://localhost:3000";
-
-const PAPEIS = [
-  { value: "ADMINISTRADOR", label: "Administrador" },
-  { value: "FORNECEDOR", label: "Fornecedor" },
-  { value: "FUNCIONARIO", label: "Funcionário" },
-];
 
 const PAPEIS_SIMBOLICOS = ["FUNCIONARIO"];
 
@@ -88,6 +83,7 @@ const{token, role, loading} =useContext(AuthContext);
           email: data.email,
           senhaHash: simbolico ? undefined : data.senha,
           papel: data.papel,
+          cargo: data.cargo,
           orgId: Number(data.orgId),
         }),
       });
@@ -115,6 +111,7 @@ const{token, role, loading} =useContext(AuthContext);
       contato: formatarTelefone(usuario.contato),
       email: usuario.email,
       papel: usuario.papel,
+      cargo: usuario.cargo ?? "",
       orgId: String(usuario.vinculos?.[0]?.organizacaoId ?? ""),
       senha: "",
     });
@@ -126,7 +123,7 @@ const{token, role, loading} =useContext(AuthContext);
     setEdicao(false);
     setErro("");
     setSucesso("");
-    reset({ nome: "", documento: "", contato: "", email: "", papel: "", orgId: "", senha: "" });
+    reset({ nome: "", documento: "", contato: "", email: "", cargo: "", papel: "", orgId: "", senha: "" });
   };
 
   const salvarEdicao = async (data) => {
@@ -142,6 +139,7 @@ const{token, role, loading} =useContext(AuthContext);
           contato: data.contato,
           email: data.email,
           papel: data.papel,
+          cargo: data.cargo,
           senhaHash: simbolico ? undefined : data.senha || undefined,
           orgId: data.orgId ? Number(data.orgId) : undefined,
         }),
@@ -177,11 +175,11 @@ const{token, role, loading} =useContext(AuthContext);
     return (
       u.nome.toLowerCase().includes(termo) ||
       u.email.toLowerCase().includes(termo) ||
-      u.documento.toLowerCase().includes(termo)
+      u.documento.toLowerCase().includes(termo) ||
+      (u.cargo ?? "").toLowerCase().includes(termo)
     );
   });
 
-  const nomePapel = (papel) => PAPEIS.find((p) => p.value === papel)?.label ?? papel;
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
@@ -272,16 +270,31 @@ const{token, role, loading} =useContext(AuthContext);
               )}
             </div>
             <div className="space-y-2">
+              <label htmlFor="cargo" className="text-sm font-medium">
+                Cargo
+              </label>
+              <input
+                id="cargo"
+                type="text"
+                placeholder="Ex: Garçom, Cozinheiro, Gerente de eventos"
+                className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                {...register("cargo", { required: "Cargo é obrigatório" })}
+              />
+              {errors.cargo && (
+                <span className="text-red-500 text-xs">{errors.cargo.message}</span>
+              )}
+            </div>
+            <div className="space-y-2">
               <label htmlFor="papel" className="text-sm font-medium">
-                Papel
+                Permissão
               </label>
               <select
                 id="papel"
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white"
-                {...register("papel", { required: "Papel é obrigatório" })}
+                {...register("papel", { required: "Permissão é obrigatória" })}
               >
-                <option value="">Selecione o papel</option>
-                {PAPEIS.map((p) => (
+                <option value="">Selecione a permissão</option>
+                {PERMISSOES.map((p) => (
                   <option key={p.value} value={p.value}>
                     {p.label}
                   </option>
@@ -388,7 +401,8 @@ const{token, role, loading} =useContext(AuthContext);
                     <th className="px-4 py-3">E-mail</th>
                     <th className="px-4 py-3">Documento</th>
                     <th className="px-4 py-3">Contato</th>
-                    <th className="px-4 py-3">Papel</th>
+                    <th className="px-4 py-3">Cargo</th>
+                    <th className="px-4 py-3">Permissão</th>
                     <th className="px-4 py-3">Organização</th>
                     <th className="px-4 py-3 text-right">Ações</th>
                   </tr>
@@ -400,7 +414,8 @@ const{token, role, loading} =useContext(AuthContext);
                       <td className="px-4 py-3">{u.email}</td>
                       <td className="px-4 py-3">{u.documento}</td>
                       <td className="px-4 py-3">{u.contato || "—"}</td>
-                      <td className="px-4 py-3">{nomePapel(u.papel)}</td>
+                      <td className="px-4 py-3">{u.cargo || "—"}</td>
+                      <td className="px-4 py-3">{nomePermissao(u.papel)}</td>
                       <td className="px-4 py-3">{u.vinculos?.[0]?.organizacao?.nome ?? "—"}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">

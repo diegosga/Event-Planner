@@ -39,6 +39,7 @@ export class AuthController {
     nome: dto.nome,
     senhaHash: dto.senhaHash,
     papel: dto.papel,
+    cargo: dto.cargo?.trim() || null,
     documento: dto.documento,
     contato: dto.contato,
     email: dto.email,

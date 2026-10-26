@@ -1,8 +1,11 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // O documento do aditivo (HTML) é enviado no corpo da requisição.
+  app.useBodyParser('json', { limit: '2mb' });
   app.use(cookieParser());
   app.enableCors({
     origin: 'http://localhost:5173',

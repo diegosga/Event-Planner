@@ -5,7 +5,16 @@ import { formatarNumeroCartao, formatarValidade } from "#lib/mascaras.js";
 
 const CARTAO_VAZIO = { numero: "", nome: "", validade: "", cvv: "" };
 
-export function CartaoCreditoModal({ eventoId, token, label, className, onSalvo }) {
+// Por padrão salva o cartão do evento (do cliente); com `rota` e `aviso`, serve também para o cartão do administrador.
+export function CartaoCreditoModal({
+  eventoId,
+  token,
+  label,
+  className,
+  onSalvo,
+  rota = `/pagamentos/evento/${eventoId}/cartao`,
+  aviso = "As parcelas sem forma de pagamento escolhida passarão para este cartão, e as pendentes serão cobradas em pagamento automático.",
+}) {
   const [aberto, setAberto] = useState(false);
   const [dadosCartao, setDadosCartao] = useState(CARTAO_VAZIO);
   const [enviando, setEnviando] = useState(false);
@@ -30,7 +39,7 @@ export function CartaoCreditoModal({ eventoId, token, label, className, onSalvo 
     setErro("");
     setEnviando(true);
     try {
-      const pagamentos = await apiFetch(`/pagamentos/evento/${eventoId}/cartao`, {
+      const pagamentos = await apiFetch(rota, {
         token,
         method: "PUT",
         body: { ...dadosCartao, numero: dadosCartao.numero.replace(/\D/g, "") },
@@ -76,9 +85,7 @@ export function CartaoCreditoModal({ eventoId, token, label, className, onSalvo 
               </button>
             </div>
             <p className="text-xs text-slate-500">
-              As parcelas sem forma de pagamento escolhida passarão para este cartão, e as pendentes
-              serão cobradas em débito automático.
-              Ambiente de simulação: nenhuma cobrança real é feita.
+              {aviso} Ambiente de simulação: nenhuma cobrança real é feita.
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Número do cartão</label>

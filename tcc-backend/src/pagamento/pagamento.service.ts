@@ -6,6 +6,8 @@ import { CreatePagamentoDto, DadosCartaoDto } from './dto/pagamento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { registroHistorico } from 'src/common/historico';
+import { DESCRICAO_DEVOLUCAO, ehDevolucao } from 'src/common/aditivo';
+import { ParcelaDescrita, descreverParcela, quitarPagamentosAutomaticos } from 'src/common/pagamento-automatico';
 
 interface DadosCartao {
     numero: string;
@@ -75,32 +77,31 @@ function criptografarCartaoValido(dados: DadosCartaoDto): Prisma.InputJsonValue 
     }) as unknown as Prisma.InputJsonValue;
 }
 
-const STATUS_EVENTO_COM_CARTAO: StatusEvento[] = ['CONTRATADO', 'EM_PLANEJAMENTO', 'EM_EXECUCAO'];
+const STATUS_EVENTO_COM_CARTAO: StatusEvento[] = ['CONTRATADO', 'EM_PLANEJAMENTO', 'EM_EXECUCAO', 'AGUARDANDO_ADITIVO'];
+
+// O cartão do evento é do cliente: as devoluções, pagas pelo administrador com o cartão dele, ficam de fora.
+const SEM_DEVOLUCAO: Prisma.PagamentoWhereInput = {
+    OR: [{ descricao: null }, { descricao: { not: DESCRICAO_DEVOLUCAO } }],
+};
 
 const NOMES_STATUS_PAGAMENTO: Record<StatusPagamento, string> = {
     PENDENTE: 'Pendente',
     PAGO: 'Pago',
     ATRASADO: 'Atrasado',
     CANCELADO: 'Cancelado',
-    DEBITO_AUTOMATICO: 'Débito automático',
+    DEBITO_AUTOMATICO: 'Pagamento automático',
 };
-
-interface ParcelaDescrita {
-    eventoId: number;
-    descricao?: string | null;
-    numeroParcela?: number | null;
-    totalParcelas?: number | null;
-    valor: number;
-}
-
-function descreverParcela(p: ParcelaDescrita) {
-    const parcela = p.numeroParcela ? `parcela ${p.numeroParcela}${p.totalParcelas ? `/${p.totalParcelas}` : ''}` : null;
-    return [p.descricao && `"${p.descricao}"`, parcela, `R$ ${Number(p.valor).toFixed(2)}`].filter(Boolean).join(', ');
-}
 
 @Injectable()
 export class PagamentoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
+
+    // A devolução ao cliente é paga pela organização: só o administrador escolhe o método e a quita.
+    private exigirAdministradorNaDevolucao(pagamento: { descricao: string | null }) {
+        if (ehDevolucao(pagamento) && this.casl.usuario.papel !== 'ADMINISTRADOR') {
+            throw new UnauthorizedException('Só a organização pode registrar a devolução ao cliente.');
+        }
+    }
 
     // Registra no histórico do evento a mudança de status de uma parcela, com data e hora.
     // Retorna a operação para entrar na mesma transação da alteração.
@@ -124,7 +125,7 @@ export class PagamentoService {
     private async comCartaoDoEvento(data: CreatePagamentoDto) {
         if (data.status && data.status !== 'PENDENTE') return data;
         const comCartao = await this.prisma.pagamento.findFirst({
-            where: { eventoId: data.eventoId, status: 'DEBITO_AUTOMATICO' },
+            where: { eventoId: data.eventoId, status: 'DEBITO_AUTOMATICO', ...SEM_DEVOLUCAO },
             select: { dadosDoCartao: true },
         });
         if (!comCartao?.dadosDoCartao) return data;
@@ -173,6 +174,7 @@ export class PagamentoService {
         if(!perm.can("read","Pagamento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        await quitarPagamentosAutomaticos(this.prisma);
         return (await this.prisma.pagamento.findMany()).map(ocultarCartao);
     }
 
@@ -181,6 +183,7 @@ export class PagamentoService {
         if(!perm.can("read","Pagamento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        await quitarPagamentosAutomaticos(this.prisma, { id });
         const pagamento = await this.prisma.pagamento.findUnique({ where: { id } });
         return pagamento && ocultarCartao(pagamento);
     }
@@ -190,6 +193,7 @@ export class PagamentoService {
         if(!perm.can("read","Pagamento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        await quitarPagamentosAutomaticos(this.prisma, { eventoId });
         const pagamentos = await this.prisma.pagamento.findMany({
             where: { eventoId },
             include: { registradoPor: { select: { id: true, nome: true } } },
@@ -203,6 +207,7 @@ export class PagamentoService {
         if(!perm.can("read","Pagamento")){
             throw new UnauthorizedException("Processo não autorizado")
         }
+        await quitarPagamentosAutomaticos(this.prisma, { eventoId });
         return (await this.prisma.pagamento.findMany({ where: { eventoId, status: status as any } })).map(ocultarCartao);
     }
 
@@ -218,6 +223,7 @@ export class PagamentoService {
             include: { evento: { select: { nome: true, status: true } } },
         });
         if (!atual) throw new NotFoundException('Pagamento não encontrado.');
+        this.exigirAdministradorNaDevolucao(atual);
         const comprovanteNovo =
             data.comprovanteUrl && data.comprovanteUrl !== atual.comprovanteUrl ? data.comprovanteUrl : null;
         const novoStatus = data.status && data.status !== atual.status ? data.status : null;
@@ -268,7 +274,13 @@ export class PagamentoService {
         await this.prisma.$transaction([
             this.prisma.evento.update({ where: { id: eventoId }, data: { cartaoSalvo: cartao } }),
             this.prisma.pagamento.updateMany({
-                where: { eventoId, metodo: 'Cartão', status: { not: 'PAGO' }, dadosDoCartao: { not: Prisma.DbNull } },
+                where: {
+                    eventoId,
+                    metodo: 'Cartão',
+                    status: { not: 'PAGO' },
+                    dadosDoCartao: { not: Prisma.DbNull },
+                    ...SEM_DEVOLUCAO,
+                },
                 data: { dadosDoCartao: cartao },
             }),
         ]);
@@ -277,7 +289,9 @@ export class PagamentoService {
 
     async removerCartao(eventoId: number) {
         const evento = await this.validarEventoDoCartao(eventoId);
-        const emDebito = await this.prisma.pagamento.findMany({ where: { eventoId, status: 'DEBITO_AUTOMATICO' } });
+        const emDebito = await this.prisma.pagamento.findMany({
+            where: { eventoId, status: 'DEBITO_AUTOMATICO', ...SEM_DEVOLUCAO },
+        });
         await this.prisma.$transaction([
             this.prisma.pagamento.updateMany({
                 where: { id: { in: emDebito.map((p) => p.id) } },
@@ -289,19 +303,84 @@ export class PagamentoService {
         return this.findByEvento(eventoId);
     }
 
+    private exigirAdministrador() {
+        if (this.casl.usuario.papel !== 'ADMINISTRADOR') throw new UnauthorizedException('Processo não autorizado');
+    }
+
+    private async cartaoDoAdministrador() {
+        const usuario = await this.prisma.usuario.findUnique({
+            where: { id: this.casl.usuario.id },
+            select: { cartaoSalvo: true },
+        });
+        return (usuario?.cartaoSalvo ?? null) as Prisma.InputJsonValue | null;
+    }
+
+    // Devoluções agendadas no cartão do administrador (identificadas pelo próprio cartão gravado nelas).
+    private devolucoesAgendadasNoCartao(cartao: Prisma.InputJsonValue) {
+        return this.prisma.pagamento.findMany({
+            where: { descricao: DESCRICAO_DEVOLUCAO, status: 'DEBITO_AUTOMATICO', dadosDoCartao: { equals: cartao } },
+            include: { evento: { select: { status: true } } },
+        });
+    }
+
+    async meuCartao() {
+        this.exigirAdministrador();
+        return { cartao: cartaoMascarado(await this.cartaoDoAdministrador()) };
+    }
+
+    // Como o cartão do evento para o cliente: as devoluções agendadas no cartão antigo passam para o novo.
+    async salvarMeuCartao(dados: DadosCartaoDto) {
+        this.exigirAdministrador();
+        const cartao = criptografarCartaoValido(dados);
+        const anterior = await this.cartaoDoAdministrador();
+        const agendadas = anterior ? await this.devolucoesAgendadasNoCartao(anterior) : [];
+        await this.prisma.$transaction([
+            this.prisma.usuario.update({ where: { id: this.casl.usuario.id }, data: { cartaoSalvo: cartao } }),
+            this.prisma.pagamento.updateMany({
+                where: { id: { in: agendadas.map((p) => p.id) } },
+                data: { dadosDoCartao: cartao },
+            }),
+        ]);
+        return { cartao: cartaoMascarado(cartao) };
+    }
+
+    // As devoluções agendadas neste cartão voltam para pendente, sem forma de pagamento.
+    async removerMeuCartao() {
+        this.exigirAdministrador();
+        const cartao = await this.cartaoDoAdministrador();
+        const agendadas = cartao ? await this.devolucoesAgendadasNoCartao(cartao) : [];
+        await this.prisma.$transaction([
+            this.prisma.pagamento.updateMany({
+                where: { id: { in: agendadas.map((p) => p.id) } },
+                data: { status: 'PENDENTE', metodo: null, dadosDoCartao: Prisma.DbNull },
+            }),
+            this.prisma.usuario.update({ where: { id: this.casl.usuario.id }, data: { cartaoSalvo: Prisma.DbNull } }),
+            ...agendadas.map((p) => this.historicoStatusPagamento(p, p.evento.status, p.status, 'PENDENTE')),
+        ]);
+        return { cartao: null };
+    }
+
     // Coloca uma parcela no cartão: com dados novos (que passam a ser o cartão salvo do evento)
-    // ou reaproveitando o cartão já salvo, sem reinserir os dados.
-    // pagarAgora quita a parcela na hora; senão ela fica agendada em débito automático.
+    // ou reaproveitando o cartão já salvo, sem reinserir os dados. Na devolução ao cliente, o cartão
+    // é o do administrador, salvo na conta dele, e nunca o do cliente.
+    // pagarAgora quita a parcela na hora; senão ela fica agendada em pagamento automático.
     async cartaoNaParcela(id: number, dados?: DadosCartaoDto, pagarAgora = false) {
         const pagamento = await this.prisma.pagamento.findUnique({ where: { id } });
         if (!pagamento) throw new NotFoundException('Pagamento não encontrado.');
         if (pagamento.status === 'PAGO') throw new BadRequestException('Esta parcela já foi paga.');
+        const devolucao = ehDevolucao(pagamento);
+        this.exigirAdministradorNaDevolucao(pagamento);
         const evento = await this.validarEventoDoCartao(pagamento.eventoId);
+        const cartaoSalvo = devolucao ? await this.cartaoDoAdministrador() : evento.cartaoSalvo;
         const cartao = dados
             ? criptografarCartaoValido(dados)
-            : ((evento.cartaoSalvo ?? pagamento.dadosDoCartao) as Prisma.InputJsonValue | null);
+            : ((cartaoSalvo ?? pagamento.dadosDoCartao) as Prisma.InputJsonValue | null);
         if (!cartao || !cartaoMascarado(cartao)) {
-            throw new BadRequestException('Nenhum cartão salvo para este evento. Informe os dados do cartão.');
+            throw new BadRequestException(
+                devolucao
+                    ? 'Nenhum cartão salvo na sua conta. Informe os dados do cartão.'
+                    : 'Nenhum cartão salvo para este evento. Informe os dados do cartão.',
+            );
         }
         const novoStatus: StatusPagamento = pagarAgora
             ? 'PAGO'
@@ -325,7 +404,13 @@ export class PagamentoService {
                           dadosDoCartao: cartao,
                       },
             }),
-            ...(dados ? [this.prisma.evento.update({ where: { id: evento.id }, data: { cartaoSalvo: cartao } })] : []),
+            ...(dados
+                ? [
+                      devolucao
+                          ? this.prisma.usuario.update({ where: { id: this.casl.usuario.id }, data: { cartaoSalvo: cartao } })
+                          : this.prisma.evento.update({ where: { id: evento.id }, data: { cartaoSalvo: cartao } }),
+                  ]
+                : []),
             ...(novoStatus !== pagamento.status
                 ? [this.historicoStatusPagamento(pagamento, evento.status, pagamento.status, novoStatus)]
                 : []),
@@ -336,6 +421,7 @@ export class PagamentoService {
     async mudarMetodoParcela(id: number, metodo?: string) {
         const pagamento = await this.prisma.pagamento.findUnique({ where: { id } });
         if (!pagamento) throw new NotFoundException('Pagamento não encontrado.');
+        this.exigirAdministradorNaDevolucao(pagamento);
         const evento = await this.validarEventoDoCartao(pagamento.eventoId);
         const [atualizado] = await this.prisma.$transaction([
             this.prisma.pagamento.update({

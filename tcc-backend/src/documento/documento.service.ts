@@ -5,16 +5,19 @@ import { CreateDocumentoDto } from './dto/documento.dto';
 import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { registroHistorico } from 'src/common/historico';
+import { TIPO_DOCUMENTO_ADITIVO, TIPO_DOCUMENTO_ADITIVO_ASSINADO } from 'src/common/aditivo';
 
 const statusProibidos = ['RASCUNHO',
   'AGUARDANDO_APROVACAO',
   'CONTRATADO',
   'EM_PLANEJAMENTO',
-  'EM_EXECUCAO'
+  'EM_EXECUCAO',
+  'AGUARDANDO_ADITIVO',
 ];
 const assinadoNExclui=['CONTRATADO',
   'EM_PLANEJAMENTO',
-  'EM_EXECUCAO',]
+  'EM_EXECUCAO',
+  'AGUARDANDO_ADITIVO',]
 
 @Injectable()
 export class DocumentoService {
@@ -131,6 +134,9 @@ export class DocumentoService {
         }
         if(documento.tipo==="Contrato assinado"&&assinadoNExclui.includes(documento.evento.status) ){
             throw new UnauthorizedException("Não é possível remover o contrato assinado do evento em andamento");
+        }
+        if([TIPO_DOCUMENTO_ADITIVO, TIPO_DOCUMENTO_ADITIVO_ASSINADO].includes(documento.tipo ?? "")&&assinadoNExclui.includes(documento.evento.status) ){
+            throw new UnauthorizedException("Não é possível remover um aditivo do evento em andamento");
         }
         const [removido] = await this.prisma.$transaction([
             this.prisma.documento.delete({ where: { id } }),

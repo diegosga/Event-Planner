@@ -1,0 +1,124 @@
+import { Aditivo, Prisma, StatusEvento, StatusPagamento } from '@prisma/client';
+import dayjs from 'dayjs';
+import { PrismaService } from 'src/prisma/prisma.service';
+
+// Depois de contratado, o evento só ganha serviços novos por meio de um aditivo ao contrato.
+export const STATUS_ACEITAM_ADITIVO: StatusEvento[] = [
+    StatusEvento.CONTRATADO,
+    StatusEvento.EM_PLANEJAMENTO,
+    StatusEvento.EM_EXECUCAO,
+];
+
+export const TIPO_DOCUMENTO_ADITIVO = 'Aditivo do contrato';
+export const TIPO_DOCUMENTO_ADITIVO_ASSINADO = 'Aditivo assinado';
+
+export const descricaoAditivo = (numero: number) => `Aditivo nº ${numero}`;
+
+// Linha de pagamento que a organização paga ao cliente quando ele pagou mais que o valor do evento.
+export const DESCRICAO_DEVOLUCAO = 'Devolução ao cliente';
+export const ehDevolucao = (pagamento: { descricao: string | null }) => pagamento.descricao === DESCRICAO_DEVOLUCAO;
+
+// Mesma divisão das parcelas iniciais: centavos que sobram ficam na última parcela.
+export function dividirEmParcelas(total: number, quantidade: number) {
+    const valorParcela = Math.floor((total / quantidade) * 100) / 100;
+    const valorUltima = Number((total - valorParcela * (quantidade - 1)).toFixed(2));
+    return Array.from({ length: quantidade }, (_, i) => (i === quantidade - 1 ? valorUltima : valorParcela));
+}
+
+// Parcelas que ainda podem mudar de valor: as que não foram pagas nem canceladas.
+export const STATUS_PAGAMENTO_EM_ABERTO: StatusPagamento[] = [
+    StatusPagamento.PENDENTE,
+    StatusPagamento.ATRASADO,
+    StatusPagamento.DEBITO_AUTOMATICO,
+];
+
+// Desconta a redução das parcelas em aberto, proporcionalmente ao valor de cada uma;
+// os centavos que sobram ficam na última. Nenhuma parcela fica negativa.
+export function descontarDasParcelas(valores: number[], reducao: number) {
+    const totalAberto = valores.reduce((acc, valor) => acc + valor, 0);
+    if (valores.length === 0 || totalAberto <= 0) return valores.map(() => 0);
+    const novoTotal = Math.max(0, Number((totalAberto - reducao).toFixed(2)));
+    const novos = valores.map((valor) => Math.floor(((valor * novoTotal) / totalAberto) * 100) / 100);
+    const semUltima = novos.slice(0, -1).reduce((acc, valor) => acc + valor, 0);
+    novos[novos.length - 1] = Number((novoTotal - semUltima).toFixed(2));
+    return novos;
+}
+
+// Como nas parcelas iniciais do evento: vencem no último dia de cada mês, a partir do mês seguinte.
+export function vencimentoDaParcela(numero: number) {
+    return dayjs().add(numero, 'month').endOf('month').format('DD/MM/YYYY');
+}
+
+// Total do item para um preço unitário: por pessoa multiplica pelos convidados; os demais, pela quantidade.
+export function totalDoItem(item: { unidade: string | null; quantidade: number }, precoUnitario: number, convidados: number) {
+    const multiplicador = item.unidade === 'por pessoa' ? item.quantidade * convidados : item.quantidade;
+    return Number((precoUnitario * multiplicador).toFixed(2));
+}
+
+// Só existe um aditivo pendente por vez: o que ainda não teve a assinatura confirmada.
+export function aditivoPendente(prisma: Pick<PrismaService, 'aditivo'>, eventoId: number) {
+    return prisma.aditivo.findFirst({ where: { eventoId, confirmadoEm: null } });
+}
+
+// Usa o aditivo pendente ou cria o próximo, deixando o evento aguardando até a organização confirmar a assinatura.
+export async function abrirAditivo(
+    tx: Prisma.TransactionClient,
+    pendente: Aditivo | null,
+    evento: { id: number; status: StatusEvento },
+    usuarioId: number,
+    agora: string,
+) {
+    if (pendente) return pendente;
+    const { _max } = await tx.aditivo.aggregate({ where: { eventoId: evento.id }, _max: { numero: true } });
+    const numero = (_max.numero ?? 0) + 1;
+    const aditivo = await tx.aditivo.create({
+        data: { eventoId: evento.id, numero, statusAnterior: evento.status, criadoEm: agora },
+    });
+    await tx.evento.update({
+        where: { id: evento.id },
+        data: { status: StatusEvento.AGUARDANDO_ADITIVO, atualizadoEm: agora },
+    });
+    await tx.historicoEvento.create({
+        data: {
+            eventoId: evento.id,
+            usuarioId,
+            statusAnterior: evento.status,
+            statusNovo: StatusEvento.AGUARDANDO_ADITIVO,
+            observacao: `${descricaoAditivo(numero)} criado`,
+            criadoEm: agora,
+        },
+    });
+    return aditivo;
+}
+
+// Sem nenhuma inclusão, remoção ou alteração (itens ou convidados), o aditivo é descartado
+// e o evento volta ao status anterior.
+export async function descartarAditivoSeVazio(tx: Prisma.TransactionClient, pendente: Aditivo, usuarioId: number, agora: string) {
+    const [itens, alteracoes, atual] = await Promise.all([
+        tx.itemEvento.count({ where: { OR: [{ aditivoId: pendente.id }, { removidoNoAditivoId: pendente.id }] } }),
+        tx.alteracaoItemAditivo.count({ where: { aditivoId: pendente.id } }),
+        tx.aditivo.findUnique({ where: { id: pendente.id }, select: { quantidadeConvidadosNova: true } }),
+    ]);
+    if (itens + alteracoes > 0 || atual?.quantidadeConvidadosNova != null) return;
+
+    await tx.aditivo.delete({ where: { id: pendente.id } });
+    if (pendente.url) {
+        await tx.documento.deleteMany({
+            where: { eventoId: pendente.eventoId, tipo: TIPO_DOCUMENTO_ADITIVO, url: pendente.url },
+        });
+    }
+    await tx.evento.update({
+        where: { id: pendente.eventoId },
+        data: { status: pendente.statusAnterior, atualizadoEm: agora },
+    });
+    await tx.historicoEvento.create({
+        data: {
+            eventoId: pendente.eventoId,
+            usuarioId,
+            statusAnterior: StatusEvento.AGUARDANDO_ADITIVO,
+            statusNovo: pendente.statusAnterior,
+            observacao: `${descricaoAditivo(pendente.numero)} descartado: não restou nenhuma alteração nele`,
+            criadoEm: agora,
+        },
+    });
+}

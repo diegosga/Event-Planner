@@ -1,6 +1,8 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
+import { OpcaoServico } from 'src/common/opcoes';
 import {
+  IsArray,
   IsBoolean,
   IsInt,
   IsNumber,
@@ -24,10 +26,12 @@ export class CreateServicoDto {
   @IsString()
   descricao?: string;
 
+  // Opcional: sem preço, o serviço fica "a combinar" e o administrador define o valor do item no evento.
+  @IsOptional()
   @Type(() => Number)
     @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
-    precoBase!: number;
+    precoBase?: number | null;
 
   @IsString()
     @Length(2, 100)
@@ -49,6 +53,11 @@ export class CreateServicoDto {
   @IsOptional()
   @IsUrl()
   fotoUrl?: string;
+
+  // Opções escolhíveis pelo cliente; lista vazia quando o serviço não tem opções.
+  @IsOptional()
+  @IsArray()
+  opcoes?: OpcaoServico[];
 
   @IsOptional()
   @Type(() => Number)

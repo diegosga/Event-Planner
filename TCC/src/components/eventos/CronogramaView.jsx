@@ -5,6 +5,7 @@ import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
 import { ComprovanteUpload } from "./ComprovanteUpload";
 import { CampoBusca } from "./CampoBusca";
 import { correspondeBusca } from "#lib/busca.js";
+import { cargoOuPermissao } from "#lib/permissoes.js";
 
 const COMPROVANTES_BUCKET = "Comprovantes";
 const TIPO_EVIDENCIA_TAREFA = "Evidencia de tarefa";
@@ -30,7 +31,7 @@ const idsResponsaveis = (tarefa) => (tarefa.responsaveis ?? []).map((r) => r.id)
 
 // Responsáveis atuais e os excluídos do sistema que ficaram registrados na tarefa concluída
 const nomesResponsaveisTarefa = (tarefa) => [
-  ...(tarefa.responsaveis ?? []).map((r) => `${r.nome} — ${r.papel}`),
+  ...(tarefa.responsaveis ?? []).map((r) => `${r.nome} — ${cargoOuPermissao(r)}`),
   ...(tarefa.responsaveisExcluidos ?? []).map((nome) => `${nome} (ex funcionário)`),
 ];
 
@@ -39,7 +40,7 @@ const dataBr = (data) => (data && data.includes("-") ? data.split("-").reverse()
 function valoresBuscaveisTarefa(t) {
   return [
     t.descricao,
-    ...(t.responsaveis ?? []).flatMap((r) => [r.nome, r.papel]),
+    ...(t.responsaveis ?? []).flatMap((r) => [r.nome, cargoOuPermissao(r)]),
     ...(t.responsaveisExcluidos ?? []),
     STATUS_TAREFA_LABELS[t.status] ?? t.status,
     `Prioridade ${t.prioridade}`,
@@ -93,7 +94,7 @@ function CamposTarefa({ valores, onChange, funcionarios }) {
             </option>
             {disponiveis.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.nome} — {f.papel}
+                {f.nome} — {cargoOuPermissao(f)}
               </option>
             ))}
           </select>
@@ -114,7 +115,7 @@ function CamposTarefa({ valores, onChange, funcionarios }) {
                 className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm"
               >
                 <span>
-                  {f.nome} — {f.papel}
+                  {f.nome} — {cargoOuPermissao(f)}
                 </span>
                 <button
                   type="button"
@@ -455,7 +456,7 @@ export function NovaTarefaForm({ cronogramaId, eventoId, token, funcionarios, on
   };
 
   const nomesResponsaveis = (ids) => {
-    const nomes = funcionarios.filter((c) => ids.includes(c.id)).map((c) => `${c.nome} — ${c.papel}`);
+    const nomes = funcionarios.filter((c) => ids.includes(c.id)).map((c) => `${c.nome} — ${cargoOuPermissao(c)}`);
     return nomes.length > 0 ? nomes.join(", ") : "Não definido";
   };
 

@@ -12,6 +12,11 @@ export class UsuarioResponseDto {
   senhaHash?: string;
 
   papel!: PapelUsuario;
+
+  // Função da pessoa (ex.: Garçom); só exibição, não dá permissão.
+  @IsString()
+  @IsOptional()
+  cargo?: string | null;
   
   @IsString()
   

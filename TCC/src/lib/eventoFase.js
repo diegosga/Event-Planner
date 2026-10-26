@@ -1,6 +1,9 @@
 export const FASE_PROPOSTA = ["RASCUNHO", "AGUARDANDO_APROVACAO"];
 
-export const FASE_EXECUCAO = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO"];
+export const FASE_EXECUCAO = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO", "AGUARDANDO_ADITIVO"];
+
+// Status em que o cliente pode incluir serviços por meio de um aditivo ao contrato.
+export const ACEITAM_ADITIVO = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO"];
 
 export const FASE_FINALIZADA = ["ENCERRADO", "CANCELADO"];
 
@@ -27,6 +30,7 @@ export const TRANSICOES_VALIDAS = {
   CONTRATADO: ["EM_PLANEJAMENTO", "CANCELADO"],
   EM_PLANEJAMENTO: ["EM_EXECUCAO", "CANCELADO"],
   EM_EXECUCAO: ["ENCERRADO", "CANCELADO"],
+  AGUARDANDO_ADITIVO: ["CANCELADO"],
   ENCERRADO: [],
   CANCELADO: [],
 };
@@ -41,6 +45,7 @@ export const STATUS_LABELS = {
   CONTRATADO: "Contratado",
   EM_PLANEJAMENTO: "Em planejamento",
   EM_EXECUCAO: "Em execução",
+  AGUARDANDO_ADITIVO: "Aguardando aditivo",
   ENCERRADO: "Encerrado",
   CANCELADO: "Cancelado",
 };
@@ -50,8 +55,19 @@ export const STATUS_PAGAMENTO_LABELS = {
   PAGO: "Pago",
   ATRASADO: "Atrasado",
   CANCELADO: "Cancelado",
-  DEBITO_AUTOMATICO: "Débito automático",
+  DEBITO_AUTOMATICO: "Pagamento automático",
 };
+
+// O banco guarda o método como "Cartão"; aqui fica só o nome exibido na tela.
+const METODO_PAGAMENTO_LABELS = {
+  Cartão: "Cartão de débito/crédito",
+};
+
+export const nomeMetodoPagamento = (metodo) => METODO_PAGAMENTO_LABELS[metodo] ?? metodo;
+
+// Linha que a organização paga ao cliente quando ele pagou mais que o valor do evento (criada pelos aditivos).
+export const DESCRICAO_DEVOLUCAO = "Devolução ao cliente";
+export const ehDevolucao = (pagamento) => pagamento?.descricao === DESCRICAO_DEVOLUCAO;
 
 export const FASE_BADGE_CLASSES = {
   [FASES.PROPOSTA]: "bg-blue-50 text-blue-700 border border-blue-200",

@@ -46,6 +46,22 @@ export class PagamentoController {
         return this.pagamentoService.removerCartao(Number(eventoId));
     }
 
+    // Cartão do administrador, salvo na conta dele, para pagar as devoluções aos clientes.
+    @Get('administrador/cartao')
+    async meuCartao() {
+        return this.pagamentoService.meuCartao();
+    }
+
+    @Put('administrador/cartao')
+    async salvarMeuCartao(@Body(new ValidationPipe({ whitelist: true })) data: DadosCartaoDto) {
+        return this.pagamentoService.salvarMeuCartao(data);
+    }
+
+    @Delete('administrador/cartao')
+    async removerMeuCartao() {
+        return this.pagamentoService.removerMeuCartao();
+    }
+
     @Put(':id/cartao')
     async cartaoNovoNaParcela(
         @Param('id') id: number,

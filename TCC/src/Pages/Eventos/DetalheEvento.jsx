@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
-import { FASES, FASE_FINALIZADA, getFase, canEditEvento } from "#lib/eventoFase.js";
+import { ACEITAM_ADITIVO, FASES, FASE_EXECUCAO, FASE_FINALIZADA, getFase, canEditEvento, ehDevolucao } from "#lib/eventoFase.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 import { ItensEventoEditor } from "#components/eventos/ItensEventoEditor.jsx";
 import { CronogramaView, NovaTarefaForm, buscarFuncionarios } from "#components/eventos/CronogramaView.jsx";
@@ -15,6 +15,8 @@ import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoM
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
 import { CartaoCreditoModal } from "#components/eventos/CartaoCreditoModal.jsx";
 import gerarContrato from "../Cliente/gerarContrato";
+import gerarAditivo, { resumirAditivo } from "../Cliente/gerarAditivo";
+import { LOCAIS_PREDEFINIDOS } from "#lib/locais.js";
 import { abrirArquivoComoBlob } from "#lib/supabaseStorage.js";
 const CONTRATOS_BUCKET = "Contrato";
 const inputCls =
@@ -40,6 +42,8 @@ export function DetalheEvento() {
   const [criandoCronograma, setCriandoCronograma] = useState(false);
   const [funcionarios, setFuncionarios] = useState([]);
   const [transicionando, setTransicionando] = useState(false);
+  const [cartaoAdministrador, setCartaoAdministrador] = useState(null);
+  const [gerandoContrato, setGerandoContrato] = useState(false);
   const encerramentoAutomaticoRef = useRef(false);
 
   const atualizarStatus = async (novoStatus, extra = {}) => {
@@ -73,7 +77,12 @@ export function DetalheEvento() {
         setEvento(data);
         setCampos({
           nome: data.nome ?? "",
-          qtd_conv: data.quantidadeConvidados ?? "",
+          local: data.local ?? "",
+          // Com mudança de convidados num aditivo pendente, o campo mostra o número do aditivo.
+          qtd_conv:
+            (data.aditivos ?? []).find((a) => !a.confirmadoEm)?.quantidadeConvidadosNova ??
+            data.quantidadeConvidados ??
+            "",
           dataEvento: (data.dataEvento ?? "").includes("/")
             ? data.dataEvento.split("/").reverse().join("-")
             : (data.dataEvento ?? ""),
@@ -98,6 +107,14 @@ export function DetalheEvento() {
     if (!evento || transicionando) return;
     carregarEvento();
   }, [transicionando]);
+
+  // Cartão salvo na conta do administrador, usado para pagar as devoluções aos clientes.
+  useEffect(() => {
+    if (!token || role !== "ADMINISTRADOR") return;
+    apiFetch("/pagamentos/administrador/cartao", { token })
+      .then((data) => setCartaoAdministrador(data?.cartao ?? null))
+      .catch(() => setCartaoAdministrador(null));
+  }, [token, role]);
 
   useEffect(() => {
     if (!criandoCronograma) return;
@@ -128,8 +145,11 @@ export function DetalheEvento() {
 
   const fase = getFase(evento.status);
   const editavelPorStatus = canEditEvento(evento.status);
-  const editavelCamposBasicos =
-    editavelPorStatus && evento.status === "RASCUNHO" && PODE_EDITAR_BASICO.includes(role);
+  // Itens só mudam livremente no rascunho (depois, por aditivo).
+  const itensEditaveis = editavelPorStatus && evento.status === "RASCUNHO" && PODE_EDITAR_BASICO.includes(role);
+  // O cliente edita os dados do evento em qualquer fase; a organização, só no rascunho.
+  const editavelCamposBasicos = role === "CLIENTE" || itensEditaveis;
+  const podeGerarContrato = PODE_EDITAR_ORGANIZACAO.includes(role) && evento.status === "RASCUNHO";
   const editavelCamposOrganizacao =
     editavelCamposBasicos && PODE_EDITAR_ORGANIZACAO.includes(role);
 
@@ -153,9 +173,18 @@ export function DetalheEvento() {
     ["ADMINISTRADOR", "FORNECEDOR"].includes(role);
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
   const pagamentosEvento = evento.pagamentos ?? [];
-  const valorTotalEvento = pagamentosEvento.reduce((acc, p) => acc + Number(p.valor), 0);
+  // As devoluções são pagas pela organização ao cliente e ficam fora do que o cliente pagou ou deve.
+  const somaDosPagamentos = (status, devolucao = false) =>
+    pagamentosEvento
+      .filter((p) => status.includes(p.status) && ehDevolucao(p) === devolucao)
+      .reduce((acc, p) => acc + Number(p.valor), 0);
+  const totalPago = somaDosPagamentos(["PAGO"]);
+  const totalEmAberto = somaDosPagamentos(["PENDENTE", "ATRASADO", "DEBITO_AUTOMATICO"]);
+  const totalDevolvido = somaDosPagamentos(["PAGO"], true);
+  const devolucaoPendente = somaDosPagamentos(["PENDENTE", "ATRASADO"], true);
   const veValorTotal = ["ADMINISTRADOR", "CLIENTE"].includes(role);
-  const temDebitoAutomatico = pagamentosEvento.some((p) => p.status === "DEBITO_AUTOMATICO");
+  const temDebitoAutomatico = pagamentosEvento.some((p) => p.status === "DEBITO_AUTOMATICO" && !ehDevolucao(p));
+  const gerenciaCartaoAdministrador = role === "ADMINISTRADOR" && pagamentosEvento.some(ehDevolucao);
   const podeInserirCartao = clientePodePagar;
   const podeRemoverCartao = clientePodePagar && (Boolean(evento.cartao) || temDebitoAutomatico);
 
@@ -170,6 +199,25 @@ export function DetalheEvento() {
   const contratoAssinadoDisponivel = Boolean(evento.contratoAssinadoUrl);
   const contratoParaVisualizar = contratoAssinadoDisponivel ? evento.contratoAssinadoUrl : evento.contratoUrl;
   const podeCancelar = role === "CLIENTE" && !FASE_FINALIZADA.includes(evento.status);
+
+  const aditivos = evento.aditivos ?? [];
+  const aditivoPendente = aditivos.find((a) => !a.confirmadoEm);
+  // Enquanto o aditivo aguarda assinatura, o andamento do evento segue o status de antes dele.
+  const statusBase =
+    evento.status === "AGUARDANDO_ADITIVO" ? aditivoPendente?.statusAnterior ?? evento.status : evento.status;
+  const modoAditivo =
+    role === "CLIENTE" &&
+    (ACEITAM_ADITIVO.includes(evento.status) ||
+      (evento.status === "AGUARDANDO_ADITIVO" && Boolean(aditivoPendente) && !aditivoPendente.assinadoUrl));
+  // Valor contratado: os serviços do evento, já com os aditivos confirmados (o pendente ainda não conta).
+  const valorTotalEvento = (evento.itens ?? [])
+    .filter((i) => !aditivoPendente || i.aditivoId !== aditivoPendente.id)
+    .reduce((acc, i) => acc + Number(i.total), 0);
+  // Pago a mais que ainda não virou uma linha de devolução (ex.: aditivos confirmados antes dela existir).
+  const valorADevolver = Number((totalPago - totalDevolvido - devolucaoPendente - valorTotalEvento).toFixed(2));
+  // Cliente já pagou todo o valor, mas ainda há parcelas em aberto ou valor pago a mais sem devolução.
+  const podeAcertarPagamentos =
+    role === "ADMINISTRADOR" && valorADevolver >= 0 && (totalEmAberto > 0 || valorADevolver > 0);
   const veHistorico = role === "ADMINISTRADOR" || Number(decoded?.orgId) === 1;
 
   const atualizarCampo = (campo) => (e) =>
@@ -182,15 +230,14 @@ export function DetalheEvento() {
     try {
       const payload = {
         nome: campos.nome,
+        local: campos.local,
         dataEvento: campos.dataEvento.split("-").reverse().join("/"),
         horarioInicio: campos.horarioInicio,
         horarioTermino: campos.horarioTermino,
       };
-      if(role==="CLIENTE"){
-        payload.quantidadeConvidados = Number(campos.qtd_conv);
-        payload.necessidadeAcessibilidade = campos.necessidadeAcessibilidade
-        payload.detalhes = campos.detalhes;
-      }
+      payload.quantidadeConvidados = Number(campos.qtd_conv);
+      payload.necessidadeAcessibilidade = campos.necessidadeAcessibilidade;
+      payload.detalhes = campos.detalhes;
       if (editavelCamposOrganizacao) {
         payload.horarioMontagem = campos.horarioMontagem;
         payload.horarioDesmontagem = campos.horarioDesmontagem;
@@ -202,17 +249,23 @@ export function DetalheEvento() {
 
       const atualizado = await apiFetch(`/eventos/${id}`, { token, method: "PUT", body: payload });
       setEvento((prev) => ({ ...prev, ...atualizado }));
-
-      const contratoNovo= await gerarContrato({
-        evento:atualizado,
-        itens:(atualizado.itens ?? []).map((i) => ({ ...i, valorTotal: i.total })),
-        valorTotal:atualizado.valorProposto,
-        emitidoEm: dayjs().format("DD/MM/YYYY HH:mm:ss")
-      });
-      
-      await substituirContrato(contratoNovo);
+      // Na execução, mudar os convidados com itens por pessoa gera/atualiza o aditivo: gera o documento de novo.
+      // (também ao voltar ao número original, que tira a mudança do aditivo).
+      const convidadosNoAditivo = aditivoPendente?.quantidadeConvidadosNova != null;
+      if (
+        FASE_EXECUCAO.includes(evento.status) &&
+        (convidadosNoAditivo || Number(campos.qtd_conv) !== Number(evento.quantidadeConvidados))
+      ) {
+        await atualizarAditivo();
+        return;
+      }
+      // O contrato não muda sozinho: a organização o atualiza pelo botão "Atualizar contrato".
       recarregarPagamentos();
-      setSucesso("Alterações salvas com sucesso.");
+      setSucesso(
+        evento.contratoUrl && evento.status === "RASCUNHO"
+          ? "Alterações salvas. O contrato será atualizado pela organização."
+          : "Alterações salvas com sucesso."
+      );
     } catch (err) {
       setErro(err.message || "Erro ao salvar alterações.");
     } finally {
@@ -220,21 +273,28 @@ export function DetalheEvento() {
     }
   };
 
-  const substituirContrato = async (file) => {
-    const url = await uploadArquivoPublico({
-      token,
-      bucket: CONTRATOS_BUCKET,
-      pasta: `contratos/${evento.clienteId}`,
-      arquivo:file,
-    });
-    console.log(file);
-    const atualizado = await apiFetch(`/eventos/${id}`, {
-      token,
-      method: "PUT",
-      body: { contratoUrl: url },
-    });
-    console.log(url);
-    setEvento((prev) => ({ ...prev, ...atualizado }));
+  // O administrador gera o contrato com os dados atuais do evento; ele fica salvo até ser atualizado de novo.
+  const gerarOuAtualizarContrato = async () => {
+    setErro("");
+    setSucesso("");
+    setGerandoContrato(true);
+    try {
+      const atual = await apiFetch(`/eventos/${id}`, { token });
+      const itens = (atual.itens ?? []).map((i) => ({ ...i, valorTotal: i.total }));
+      const html = await gerarContrato({
+        evento: atual,
+        itens,
+        valorTotal: itens.reduce((acc, i) => acc + Number(i.total), 0),
+        emitidoEm: dayjs().format("DD/MM/YYYY HH:mm:ss"),
+      });
+      const atualizado = await apiFetch(`/eventos/${id}/contrato`, { token, method: "PUT", body: { html } });
+      setEvento((prev) => ({ ...prev, ...atualizado }));
+      setSucesso(atual.contratoUrl ? "Contrato atualizado." : "Contrato gerado. O cliente já pode assiná-lo.");
+    } catch (err) {
+      setErro(err.message || "Erro ao gerar o contrato.");
+    } finally {
+      setGerandoContrato(false);
+    }
   };
 
   const enviarContratoAssinado = async (file) => {
@@ -280,6 +340,123 @@ export function DetalheEvento() {
     );
   };
 
+  // A cada serviço incluído ou removido, ou mudança nas parcelas, o aditivo pendente é gerado de novo.
+  const atualizarAditivo = async (parcelas) => {
+    setErro("");
+    setSucesso("");
+    try {
+      const atual = await apiFetch(`/eventos/${id}`, { token });
+      const pendente = (atual.aditivos ?? []).find((a) => !a.confirmadoEm);
+      // Com o aditivo assinado enviado, o documento não muda mais (só recarrega a tela).
+      if (pendente && !pendente.assinadoUrl) {
+        const parcelasAditivo = parcelas ?? pendente.parcelas;
+        const documento = gerarAditivo({
+          evento: atual,
+          aditivo: { ...pendente, parcelas: parcelasAditivo },
+          emitidoEm: dayjs().format("DD/MM/YYYY HH:mm:ss"),
+        });
+        // O backend sobe o documento para o Storage com a chave de serviço (vale para cliente e administrador).
+        await apiFetch(`/aditivos/${pendente.id}/documento`, {
+          token,
+          method: "PUT",
+          body: { html: documento, parcelas: parcelasAditivo },
+        });
+        setSucesso(
+          role === "CLIENTE"
+            ? `Aditivo nº ${pendente.numero} atualizado. Assine e envie o aditivo para a organização confirmar.`
+            : `Aditivo nº ${pendente.numero} atualizado. O cliente precisa assinar e enviar o aditivo.`
+        );
+      }
+    } catch (err) {
+      setErro(err.message || "Erro ao gerar o aditivo.");
+    }
+    await carregarEvento();
+  };
+
+  const alterarParcelasAditivo = (campo) => {
+    const parcelas = Number(campo.value);
+    if (!Number.isInteger(parcelas) || parcelas < 1) {
+      setErro("Informe um número inteiro de parcelas, a partir de 1.");
+      campo.value = aditivoPendente.parcelas;
+      return;
+    }
+    if (parcelas !== aditivoPendente.parcelas) atualizarAditivo(parcelas);
+  };
+
+  const acaoAditivo = async (requisicao, mensagem) => {
+    setErro("");
+    setSucesso("");
+    setTransicionando(true);
+    try {
+      await requisicao();
+      setSucesso(mensagem);
+    } catch (err) {
+      setErro(err.message || "Erro ao atualizar o aditivo.");
+    } finally {
+      setTransicionando(false);
+    }
+  };
+
+  const enviarAditivoAssinado = async (file) => {
+    const url = await uploadArquivoPublico({
+      token,
+      bucket: CONTRATOS_BUCKET,
+      pasta: `aditivos-assinados/${evento.id}`,
+      arquivo: file,
+    });
+    await acaoAditivo(
+      () => apiFetch(`/aditivos/${aditivoPendente.id}/assinatura`, { token, method: "PUT", body: { assinadoUrl: url } }),
+      "Aditivo assinado enviado. Aguardando confirmação da organização."
+    );
+  };
+
+  const cancelarEnvioAditivo = () => {
+    if (
+      !window.confirm(
+        "Tem certeza que deseja cancelar o envio do aditivo assinado? Você poderá enviá-lo novamente depois."
+      )
+    ) {
+      return;
+    }
+    acaoAditivo(
+      () => apiFetch(`/aditivos/${aditivoPendente.id}/assinatura`, { token, method: "DELETE" }),
+      "Envio do aditivo assinado cancelado."
+    );
+  };
+
+  const confirmarAssinaturaAditivo = () =>
+    acaoAditivo(
+      () => apiFetch(`/aditivos/${aditivoPendente.id}/confirmar`, { token, method: "POST" }),
+      "Assinatura do aditivo confirmada. A parcela do aditivo foi adicionada aos pagamentos."
+    );
+
+  const invalidarAssinaturaAditivo = () => {
+    if (
+      !window.confirm(
+        "Tem certeza que deseja invalidar a assinatura do aditivo? O cliente precisará enviar o aditivo assinado novamente."
+      )
+    ) {
+      return;
+    }
+    acaoAditivo(
+      () => apiFetch(`/aditivos/${aditivoPendente.id}/assinatura`, { token, method: "DELETE" }),
+      "Assinatura do aditivo invalidada."
+    );
+  };
+
+  const acertarPagamentos = () => {
+    const devolucao = valorADevolver > 0 ? ` e criar a devolução de R$ ${valorADevolver.toFixed(2)} ao cliente` : "";
+    if (!window.confirm(`O cliente já pagou todo o valor do evento. Excluir as parcelas em aberto${devolucao}?`)) {
+      return;
+    }
+    acaoAditivo(
+      () => apiFetch(`/aditivos/evento/${evento.id}/acertar-pagamentos`, { token, method: "POST" }),
+      valorADevolver > 0
+        ? "Parcelas em aberto excluídas e devolução ao cliente criada nos pagamentos."
+        : "Parcelas em aberto excluídas."
+    );
+  };
+
   const aprovarCronograma = () =>
     atualizarStatus("EM_EXECUCAO").then(() => setSucesso("Cronograma aprovado. Evento em execução."));
 
@@ -291,6 +468,26 @@ export function DetalheEvento() {
       .then(substituirPagamentos)
       .catch((err) => setErro(err.message || "Erro ao atualizar os pagamentos."));
   const atualizarCartaoSalvo = (cartao) => setEvento((prev) => ({ ...prev, cartao }));
+
+  const removerCartaoAdministrador = async () => {
+    if (
+      !window.confirm(
+        "Deseja remover o seu cartão? As devoluções agendadas nele voltarão para pendente e os dados do cartão serão apagados."
+      )
+    ) {
+      return;
+    }
+    setErro("");
+    setSucesso("");
+    try {
+      await apiFetch("/pagamentos/administrador/cartao", { token, method: "DELETE" });
+      setCartaoAdministrador(null);
+      recarregarPagamentos();
+      setSucesso("Seu cartão foi removido.");
+    } catch (err) {
+      setErro(err.message || "Erro ao remover o seu cartão.");
+    }
+  };
 
   const removerCartao = async () => {
     if (
@@ -370,11 +567,17 @@ export function DetalheEvento() {
               <label className="text-sm font-medium">Qtd. convidados</label>
               <input
                 type="number"
-                disabled={role!=="CLIENTE"}
+                disabled={!(role === "ADMINISTRADOR" || editavelCamposBasicos)}
                 value={campos.qtd_conv}
                 onChange={atualizarCampo("qtd_conv")}
                 className={inputCls}
               />
+              {aditivoPendente?.quantidadeConvidadosNova != null && (
+                <p className="text-xs text-amber-700">
+                  No aditivo nº {aditivoPendente.numero}: {evento.quantidadeConvidados} →{" "}
+                  {aditivoPendente.quantidadeConvidadosNova} convidados (vale quando o aditivo for confirmado)
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Data</label>
@@ -408,6 +611,22 @@ export function DetalheEvento() {
                 />
               </div>
             </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Local</label>
+              <select
+                disabled={!editavelCamposBasicos}
+                value={campos.local}
+                onChange={atualizarCampo("local")}
+                className={inputCls}
+              >
+                {/* Eventos antigos podem ter um local fora da lista atual: ele continua aparecendo. */}
+                {[...new Set([...LOCAIS_PREDEFINIDOS, ...(campos.local ? [campos.local] : [])])].map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {editavelCamposOrganizacao && (
               <div className="grid grid-cols-2 gap-4 sm:col-span-2">
@@ -436,7 +655,7 @@ export function DetalheEvento() {
               <label className="text-sm font-medium">Detalhes do evento</label>
               <textarea
                 rows={3}
-                disabled={!(editavelCamposBasicos && role === "CLIENTE")}
+                disabled={!(editavelCamposBasicos)}
                 value={campos.detalhes}
                 onChange={atualizarCampo("detalhes")}
                 className={inputCls}
@@ -446,7 +665,7 @@ export function DetalheEvento() {
               <label className="text-sm font-medium">Acessibilidade</label>
               <textarea
                 rows={3}
-                disabled={!(editavelCamposBasicos && role === "CLIENTE")}
+                disabled={!(editavelCamposBasicos )}
                 value={campos.necessidadeAcessibilidade}
                 onChange={atualizarCampo("necessidadeAcessibilidade")}
                 className={inputCls}
@@ -454,10 +673,23 @@ export function DetalheEvento() {
             </div>
           </div>
 
-          {(PODE_EDITAR_ORGANIZACAO.includes(role) || evento.contratoUrl) && (
+          {(PODE_EDITAR_ORGANIZACAO.includes(role) || evento.contratoUrl || role === "CLIENTE") && (
             <div className="space-y-2 border-t border-slate-100 pt-4">
               <label className="text-sm font-medium">Contrato</label>
+              {!evento.contratoUrl && role === "CLIENTE" && (
+                <p className="text-sm text-slate-500">A organização ainda vai gerar o contrato deste evento.</p>
+              )}
               <div className="flex flex-wrap items-center gap-3">
+                {podeGerarContrato && !contratoAssinadoDisponivel && (
+                  <button
+                    type="button"
+                    onClick={gerarOuAtualizarContrato}
+                    disabled={gerandoContrato}
+                    className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg disabled:opacity-50"
+                  >
+                    {gerandoContrato ? "Gerando..." : evento.contratoUrl ? "Atualizar contrato" : "Gerar contrato"}
+                  </button>
+                )}
                 {contratoParaVisualizar && (
                   <button
                     onClick={()=>visualizarContrato(contratoParaVisualizar)}
@@ -522,6 +754,125 @@ export function DetalheEvento() {
                   Confirme para efetivar a contratação, ou invalide para que o cliente envie o contrato assinado novamente.
                 </p>
               )}
+
+              {aditivos.map((aditivo) => {
+                const pendente = aditivo.id === aditivoPendente?.id;
+                const clienteAssina = pendente && role === "CLIENTE";
+                const adminConfirma = pendente && PODE_EDITAR_ORGANIZACAO.includes(role);
+                const resumo = pendente ? resumirAditivo(evento.itens ?? [], aditivo, evento.quantidadeConvidados) : null;
+                return (
+                  <div key={aditivo.id} className="space-y-2 pt-3">
+                    <label className="text-sm font-medium">Aditivo número {aditivo.numero}</label>
+                    {resumo && (
+                      <p className="text-sm text-slate-600">
+                        Valor dos serviços: R$ {resumo.valorAnterior.toFixed(2)} → R$ {resumo.valorNovo.toFixed(2)} (
+                        {resumo.diferenca >= 0 ? "+" : "−"} R$ {Math.abs(resumo.diferenca).toFixed(2)})
+                      </p>
+                    )}
+                    {!resumo || resumo.diferenca <= 0 ? null : clienteAssina && !aditivo.assinadoUrl ? (
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`parcelas-aditivo-${aditivo.id}`} className="text-sm text-slate-600">
+                          Parcelas
+                        </label>
+                        <input
+                          id={`parcelas-aditivo-${aditivo.id}`}
+                          key={`${aditivo.id}-${aditivo.parcelas}`}
+                          type="number"
+                          min="1"
+                          step="1"
+                          defaultValue={aditivo.parcelas}
+                          disabled={transicionando}
+                          onBlur={(e) => alterarParcelasAditivo(e.target)}
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          className="w-20 rounded-lg border border-gray-300 p-1.5 text-sm"
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-sm text-slate-600">
+                        {aditivo.parcelas === 1 ? "Parcela única" : `${aditivo.parcelas} parcelas`}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {(aditivo.assinadoUrl || aditivo.url) && (
+                        <button
+                          onClick={() => visualizarContrato(aditivo.assinadoUrl || aditivo.url)}
+                          type="button"
+                          className="h-9 px-3 text-amber-700 bg-amber-200 text-base cursor-pointer rounded-lg border border-black"
+                        >
+                          {aditivo.assinadoUrl ? "Ver aditivo assinado" : "Ver aditivo"}
+                        </button>
+                      )}
+                      {(clienteAssina || adminConfirma) && !aditivo.url && (
+                        <button
+                          type="button"
+                          onClick={() => atualizarAditivo()}
+                          className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg"
+                        >
+                          Gerar aditivo
+                        </button>
+                      )}
+                      {clienteAssina && aditivo.url && (
+                        <ComprovanteUpload
+                          label={aditivo.assinadoUrl ? "Substituir aditivo assinado" : "Enviar aditivo assinado"}
+                          formatosAceitos={["application/pdf", "text/html", "image/png", "image/jpeg", "image/webp"]}
+                          accept=".pdf,.html,.png,.jpg,.jpeg,.webp"
+                          disabled={transicionando}
+                          onUpload={enviarAditivoAssinado}
+                          fontSize="text-sm"
+                          className="bg-white border border-gray-600 py-1 px-1 rounded-lg transition-colors hover:bg-gray-100"
+                        />
+                      )}
+                      {clienteAssina && aditivo.assinadoUrl && (
+                        <button
+                          type="button"
+                          onClick={cancelarEnvioAditivo}
+                          disabled={transicionando}
+                          className="text-base text-red-600 border border-red-200 bg-red-50 rounded-lg px-3 py-2.5 hover:bg-red-100 cursor-pointer disabled:opacity-50"
+                        >
+                          Cancelar envio do aditivo assinado
+                        </button>
+                      )}
+                      {adminConfirma && aditivo.assinadoUrl && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={transicionando}
+                            onClick={confirmarAssinaturaAditivo}
+                            className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg disabled:opacity-50"
+                          >
+                            Confirmar assinatura do aditivo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={invalidarAssinaturaAditivo}
+                            disabled={transicionando}
+                            className="h-9 px-3 text-sm cursor-pointer text-red-600 border border-red-200 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
+                          >
+                            Invalidar assinatura do aditivo
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {clienteAssina && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        {aditivo.assinadoUrl
+                          ? "Você pode substituir o aditivo assinado, ou cancelar o envio, enquanto a organização não confirmar. Para mudar os serviços do aditivo, cancele o envio."
+                          : "Envie o arquivo do aditivo assinado. Até lá, você ainda pode incluir ou remover serviços deste aditivo."}
+                      </p>
+                    )}
+                    {adminConfirma && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        {aditivo.assinadoUrl
+                          ? "Confirme para efetivar o aditivo, ou invalide para que o cliente envie o aditivo assinado novamente."
+                          : "Aguardando o cliente enviar o aditivo assinado."}
+                      </p>
+                    )}
+                    {aditivo.confirmadoEm && (
+                      <p className="text-xs text-gray-500 mt-1">Assinatura confirmada em {aditivo.confirmadoEm}.</p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -532,11 +883,27 @@ export function DetalheEvento() {
               token={token}
               role={role}
               itens={evento.itens ?? []}
-              editable={editavelCamposBasicos}
+              editable={itensEditaveis}
+              modoAditivo={modoAditivo}
+              aditivos={aditivos}
+              aditivoPendenteId={aditivoPendente?.id ?? null}
+              // Na execução, preço e opções mudam por aditivo: depois de cada mudança, o aditivo é gerado de novo.
+              faseDeAditivo={FASE_EXECUCAO.includes(evento.status)}
+              alteracoesPendentes={aditivoPendente?.alteracoes ?? []}
+              numeroAditivoPendente={aditivoPendente?.numero}
+              onAlteracaoAditivo={() => atualizarAditivo()}
+              // Mudar opções não altera valores: só atualiza o item, sem recalcular pagamentos nem regerar o aditivo.
+              onItemAtualizado={(atualizado) =>
+                setEvento((prev) => ({
+                  ...prev,
+                  itens: (prev.itens ?? []).map((i) => (i.id === atualizado.id ? { ...i, ...atualizado } : i)),
+                }))
+              }
               qtdConvidados={evento.qtdConvidados??campos.qtd_conv}
               onItensChange={(itens) => {
                 setEvento((prev) => ({ ...prev, itens }));
-                recarregarPagamentos();
+                if (modoAditivo) atualizarAditivo();
+                else recarregarPagamentos();
               }}
             />
           </div>
@@ -608,7 +975,7 @@ export function DetalheEvento() {
                 userId={userId}
                 token={token}
                 eventoId={evento.id}
-                canEdit={editavelPorStatus && evento.status === "EM_EXECUCAO"}
+                canEdit={editavelPorStatus && statusBase === "EM_EXECUCAO"}
                 podeEditarCronograma={podeEditarCronograma}
                 documentos={evento.documentos ?? []}
                 onTarefaAtualizada={() => carregarEvento()}
@@ -624,12 +991,38 @@ export function DetalheEvento() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">Valor total do evento</h2>
-                <p className="text-xs text-gray-500">
-                  Soma de {pagamentosEvento.length} {pagamentosEvento.length === 1 ? "parcela" : "parcelas"}
-                </p>
+                <p className="text-xs text-gray-500">Serviços contratados, incluindo os aditivos confirmados</p>
               </div>
               <p className="text-2xl font-bold text-slate-800">R$ {valorTotalEvento.toFixed(2)}</p>
             </div>
+            <p className="mt-2 text-sm text-slate-600">
+              Pago: R$ {totalPago.toFixed(2)} · Em aberto: R$ {totalEmAberto.toFixed(2)}
+            </p>
+            {devolucaoPendente > 0 && (
+              <p className="mt-1 text-sm text-red-600">Devolução ao cliente pendente: R$ {devolucaoPendente.toFixed(2)}</p>
+            )}
+            {totalDevolvido > 0 && (
+              <p className="mt-1 text-sm text-slate-600">Devolvido ao cliente: R$ {totalDevolvido.toFixed(2)}</p>
+            )}
+            {valorADevolver > 0 && (
+              <p className="mt-1 text-sm text-red-600">A devolver ao cliente: R$ {valorADevolver.toFixed(2)}</p>
+            )}
+            {podeAcertarPagamentos && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={acertarPagamentos}
+                  disabled={transicionando}
+                  className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg disabled:opacity-50"
+                >
+                  {valorADevolver > 0 ? "Gerar devolução ao cliente" : "Excluir parcelas pendentes"}
+                </button>
+                <p className="text-xs text-gray-500">
+                  O cliente já pagou todo o valor do evento: as parcelas em aberto serão excluídas
+                  {valorADevolver > 0 && " e o valor pago a mais vira a linha \"Devolução ao cliente\""}.
+                </p>
+              </div>
+            )}
           </section>
         )}
 
@@ -661,6 +1054,33 @@ export function DetalheEvento() {
                     Remover cartão de crédito
                   </button>
                 )}
+                {gerenciaCartaoAdministrador && (
+                  <CartaoCreditoModal
+                    token={token}
+                    rota="/pagamentos/administrador/cartao"
+                    aviso="O cartão fica salvo na sua conta para pagar as devoluções aos clientes, na hora ou agendadas; as devoluções já agendadas passam para ele."
+                    label={
+                      cartaoAdministrador
+                        ? `Alterar seu cartão (final ${cartaoAdministrador.final})`
+                        : "Inserir seu cartão para devoluções"
+                    }
+                    className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg"
+                    onSalvo={(resposta) => {
+                      setCartaoAdministrador(resposta?.cartao ?? null);
+                      recarregarPagamentos();
+                      setSucesso("Seu cartão foi salvo. Escolha \"Cartão\" na devolução para pagar agora ou agendar.");
+                    }}
+                  />
+                )}
+                {gerenciaCartaoAdministrador && cartaoAdministrador && (
+                  <button
+                    type="button"
+                    onClick={removerCartaoAdministrador}
+                    className="h-9 px-3 text-sm text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 cursor-pointer rounded-lg"
+                  >
+                    Remover seu cartão
+                  </button>
+                )}
                 {podeSolicitarPagamento && (
                   <SolicitarPagamentoModal
                     eventoId={evento.id}
@@ -682,6 +1102,8 @@ export function DetalheEvento() {
               cartaoSalvo={evento.cartao}
               onListaAtualizada={substituirPagamentos}
               onCartaoAtualizado={atualizarCartaoSalvo}
+              cartaoAdministrador={cartaoAdministrador}
+              onCartaoAdministradorAtualizado={setCartaoAdministrador}
               onAtualizado={(pagamento) =>
                 setEvento((prev) => ({
                   ...prev,

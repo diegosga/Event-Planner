@@ -17,6 +17,7 @@ import { AuthModule } from './auth/auth.module';
 import {ConfigModule} from '@nestjs/config'
 import { CaslModule } from './casl/casl.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
+import { AditivoModule } from './aditivo/aditivo.module';
 @Module({
   imports: [
     PrismaModule,
@@ -31,7 +32,7 @@ import { WhatsappModule } from './whatsapp/whatsapp.module';
     TarefaModule,
     PagamentoModule,
     DocumentoModule,
-    AuthModule, ConfigModule.forRoot({isGlobal:true}), CaslModule, WhatsappModule,
+    AuthModule, ConfigModule.forRoot({isGlobal:true}), CaslModule, WhatsappModule, AditivoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

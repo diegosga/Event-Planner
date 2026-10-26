@@ -12,10 +12,8 @@ import {
   CardTitle,
 } from "../../components/ui/card";
 import "./CriarEventos.css";
-import gerarContrato from "./gerarContrato";
-import { uploadArquivoPublico, criarClienteStorage } from "#lib/supabaseStorage.js";
+import { criarClienteStorage } from "#lib/supabaseStorage.js";
 const API_URL = "http://localhost:3000";
-const CONTRATOS_BUCKET = "Contrato";
 
 
 
@@ -23,21 +21,13 @@ import fotoSalao1 from "../../assets/fotos/salao-para-casamento.jpg";
 import fotoSalao2 from "../../assets/fotos/images.jpg";
 import fotoSalao3 from "../../assets/fotos/6-1024x640.webp";
 import fotoFallback from "../../assets/fotos/salao-para-casamento.jpg";
-import { lerMensagemErro } from "#lib/api.js";
+import { apiFetch, lerMensagemErro } from "#lib/api.js";
+import { LOCAIS_PREDEFINIDOS } from "#lib/locais.js";
 
 const FOTOS_CASA_EVENTOS = [
   { src: fotoSalao1, alt: "Salão principal decorado para casamento", legenda: "Salão Principal" },
   { src: fotoSalao2, alt: "Espaço amplo para eventos", legenda: "Espaço para Eventos" },
   { src: fotoSalao3, alt: "Salão de festas iluminado", legenda: "Salão de Festas" },
-];
-
-const LOCAIS_PREDEFINIDOS = [
-  "Salão Principal",
-  "Salão Pequeno",
-  "Área Externa / Jardim",
-  "Espaço Gourmet",
-  "Terraço",
-  "Outro (descrever nas observações)",
 ];
 
 const inputCls =
@@ -46,7 +36,7 @@ const inputCls =
 const FORMAS_PAGAMENTO = [
   { value: "PIX", label: "Pix" },
   { value: "BOLETO", label: "Boleto" },
-  { value: "CARTAO", label: "Cartão"}
+  { value: "CARTAO", label: "Cartão de débito/crédito", metodo: "Cartão" }
 ];
 
 const ALTURA_SERVICOS_PX = 704;
@@ -97,25 +87,68 @@ export function CriarEvento() {
   const [carregandoServicos, setCarregandoServicos] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("");
   const [selecionados, setSelecionados] = useState({});
+  // Serviço com opções que o cliente tentou incluir sem escolher nenhuma opção (mostra o aviso no painel).
+  const [servicoSemOpcao, setServicoSemOpcao] = useState(null);
+  // Opções novas que o cliente pede ao fornecedor, por serviço; vão junto quando o serviço for incluído
+  // e chegam como pedidos pendentes, que a organização aprova ou recusa no detalhe do evento.
+  const [pedidosOpcao, setPedidosOpcao] = useState({});
+  const [novoPedido, setNovoPedido] = useState({});
+  const [erroPedido, setErroPedido] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
-  const [contrato, setContrato] = useState("");
-  const [contratoAberto, setContratoAberto] = useState(false);
   const [fotoAtual, setFotoAtual] = useState(0);
 
+
+  const [conflitoHorario, setConflitoHorario] = useState("");
+  const [localEscolhido, dataEscolhida, inicioEscolhido, terminoEscolhido] = watch([
+    "local",
+    "dataEvento",
+    "hora_inicio",
+    "hora_termino",
+  ]);
+
+  // Retorna o aviso do backend quando o local já tem outro evento nesse dia e horário; vazio se estiver livre.
+  const consultarDisponibilidade = async ({ local, dataEvento, inicio, termino }) => {
+    const params = new URLSearchParams({
+      local,
+      dataEvento: dayjs(dataEvento).format("DD/MM/YYYY"),
+      horarioInicio: inicio,
+      horarioTermino: termino,
+    });
+    const resposta = await apiFetch(`/eventos/disponibilidade?${params}`, { token });
+    return resposta?.disponivel === false ? resposta.mensagem : "";
+  };
+
+  // Avisa assim que local, data e horários estiverem preenchidos, antes de o cliente solicitar o evento.
+  useEffect(() => {
+    if (!token || !localEscolhido || !dataEscolhida || !inicioEscolhido || !terminoEscolhido) {
+      setConflitoHorario("");
+      return;
+    }
+    let cancelado = false;
+    const espera = setTimeout(() => {
+      consultarDisponibilidade({
+        local: localEscolhido,
+        dataEvento: dataEscolhida,
+        inicio: inicioEscolhido,
+        termino: terminoEscolhido,
+      })
+        .then((mensagem) => !cancelado && setConflitoHorario(mensagem))
+        .catch(() => !cancelado && setConflitoHorario(""));
+    }, 300);
+    return () => {
+      cancelado = true;
+      clearTimeout(espera);
+    };
+  }, [token, localEscolhido, dataEscolhida, inicioEscolhido, terminoEscolhido]);
 
   const formaPagamento = watch("formaPagamento");
   const qtdParcelas = Number(watch("parcelas")) || 0;
   const formaPagamentoLabel =
     FORMAS_PAGAMENTO.find((f) => f.value === formaPagamento)?.label ?? "—";
 
-  const visualizarContratoEmNovaAba = (html) => {
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const blobUrl = URL.createObjectURL(blob);
-    window.open(blobUrl, "_blank", "noopener,noreferrer");
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-  };
+
 
 
   const resumoFixoRef = useRef(null);
@@ -176,7 +209,7 @@ export function CriarEvento() {
     const novo = { ...base };
     for (const s of aluguel) {
       if (!novo[s.id]) {
-        novo[s.id] = { servico: s, quantidade: 1, unidade: unidadePara(s), descricao: "" };
+        novo[s.id] = { servico: s, quantidade: 1, unidade: unidadePara(s), descricao: "", opcoes: [] };
         mudou = true;
       }
     }
@@ -217,6 +250,7 @@ export function CriarEvento() {
 
   const toggleServico = (servico) => {
     if (ehAluguelDoEspaco(servico)) return;
+    setServicoSemOpcao(null);
     setSelecionados((prev) => {
       if (prev[servico.id]) {
         const copia = { ...prev };
@@ -230,10 +264,49 @@ export function CriarEvento() {
           quantidade: 1,
           unidade: unidadePara(servico),
           descricao: "",
+          opcoes: [],
         },
       };
     });
   };
+
+  // Marca ou desmarca uma opção pelo nome; escolher uma opção já inclui o serviço.
+  // O serviço pode ficar incluído sem opção, mas o evento só é solicitado com pelo menos uma escolhida.
+  const alternarOpcao = (servico, nomeOpcao) => {
+    setServicoSemOpcao(null);
+    setSelecionados((prev) => {
+      const atual = prev[servico.id] ?? {
+        servico,
+        quantidade: 1,
+        unidade: unidadePara(servico),
+        descricao: "",
+        opcoes: [],
+      };
+      const opcoes = atual.opcoes.includes(nomeOpcao)
+        ? atual.opcoes.filter((nome) => nome !== nomeOpcao)
+        : [...atual.opcoes, nomeOpcao];
+      return { ...prev, [servico.id]: { ...atual, opcoes } };
+    });
+  };
+
+  const solicitarOpcao = (servico) => {
+    const rascunho = novoPedido[servico.id] ?? { nome: "", descricao: "" };
+    const nome = rascunho.nome.trim();
+    const jaExiste = [...(servico.opcoes ?? []), ...(pedidosOpcao[servico.id] ?? [])].some(
+      (o) => o.nome.trim().toLowerCase() === nome.toLowerCase()
+    );
+    const erro = nome.length < 2 ? "Informe o nome da opção." : jaExiste ? "Essa opção já está na lista." : "";
+    setErroPedido((prev) => ({ ...prev, [servico.id]: erro }));
+    if (erro) return;
+    setPedidosOpcao((prev) => ({
+      ...prev,
+      [servico.id]: [...(prev[servico.id] ?? []), { nome, descricao: rascunho.descricao.trim() }],
+    }));
+    setNovoPedido((prev) => ({ ...prev, [servico.id]: { nome: "", descricao: "" } }));
+  };
+
+  const removerPedido = (servicoId, nome) =>
+    setPedidosOpcao((prev) => ({ ...prev, [servicoId]: (prev[servicoId] ?? []).filter((p) => p.nome !== nome) }));
 
   const atualizarItem = (id, campo, valor) => {
     setSelecionados((prev) => ({
@@ -247,7 +320,7 @@ export function CriarEvento() {
 
   const itensCalculados = useMemo(
     () =>
-      Object.values(selecionados).map(({ servico, quantidade, unidade, descricao }) => {
+      Object.values(selecionados).map(({ servico, quantidade, unidade, descricao, opcoes = [] }) => {
         const isAluguel = servico.tipo === "Aluguel";
         const qtd = isAluguel || !servico.vaiEscolherQtd ? 1 : Math.max(0, Number(quantidade) || 0);
         const precoUnitario = Number(servico.precoBase) || 0;
@@ -264,9 +337,13 @@ export function CriarEvento() {
           vaiEscolherQtd: servico.vaiEscolherQtd,
           precoUnitario,
           valorTotal,
+          opcoesDoServico: servico.opcoes ?? [],
+          opcoes: (servico.opcoes ?? []).filter((o) => opcoes.includes(o.nome)),
+          solicitacoesOpcao: pedidosOpcao[servico.id] ?? [],
+          opcoesSolicitadas: (pedidosOpcao[servico.id] ?? []).map((p) => ({ ...p, status: "PENDENTE" })),
         };
       }),
-    [selecionados, qtdConvidados]
+    [selecionados, qtdConvidados, pedidosOpcao]
   );
 
   const valorProposto = useMemo(
@@ -278,8 +355,6 @@ export function CriarEvento() {
   const onSubmit = async (data) => {
     setErro("");
     setSucesso("");
-    setContrato("");
-    setContratoAberto(false);
 
     const clienteId = extrairClienteId(token, decoded);
     if (!clienteId) {
@@ -290,10 +365,13 @@ export function CriarEvento() {
       setErro("Selecione pelo menos um serviço para o evento.");
       return;
     }
-    if (data.hora_inicio && data.hora_termino && data.hora_termino <= data.hora_inicio) {
-      setErro("O horário de término deve ser posterior ao horário de início.");
+    const semOpcao = itensCalculados.find((i) => i.opcoesDoServico.length > 0 && i.opcoes.length === 0);
+    if (semOpcao) {
+      setServicoSemOpcao(semOpcao.servicoId);
+      setErro(`Não é possível solicitar o evento: escolha pelo menos uma opção para o serviço "${semOpcao.nome}".`);
       return;
     }
+    
     const formaPagamentoInfo = FORMAS_PAGAMENTO.find((f) => f.value === data.formaPagamento);
     const totalParcelas =  Number(data.parcelas);
     if (!totalParcelas || totalParcelas < 1) {
@@ -303,6 +381,18 @@ export function CriarEvento() {
 
     setEnviando(true);
     try {
+      // Confere de novo antes de enviar: outro cliente pode ter agendado o horário nesse meio tempo.
+      const conflito = await consultarDisponibilidade({
+        local: data.local,
+        dataEvento: data.dataEvento,
+        inicio: data.hora_inicio,
+        termino: data.hora_termino,
+      });
+      if (conflito) {
+        setConflitoHorario(conflito);
+        throw new Error(conflito);
+      }
+
       const agora = dayjs().format("DD/MM/YYYY HH:mm:ss");
       const dataEventoFmt = dayjs(data.dataEvento).format("DD/MM/YYYY");
 
@@ -315,53 +405,10 @@ export function CriarEvento() {
         unidade: i.unidade,
         precoUnitario: i.precoUnitario,
         total: i.valorTotal,
+        opcoes: i.opcoes.map((o) => o.nome),
+        solicitacoesOpcao: i.solicitacoesOpcao,
         criadoEm: agora,
       }));
-
-      const user = await fetch(`${API_URL}/auth/${clienteId}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-      });
-      if (!user.ok) {
-        throw new Error(await lerMensagemErro(user, "Erro ao buscar informações do cliente"));
-      }
-      const userData = await user.json();
-
-      const eventoResumo = {
-        nome: data.nome,
-        local: data.local,
-        dataEvento: dataEventoFmt,
-        cliente: {
-          nome: userData.nome,
-          documento: userData.documento,
-          email: userData.email,
-          contato: userData.contato,
-        },
-        horarioInicio: data.hora_inicio,
-        horarioTermino: data.hora_termino,
-        quantidadeConvidados: Number(data.qtd_conv),
-        necessidadeAcessibilidade: data.acessibilidade || "",
-        detalhes: data.detalhes || "",
-      };
-
-      const contrato =await gerarContrato({
-        evento: eventoResumo,
-        itens: itensCalculados,
-        valorTotal: valorProposto,
-        emitidoEm: agora,
-      });
-
-      const urlContrato = await uploadArquivoPublico({
-        token,
-        bucket:CONTRATOS_BUCKET,
-        arquivo:contrato,
-        pasta: `contratos/${clienteId}`
-
-      });
-      setContrato(contrato);
 
       const eventoPayload = {
         clienteId,
@@ -375,7 +422,6 @@ export function CriarEvento() {
         status: "RASCUNHO",
         detalhes: data.detalhes || "",
         valorProposto: Number(valorProposto.toFixed(2)),
-        contratoUrl: urlContrato,
         criadoEm: agora,
         atualizadoEm: agora,
       };
@@ -429,7 +475,7 @@ export function CriarEvento() {
         valor: Number(valorProposto.toFixed(2))/totalParcelas,
         status: "PENDENTE",
         vencimento: data,
-        metodo: formaPagamentoInfo?.label ?? data.formaPagamento,
+        metodo: formaPagamentoInfo?.metodo ?? formaPagamentoInfo?.label ?? data.formaPagamento,
         registradoPorId: clienteId,
       });
     };
@@ -445,9 +491,11 @@ export function CriarEvento() {
         throw new Error(await lerMensagemErro(respPagamento, "Erro ao registrar a forma de pagamento"));
       }
 
-      setSucesso(`Evento encomendado com sucesso! Contrato e forma de pagamento registrados. Caso haja mais pendencias vá à pagina de "Acompanhar meus eventos"`);
+      setSucesso(`Evento encomendado com sucesso! Forma de pagamento registrada. A organização vai gerar o contrato; acompanhe e assine em "Acompanhar meus eventos".`);
       reset();
       setSelecionados(garantirAluguelSelecionado({}));
+      setPedidosOpcao({});
+      setNovoPedido({});
     } catch (e) {
       setErro(e.message);
     } finally {
@@ -526,31 +574,6 @@ export function CriarEvento() {
         {sucesso && (
           <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200 space-y-2">
             <p>{sucesso}</p>
-            {contrato && (
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => visualizarContratoEmNovaAba(contrato)}
-                  className="cursor-pointer text-amber-700 underline font-medium"
-                >
-                  Abrir contrato em nova aba
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setContratoAberto((prev) => !prev)}
-                  className="cursor-pointer text-amber-700 underline font-medium"
-                >
-                  {contratoAberto ? "Ocultar prévia do contrato" : "Ver prévia do contrato aqui"}
-                </button>
-              </div>
-            )}
-            {contratoAberto && contrato && (
-              <iframe
-                title="Prévia do contrato"
-                srcDoc={contrato}
-                className="w-full h-[70vh] rounded-lg border border-green-200 bg-white"
-              />
-            )}
           </div>
         )}
 
@@ -721,6 +744,12 @@ export function CriarEvento() {
               </div>
             </div>
 
+            {conflitoHorario && (
+              <div className="sm:col-span-2 bg-amber-50 text-amber-800 text-sm p-3 rounded-lg border border-amber-300">
+                ⚠️ {conflitoHorario}
+              </div>
+            )}
+
             <div className="space-y-2 sm:col-span-2">
               <label htmlFor="acessibilidade" className="text-sm font-medium">
                 Acessibilidade
@@ -803,7 +832,7 @@ export function CriarEvento() {
                   
                   const semQtdUnidade = !s.vaiEscolherQtd || s.tipo === "Aluguel";
                   const isAluguel = ehAluguelDoEspaco(s);
-                  return (
+                  const cartao = (
                     <div
                       key={s.id}
                       onClick={() => toggleServico(s)}
@@ -853,10 +882,13 @@ export function CriarEvento() {
                         <div className="flex items-center justify-between">
                           
                           <span className="text-sm font-bold text-slate-800">
-                            R$ {Number(s.precoBase).toFixed(2)}
-                            {s.porPessoa ? (
-                              <span className="font-normal text-slate-500"> /pessoa</span>
-                            ) : null}
+                            {s.precoBase == null ? (
+                              <span className="font-medium text-slate-500">Preço a combinar</span>
+                            ) : (
+                              <>R$ {Number(s.precoBase).toFixed(2)}</>
+                            )}
+                            {/* Por pessoa aparece com ou sem preço (no "a combinar", o valor será por pessoa). */}
+                            {s.porPessoa ? <span className="font-normal text-slate-500"> / por pessoa</span> : null}
                           </span>
                         </div>
 
@@ -918,9 +950,149 @@ export function CriarEvento() {
                         <div className="flex items-center justify-between border-t border-slate-200 pt-3">
                           <span className="text-xs text-slate-500 pl-5 pb-2">Subtotal</span>
                           <span className="text-base font-extrabold text-amber-700 pr-5 pb-2">
-                            {calc ? `R$ ${calc.valorTotal.toFixed(2)}` : ""}
+                            {calc ? (s.precoBase == null ? "A combinar" : `R$ ${calc.valorTotal.toFixed(2)}`) : ""}
                           </span>
                         </div>
+                      </div>
+                    </div>
+                  );
+                  if (!s.opcoes?.length) return cartao;
+
+                  // Serviço com opções ocupa duas colunas: o card à esquerda e as opções à direita.
+                  return (
+                    // Card e painel do mesmo tamanho: a altura é a do card, e o painel rola por dentro
+                    // (absoluto a partir de sm, para o conteúdo dele não esticar a linha).
+                    <div key={s.id} className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid">{cartao}</div>
+                      <div
+                        className={`relative overflow-hidden rounded-2xl border-2 bg-white shadow-md ${
+                          servicoSemOpcao === s.id && !(sel?.opcoes?.length > 0)
+                            ? "border-red-400 ring-2 ring-red-200"
+                            : sel
+                              ? "border-amber-500 ring-2 ring-amber-200"
+                              : "border-slate-200"
+                        }`}
+                      >
+                      <div className="space-y-3 p-4 sm:absolute sm:inset-0 sm:overflow-y-auto">
+                        <div>
+                          <p className="text-sm font-bold text-slate-800">Opções de {s.nome}</p>
+                          <p className="text-xs text-slate-500">
+                            Escolha uma ou mais opções. Elas entram no contrato.
+                          </p>
+                        </div>
+                        {/* Serviço incluído sem opção: pode ficar assim por enquanto, mas não dá para contratar. */}
+                        {sel && !(sel.opcoes?.length > 0) && (
+                          <div
+                            className={`text-xs p-2 rounded border ${
+                              servicoSemOpcao === s.id
+                                ? "bg-red-50 text-red-600 border-red-200"
+                                : "bg-amber-50 text-amber-800 border-amber-200"
+                            }`}
+                          >
+                            Escolha pelo menos uma opção de {s.nome}: sem ela não é possível solicitar o evento.
+                          </div>
+                        )}
+                        <div className="space-y-2">
+                          {s.opcoes.map((o) => {
+                            const marcada = Boolean(sel?.opcoes?.includes(o.nome));
+                            return (
+                              <button
+                                key={o.nome}
+                                type="button"
+                                onClick={() => alternarOpcao(s, o.nome)}
+                                className={`flex w-full items-start gap-3 rounded-lg border p-2 text-left transition-colors cursor-pointer ${
+                                  marcada ? "border-amber-500 bg-amber-50" : "border-slate-200 hover:bg-slate-50"
+                                }`}
+                              >
+                                <img
+                                  src={o.fotoUrl || fotoFallback}
+                                  alt={o.nome}
+                                  onError={(e) => {
+                                    e.currentTarget.src = fotoFallback;
+                                  }}
+                                  className="h-14 w-14 shrink-0 rounded-md object-cover"
+                                />
+                                <span className="flex-1">
+                                  <span className="block text-sm font-medium text-slate-800">{o.nome}</span>
+                                  {o.descricao && (
+                                    <span className="block text-xs text-slate-500 whitespace-pre-line">{o.descricao}</span>
+                                  )}
+                                </span>
+                                <span
+                                  className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs ${
+                                    marcada ? "border-amber-500 bg-amber-500 text-white" : "border-slate-300 bg-white"
+                                  }`}
+                                >
+                                  {marcada ? "✓" : ""}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="space-y-2 border-t border-slate-200 pt-3">
+                          <p className="text-xs font-semibold text-slate-700">
+                            Não encontrou o que queria? Solicite uma opção ao fornecedor
+                          </p>
+                          {(pedidosOpcao[s.id] ?? []).map((p) => (
+                            <div
+                              key={p.nome}
+                              className="flex items-start gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-2"
+                            >
+                              <span className="flex-1">
+                                <span className="block text-sm font-medium text-slate-800">{p.nome}</span>
+                                {p.descricao && (
+                                  <span className="block text-xs text-slate-500 whitespace-pre-line">{p.descricao}</span>
+                                )}
+                                <span className="block text-[11px] text-amber-700">Vai para aprovação do fornecedor</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removerPedido(s.id, p.nome)}
+                                className="cursor-pointer text-xs text-red-600 hover:underline"
+                              >
+                                Remover
+                              </button>
+                            </div>
+                          ))}
+                          <input
+                            type="text"
+                            placeholder="Nome da opção"
+                            maxLength={100}
+                            value={novoPedido[s.id]?.nome ?? ""}
+                            onChange={(e) =>
+                              setNovoPedido((prev) => ({
+                                ...prev,
+                                [s.id]: { descricao: "", ...prev[s.id], nome: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                          />
+                          <textarea
+                            rows={2}
+                            placeholder="Descreva a opção (opcional)"
+                            value={novoPedido[s.id]?.descricao ?? ""}
+                            onChange={(e) =>
+                              setNovoPedido((prev) => ({
+                                ...prev,
+                                [s.id]: { nome: "", ...prev[s.id], descricao: e.target.value },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-gray-300 p-2 text-sm resize-y"
+                          />
+                          {erroPedido[s.id] && <p className="text-xs text-red-600">{erroPedido[s.id]}</p>}
+                          <button
+                            type="button"
+                            onClick={() => solicitarOpcao(s)}
+                            className="cursor-pointer w-full rounded-lg border border-slate-400 bg-white py-2 text-sm font-medium hover:bg-amber-50"
+                          >
+                            Solicitar opção
+                          </button>
+                          <p className="text-[11px] text-slate-500">
+                            Os pedidos vão junto com o serviço, que precisa de pelo menos uma opção escolhida acima.
+                          </p>
+                        </div>
+                      </div>
                       </div>
                     </div>
                   );
@@ -1010,7 +1182,7 @@ export function CriarEvento() {
         <div className="flex items-center justify-center">
         <button className="inline-flex shrink-0 items-center bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-8 gap-1.5 p-8 text-3xl bg-amber-100 text-amber-700 hover:bg-amber-300 font-bold cursor-pointer border border-amber-700 rounded-lg justify-center"
             type="button"
-            disabled={enviando}
+            disabled={enviando || Boolean(conflitoHorario)}
             onClick={handleSubmit(onSubmit)}
           >
             {enviando ? "Enviando..." : "Solicitar evento"}

@@ -5,11 +5,16 @@ import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { WhatsappService } from 'src/whatsapp/whatsapp.service';
+import { normalizarOpcoes } from 'src/common/opcoes';
 
 const LINK_ENCOMENDAR = 'localhost:5173/encomendar-evento';
 
+const formatarPreco = (valor: number) => `R$ ${valor.toFixed(2).replace('.', ',')}`;
+
 // Só serviços com quantidade escolhida guardam unidade; os demais recebem "".
+// As opções são limpas aqui também (sem nome vazio ou repetido).
 function normalizarQuantidade<T extends Partial<CreateServicoDto>>(dado: T): T {
+    if (dado.opcoes !== undefined) dado = { ...dado, opcoes: normalizarOpcoes(dado.opcoes) };
     if (dado.vaiEscolherQtd === undefined) return dado;
     if (!dado.vaiEscolherQtd) return { ...dado, unidade: '' };
     if (dado.porPessoa) {
@@ -69,10 +74,17 @@ export class ServService {
         );
     }
 
-    private avisarPrecoReduzido(nomeServico: string, porcentagem: number) {
-
+    // Avisa todos os inscritos em novidades; a mudança no preço dos itens de cada evento é avisada à parte.
+    private avisarMudancaDePreco(nomeServico: string, precoAnterior: number, precoNovo: number) {
+        if (precoNovo < precoAnterior) {
+            const porcentagem = Math.round(((precoAnterior - precoNovo) / precoAnterior) * 100);
+            void this.avisarNovidade((nome) =>
+                `Olá ${nome}, o serviço ${nomeServico} está com um preço imperdível, ${porcentagem}% de desconto! 😮😲😱 venha agendar um evento conosco para conferir, ${LINK_ENCOMENDAR}`,
+            );
+            return;
+        }
         void this.avisarNovidade((nome) =>
-            `Olá ${nome}, o serviço ${nomeServico} está com um preço imperdível, ${porcentagem}% de desconto! 😮😲😱 venha agendar um evento conosco para conferir, ${LINK_ENCOMENDAR}`,
+            `Olá ${nome}, o preço do serviço ${nomeServico} foi atualizado de ${formatarPreco(precoAnterior)} para ${formatarPreco(precoNovo)}. Venha agendar um evento conosco, ${LINK_ENCOMENDAR}`,
         );
     }
 
@@ -162,6 +174,17 @@ export class ServService {
                         }
                 const item = await this.prisma.servico.findUnique({ where: { id } });
                 if (!item) throw new Error('Servico não encontrado no banco');
+
+                // Fotos das opções saem junto: os itens de evento que as usavam também são excluídos abaixo.
+                for (const opcao of normalizarOpcoes(item.opcoes)) {
+                    const partes = opcao.fotoUrl?.split('/storage/v1/object/public/') ?? [];
+                    if (partes.length < 2) continue;
+                    const barra = partes[1].indexOf('/');
+                    const { error } = await this.supabase.storage
+                        .from(partes[1].substring(0, barra))
+                        .remove([partes[1].substring(barra + 1)]);
+                    if (error) console.error('Erro ao deletar a foto da opção do Supabase:', error.message);
+                }
         
                 if (item.fotoUrl) {
                     const urlParts = item.fotoUrl.split('/storage/v1/object/public/');
@@ -224,8 +247,10 @@ export class ServService {
                 ...(itemEstoqueId ? { itemEstoque: { connect: { id: itemEstoqueId } } } : {}),
             },
         });
-        const porcentagem = anterior ? Math.round(((anterior.precoBase - serv.precoBase) / anterior.precoBase) * 100) : 0;
-        if (anterior && serv.precoBase < anterior.precoBase) this.avisarPrecoReduzido(serv.nome, porcentagem);
+        // Só avisa quando havia e continua havendo preço (sair de/entrar em "a combinar" não gera aviso).
+        if (anterior?.precoBase != null && serv.precoBase != null && serv.precoBase !== anterior.precoBase) {
+            this.avisarMudancaDePreco(serv.nome, anterior.precoBase, serv.precoBase);
+        }
         return serv;
     }
 

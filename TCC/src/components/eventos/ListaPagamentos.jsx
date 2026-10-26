@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
-import { STATUS_PAGAMENTO_LABELS } from "#lib/eventoFase.js";
+import { STATUS_PAGAMENTO_LABELS, ehDevolucao, nomeMetodoPagamento } from "#lib/eventoFase.js";
 import { correspondeBusca } from "#lib/busca.js";
 import { CampoBusca } from "./CampoBusca";
 import { StatusPagamentoBadge } from "./StatusBadge";
@@ -20,7 +20,7 @@ function parcelaTexto(p) {
 }
 
 function metodoTexto(p) {
-  return p.cartao ? `Cartão final ${p.cartao.final}` : p.metodo || "—";
+  return p.cartao ? `Cartão final ${p.cartao.final}` : nomeMetodoPagamento(p.metodo) || "—";
 }
 
 function valoresBuscaveis(p) {
@@ -45,6 +45,8 @@ export function ListaPagamentos({
   onAtualizado,
   onListaAtualizada,
   onCartaoAtualizado,
+  cartaoAdministrador = null,
+  onCartaoAdministradorAtualizado,
 }) {
   const visiveis = useMemo(() => {
     if (role === "ADMINISTRADOR" || role === "CLIENTE") return pagamentos;
@@ -53,6 +55,13 @@ export function ListaPagamentos({
 
   const [busca, setBusca] = useState("");
   const [erro, setErro] = useState("");
+  // A devolução ao cliente é paga pelo administrador, com o mesmo fluxo que o cliente usa nas parcelas dele.
+  const podePagarLinha = (p) => (ehDevolucao(p) ? role === "ADMINISTRADOR" : podePagar);
+  // Na devolução, o administrador paga com o cartão salvo na conta dele, nunca com o do cliente.
+  const propsDaDevolucao = (p) =>
+    ehDevolucao(p)
+      ? { devolucao: true, cartaoSalvo: cartaoAdministrador, onCartaoAtualizado: onCartaoAdministradorAtualizado }
+      : {};
   const filtrados = useMemo(
     () => visiveis.filter((p) => correspondeBusca(busca, valoresBuscaveis(p))),
     [visiveis, busca]
@@ -100,7 +109,8 @@ export function ListaPagamentos({
 
   const [pagandoId, setPagandoId] = useState(null);
   const pagarAgora = async (pagamento) => {
-    if (!window.confirm(`Pagar agora R$ ${Number(pagamento.valor).toFixed(2)} no cartão final ${pagamento.cartao?.final ?? ""}?`)) {
+    const acao = ehDevolucao(pagamento) ? "Devolver ao cliente" : "Pagar";
+    if (!window.confirm(`${acao} agora R$ ${Number(pagamento.valor).toFixed(2)} no cartão final ${pagamento.cartao?.final ?? ""}?`)) {
       return;
     }
     setErro("");
@@ -173,8 +183,13 @@ export function ListaPagamentos({
                 </thead>
                 <tbody className="divide-y divide-gray-200 bg-white">
                   {filtrados.map((p) => (
-                    <tr key={p.id} className="divide-x divide-gray-200">
-                      <td className="min-w-48 align-middle px-4 py-3 text-slate-700">{p.descricao || "—"}</td>
+                    <tr key={p.id} className={`divide-x divide-gray-200 ${ehDevolucao(p) ? "bg-red-50/40" : ""}`}>
+                      <td className="min-w-48 align-middle px-4 py-3 text-slate-700">
+                        {p.descricao || "—"}
+                        {ehDevolucao(p) && (
+                          <p className="text-xs text-red-600">Valor a ser pago pela organização ao cliente</p>
+                        )}
+                      </td>
                       <td className="whitespace-nowrap align-middle px-4 py-3">{parcelaTexto(p)}</td>
                       <td className="whitespace-nowrap align-middle px-4 py-3 font-medium">R$ {Number(p.valor).toFixed(2)}</td>
                       <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">
@@ -199,10 +214,11 @@ export function ListaPagamentos({
                           <DetalhePagamentoModal
                             pagamento={p}
                             token={token}
-                            podeEscolherMetodo={podePagar}
+                            podeEscolherMetodo={podePagarLinha(p)}
                             onAtualizado={onAtualizado}
                             cartaoSalvo={cartaoSalvo}
                             onCartaoAtualizado={onCartaoAtualizado}
+                            {...propsDaDevolucao(p)}
                           />
                           {role === "ADMINISTRADOR" && (
                             <>
@@ -216,7 +232,7 @@ export function ListaPagamentos({
                               </button>
                             </>
                           )}
-                          {role === "CLIENTE" && podePagar && p.status === "DEBITO_AUTOMATICO" && (
+                          {podePagarLinha(p) && p.status === "DEBITO_AUTOMATICO" && (
                             <>
                               <button
                                 type="button"
@@ -224,28 +240,30 @@ export function ListaPagamentos({
                                 disabled={pagandoId === p.id}
                                 className="block w-full text-center text-white bg-amber-600 py-0.5 px-2.5 rounded-lg leading-6 border border-amber-600 text-sm cursor-pointer whitespace-nowrap hover:bg-amber-700 transition-colors disabled:opacity-60 disabled:cursor-wait"
                               >
-                                {pagandoId === p.id ? "Pagando..." : "Pagar agora"}
+                                {pagandoId === p.id ? "Pagando..." : ehDevolucao(p) ? "Devolver agora" : "Pagar agora"}
                               </button>
-                              <CartaoCreditoModal
-                                eventoId={p.eventoId}
-                                token={token}
-                                label="Alterar dados do cartão"
-                                className="block w-full text-center text-blue-700 bg-white py-0.5 px-2.5 rounded-lg leading-6 border border-blue-300 text-sm cursor-pointer whitespace-nowrap hover:bg-blue-50 transition-colors"
-                                onSalvo={(lista, cartao) => {
-                                  onListaAtualizada?.(lista);
-                                  onCartaoAtualizado?.(cartao);
-                                }}
-                              />
+                              {!ehDevolucao(p) && (
+                                <CartaoCreditoModal
+                                  eventoId={p.eventoId}
+                                  token={token}
+                                  label="Alterar dados do cartão"
+                                  className="block w-full text-center text-blue-700 bg-white py-0.5 px-2.5 rounded-lg leading-6 border border-blue-300 text-sm cursor-pointer whitespace-nowrap hover:bg-blue-50 transition-colors"
+                                  onSalvo={(lista, cartao) => {
+                                    onListaAtualizada?.(lista);
+                                    onCartaoAtualizado?.(cartao);
+                                  }}
+                                />
+                              )}
                               
                             </>
                           )}
                           {role === "CLIENTE" &&
-                            podePagar &&
+                            podePagarLinha(p) &&
                             (p.status === "PENDENTE" || p.status === "ATRASADO") &&
                             !p.prorrogacaoSolicitada && (
                               <SolicitarProrrogacaoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
                             )}
-                          {podePagar && (p.status === "PENDENTE" || p.status === "ATRASADO") && p.metodo && p.metodo !== "Cartão" ? (
+                          {podePagarLinha(p) && (p.status === "PENDENTE" || p.status === "ATRASADO") && p.metodo && p.metodo !== "Cartão" ? (
                             <ComprovanteUpload
                               label="Enviar comprovante"
                               textSets = "text-sm text-gray-700 "
@@ -262,15 +280,16 @@ export function ListaPagamentos({
                               Ver comprovante
                             </a>
                           ) }
-                          {podePagar && p.metodo && p.status !== "PAGO" && (
+                          {podePagarLinha(p) && p.metodo && p.status !== "PAGO" && (
                             <DetalhePagamentoModal
                               pagamento={p}
                               token={token}
-                              podeEscolherMetodo={podePagar}
+                              podeEscolherMetodo={podePagarLinha(p)}
                               onAtualizado={onAtualizado}
                               cartaoSalvo={cartaoSalvo}
                               onCartaoAtualizado={onCartaoAtualizado}
                               alterarMetodo
+                              {...propsDaDevolucao(p)}
                             />
                           )}
                         </div>

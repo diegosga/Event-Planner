@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "#lib/api.js";
 import { formatarNumeroCartao, formatarValidade } from "#lib/mascaras.js";
+import { nomeMetodoPagamento } from "#lib/eventoFase.js";
 
 export const METODOS_DISPONIVEIS =["Pix", "Boleto", "Cartão"];
 
@@ -64,7 +65,7 @@ function EscolhaQuandoPagar({ pagarAgora, onChange, vencimento, disabled }) {
     {
       valor: false,
       titulo: "Agendar pagamento",
-      descricao: vencimento ? `Débito automático em ${vencimento}` : "Débito automático no vencimento",
+      descricao: vencimento ? `Pagamento automático em ${vencimento}` : "Pagamento automático no vencimento",
     },
   ];
   return (
@@ -97,6 +98,8 @@ export function DetalhePagamentoModal({
   cartaoSalvo,
   onCartaoAtualizado,
   alterarMetodo = false,
+  // Devolução ao cliente: paga pelo administrador com o cartão salvo na conta dele, sem mexer no cartão do cliente.
+  devolucao = false,
 }) {
   const [aberto, setAberto] = useState(false);
   const [copiado, setCopiado] = useState(false);
@@ -218,7 +221,7 @@ export function DetalhePagamentoModal({
   const textoConfirmar = enviandoCartao
     ? "Salvando..."
     : pagarAgora
-      ? `Pagar R$ ${Number(pagamento.valor).toFixed(2)} agora`
+      ? `${devolucao ? "Devolver" : "Pagar"} R$ ${Number(pagamento.valor).toFixed(2)} agora`
       : "Agendar pagamento";
 
   const confirmarCartao = async (e) => {
@@ -257,7 +260,7 @@ export function DetalhePagamentoModal({
         ) : pago ? (
           pagamento.comprovanteUrl ? "Ver pagamento" : "Ver comprovante"
         ) : debitoAutomatico ? (
-          "Ver débito automático"
+          "Ver pagamento automático"
         ) : (
           <>
             {metodoBruto === "Pix" && "Ver chave pix e qr code"}
@@ -280,7 +283,7 @@ export function DetalhePagamentoModal({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-800">
-                {alterarMetodo ? "Alterar método de pagamento" : pago ? "Comprovante de pagamento" : metodoBruto || "Pagamento"}
+                {alterarMetodo ? "Alterar método de pagamento" : pago ? "Comprovante de pagamento" : nomeMetodoPagamento(metodoBruto) || "Pagamento"}
               </h3>
               <button
                 type="button"
@@ -312,7 +315,7 @@ export function DetalhePagamentoModal({
               {alterarMetodo && (
                 <p>
                   Método atual:{" "}
-                  {pagamento.status === "DEBITO_AUTOMATICO" ? "Débito automático no cartão" : pagamento.metodo}
+                  {pagamento.status === "DEBITO_AUTOMATICO" ? "Pagamento automático no cartão" : nomeMetodoPagamento(pagamento.metodo)}
                 </p>
               )}
             </div>
@@ -325,7 +328,7 @@ export function DetalhePagamentoModal({
                   Método:{" "}
                   {pagamento.cartao
                     ? `Cartão de crédito final ${pagamento.cartao.final} (${pagamento.cartao.nome})`
-                    : pagamento.metodo || "—"}
+                    : nomeMetodoPagamento(pagamento.metodo) || "—"}
                 </p>
                 {metodo === "cartao" && <p>Autorização: {codigo.slice(0, 12)}</p>}
                 {pagamento.comprovanteUrl && (
@@ -347,11 +350,11 @@ export function DetalhePagamentoModal({
             {escolhendoMetodo && (
               <div className="space-y-2">
                 <p className="text-sm text-slate-600">
-                  Escolha como você prefere pagar esta parcela:
+                  {devolucao ? "Escolha como a devolução será feita ao cliente:" : "Escolha como você prefere pagar esta parcela:"}
                 </p>
                 {alterarMetodo && pagamento.status === "DEBITO_AUTOMATICO" && (
                   <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded p-2">
-                    Esta parcela sairá do débito automático. As demais continuam no cartão.
+                    Esta parcela sairá do pagamento automático. As demais continuam no cartão.
                   </p>
                 )}
                 {erroMetodo && (
@@ -374,7 +377,7 @@ export function DetalhePagamentoModal({
                         onClick={() => escolherMetodo(m)}
                         className="w-full text-sm font-medium border border-slate-300 rounded-lg py-3 hover:bg-amber-50 hover:border-amber-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       >
-                        {m}
+                        {nomeMetodoPagamento(m)}
                         {atual && " (atual)"}
                       </button>
                     );
@@ -385,7 +388,9 @@ export function DetalhePagamentoModal({
 
             {!escolhendoMetodo && !metodoBruto && !etapaCartao && !pago && (
               <div className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded p-3">
-                O cliente ainda não escolheu a forma de pagamento desta parcela.
+                {devolucao
+                  ? "A organização ainda não escolheu a forma da devolução."
+                  : "O cliente ainda não escolheu a forma de pagamento desta parcela."}
               </div>
             )}
 
@@ -423,7 +428,7 @@ export function DetalhePagamentoModal({
 
             {debitoAutomatico && (
               <div className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded p-3 space-y-1">
-                <p className="font-medium">Débito automático no cartão de crédito</p>
+                <p className="font-medium">Pagamento automático no cartão</p>
                 {pagamento.cartao && (
                   <>
                     <p>Cartão final {pagamento.cartao.final}</p>
@@ -480,7 +485,7 @@ export function DetalhePagamentoModal({
                 {cartaoSalvo && !usarOutroCartao ? (
                   <div className="space-y-3">
                     <div className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded p-3 space-y-1">
-                      <p className="font-medium">Cartão salvo</p>
+                      <p className="font-medium">{devolucao ? "Seu cartão salvo" : "Cartão salvo"}</p>
                       <p>Cartão final {cartaoSalvo.final}</p>
                       <p>Titular: {cartaoSalvo.nome}</p>
                       <p>Validade: {cartaoSalvo.validade}</p>
@@ -522,8 +527,10 @@ export function DetalhePagamentoModal({
                 ) : (
                   <form onSubmit={confirmarCartao} className="space-y-3">
                     <p className="text-xs text-slate-500">
-                      Os dados ficam salvos de forma criptografada para as próximas parcelas. Ambiente de
-                      simulação: nenhum dado é enviado a uma operadora real.
+                      {devolucao
+                        ? "Informe o seu cartão, que vai pagar a devolução ao cliente. Ele fica salvo na sua conta para as próximas devoluções, e você pode removê-lo quando quiser."
+                        : "Os dados ficam salvos de forma criptografada para as próximas parcelas."}{" "}
+                      Ambiente de simulação: nenhum dado é enviado a uma operadora real.
                     </p>
                     <div>
                       <label className="block text-xs font-medium text-slate-600 mb-1">

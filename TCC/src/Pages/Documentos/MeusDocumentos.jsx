@@ -21,7 +21,7 @@ const CATEGORIAS = [
     id: "contratos",
     nome: "Contratos",
     icone: FileSignature,
-    tipos: ["Primeiro contrato do evento", "Contrato assinado"],
+    tipos: ["Primeiro contrato do evento", "Contrato assinado", "Aditivo do contrato", "Aditivo assinado"],
   },
   { id: "pagamentos", nome: "Pagamentos", icone: Receipt, tipos: ["Comprovante de pagamento"] },
   { id: "comprovantes", nome: "Comprovantes", icone: FileText, tipos: ["COMPROVANTE"] },

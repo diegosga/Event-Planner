@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { JwtService } from '@nestjs/jwt';
 import type { Response,Request } from 'express';
 import { AuthGuard } from './auth.guard';
-import { ehPapelSimbolico } from './papeis';
+import { cargoOuPermissao, ehPapelSimbolico } from './papeis';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
 
@@ -83,6 +83,7 @@ export class AuthService {
         id: true,
         nome: true,
         papel: true,
+        cargo: true,
         documento: true,
         email: true,
         contato: true,
@@ -120,10 +121,11 @@ export class AuthService {
           contato: dto.contato,
           email: dto.email,
           papel,
+          ...(dto.cargo !== undefined ? { cargo: dto.cargo?.trim() || null } : {}),
           senhaHash,
           atualizadoEm: agora,
         },
-        select: { id: true, nome: true, papel: true, documento: true, email: true, contato: true },
+        select: { id: true, nome: true, papel: true, cargo: true, documento: true, email: true, contato: true },
       });
 
       if (orgId && !atual.vinculos.some((v) => v.organizacaoId === orgId)) {
@@ -205,7 +207,7 @@ export class AuthService {
       // Tarefas concluídas guardam o nome e cargo do responsável excluído; nas demais o vínculo é removido direto
       this.prisma.tarefa.updateMany({
         where: { status: 'CONCLUIDA', responsaveis: { some: { id } } },
-        data: { responsaveisExcluidos: { push: `${usuario.nome} — ${usuario.papel}` } },
+        data: { responsaveisExcluidos: { push: `${usuario.nome} — ${cargoOuPermissao(usuario)}` } },
       }),
       this.prisma.pagamento.updateMany({ where: { registradoPorId: id }, data: { registradoPorId: null } }),
       this.prisma.movimentacaoEstoque.updateMany({ where: { usuarioId: id }, data: { usuarioId: null } }),

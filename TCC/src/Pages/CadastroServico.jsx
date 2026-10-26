@@ -40,6 +40,9 @@ export function CadastroServico() {
   const [editando, setEditando] = useState(null);
   const porPessoa = watch("porPessoa");
   const vaiEscolherQtd = watch("vaiEscolherQtd");
+  const temOpcoes = watch("temOpcoes");
+  // Opções que o cliente escolhe no serviço; `arquivo` é a foto nova ainda não enviada.
+  const [opcoes, setOpcoes] = useState([]);
   // Serviço criado a partir do estoque: a unidade é sempre a do item de estoque.
   const unidadeDoEstoque = editando?.itemEstoque?.[0]?.unidade;
 
@@ -127,12 +130,46 @@ export function CadastroServico() {
     }
   };
 
+  const novaOpcao = (opcao = {}) => ({
+    chave: `${Date.now()}-${Math.random()}`,
+    nome: opcao.nome ?? "",
+    descricao: opcao.descricao ?? "",
+    fotoUrl: opcao.fotoUrl ?? null,
+    arquivo: null,
+    preview: opcao.fotoUrl ?? null,
+  });
+
+  const atualizarOpcao = (chave, mudancas) =>
+    setOpcoes((prev) => prev.map((o) => (o.chave === chave ? { ...o, ...mudancas } : o)));
+
+  const escolherFotoOpcao = (chave, arquivo) => {
+    if (!arquivo) return;
+    atualizarOpcao(chave, { arquivo, preview: URL.createObjectURL(arquivo) });
+  };
+
+  // Sobe as fotos novas e devolve as opções no formato salvo no serviço; vazia se ele não tiver opções.
+  const montarOpcoes = async (comOpcoes) => {
+    if (!comOpcoes) return [];
+    const preenchidas = opcoes.filter((o) => o.nome.trim());
+    if (preenchidas.length === 0) {
+      throw new Error("Adicione pelo menos uma opção com nome, ou desmarque as opções escolhíveis.");
+    }
+    return Promise.all(
+      preenchidas.map(async (o) => ({
+        nome: o.nome.trim(),
+        descricao: o.descricao.trim(),
+        fotoUrl: o.arquivo ? await handleUpload(o.arquivo) : o.preview ? o.fotoUrl : null,
+      }))
+    );
+  };
+
   const onSubmit = async (data) => {
     setErro("");
     setSucesso("");
     try {
+      setUploading(true);
+      const opcoesDoServico = await montarOpcoes(data.temOpcoes);
       if (editando) {
-        setUploading(true);
         let fotoUrl = editando.fotoUrl;
         let fotoAntiga = null;
 
@@ -154,12 +191,14 @@ export function CadastroServico() {
             organizacaoId: orgId,
             nome: data.nome,
             descricao: data.descricao,
-            precoBase: Number(data.precoBase),
+            // Preço em branco: serviço "a combinar" (o administrador define o valor do item no evento).
+            precoBase: data.precoBase === "" || data.precoBase == null ? null : Number(data.precoBase),
             tipo: data.tipo,
             porPessoa: data.porPessoa || false,
             vaiEscolherQtd: data.vaiEscolherQtd || false,
             unidade: data.vaiEscolherQtd ? data.unidade.trim() : "",
             fotoUrl,
+            opcoes: opcoesDoServico,
           }),
         });
 
@@ -195,12 +234,14 @@ export function CadastroServico() {
             organizacaoId: orgId,
             nome: data.nome,
             descricao: data.descricao,
-            precoBase: Number(data.precoBase),
+            // Preço em branco: serviço "a combinar" (o administrador define o valor do item no evento).
+            precoBase: data.precoBase === "" || data.precoBase == null ? null : Number(data.precoBase),
             tipo: data.tipo,
             porPessoa: data.porPessoa || false,
             vaiEscolherQtd: data.vaiEscolherQtd || false,
             unidade: data.vaiEscolherQtd ? data.unidade.trim() : "",
             fotoUrl,
+            opcoes: opcoesDoServico,
           }),
         });
 
@@ -246,8 +287,10 @@ export function CadastroServico() {
       foto: null,
       porPessoa: false,
       vaiEscolherQtd: false,
+      temOpcoes: false,
       unidade: "",
     });
+    setOpcoes([]);
     setFotoPreview(null);
     setFotoRemovida(false);
   };
@@ -257,13 +300,15 @@ export function CadastroServico() {
     reset({
       nome: serv.nome,
       descricao: serv.descricao || "",
-      precoBase: String(serv.precoBase),
+      precoBase: serv.precoBase == null ? "" : String(serv.precoBase),
       tipo: serv.tipo,
       porPessoa: serv.porPessoa,
       vaiEscolherQtd: serv.vaiEscolherQtd,
+      temOpcoes: (serv.opcoes?.length ?? 0) > 0,
       unidade: serv.unidade || "",
       foto: null,
     });
+    setOpcoes((serv.opcoes ?? []).map((o) => novaOpcao(o)));
     setFotoPreview(serv.fotoUrl || null);
     setFotoRemovida(false);
     setErro("");
@@ -530,17 +575,16 @@ export function CadastroServico() {
 
                 <div className="space-y-2">
                   <label htmlFor="precoBase" className="text-sm font-medium">
-                    Preço (R$)
+                    Preço (R$) <span className="font-normal text-slate-500">— opcional</span>
                   </label>
                   <input
                     id="precoBase"
                     type="number"
                     min="0"
                     step="0.01"
-                    placeholder="0.00"
+                    placeholder="Em branco: preço a combinar"
                     className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     {...register("precoBase", {
-                      required: "Preço é obrigatório",
                       min: { value: 0, message: "Valor mínimo é 0" },
                     })}
                   />
@@ -644,6 +688,34 @@ export function CadastroServico() {
                       </label>
                     </div>
 
+                    <div className="shrink-0">
+                      <input
+                        id="temOpcoes"
+                        type="checkbox"
+                        className="sr-only peer"
+                        {...register("temOpcoes", {
+                          onChange: (e) => {
+                            if (e.target.checked && opcoes.length === 0) setOpcoes([novaOpcao()]);
+                          },
+                        })}
+                      />
+                      <label
+                        htmlFor="temOpcoes"
+                        className={`flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 px-1 text-sm font-medium cursor-pointer select-none transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 ${
+                          temOpcoes
+                            ? "border-amber-500 bg-amber-50 text-amber-700"
+                            : "border-gray-300 text-gray-700 hover:border-gray-400"
+                        }`}
+                      >
+                        Clique se o cliente escolhe entre opções
+                        <Check
+                          className={`h-4 w-4 transition-opacity ${
+                            temOpcoes ? "opacity-100" : "opacity-0"
+                          }`}
+                        />
+                      </label>
+                    </div>
+
                     {vaiEscolherQtd && (
                       <div className="space-y-2 sm:w-44 shrink-0">
                         <label htmlFor="unidade" className="text-sm font-medium">
@@ -670,6 +742,88 @@ export function CadastroServico() {
                     <span className="text-red-500 text-xs">
                       {errors.unidade.message}
                     </span>
+                  )}
+
+                  {temOpcoes && (
+                    <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/40 p-4">
+                      <div>
+                        <p className="text-sm font-medium">Opções do serviço</p>
+                        <p className="text-xs text-gray-500">
+                          O cliente escolhe entre estas opções ao contratar o serviço; as escolhidas aparecem no
+                          contrato como uma checklist.
+                        </p>
+                      </div>
+                      {opcoes.map((o, i) => (
+                        <div
+                          key={o.chave}
+                          className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start rounded-lg border border-gray-200 bg-white p-3"
+                        >
+                          {/* Nome e descrição empilhados à esquerda; foto e ações numa coluna estreita à direita. */}
+                          <div className="flex flex-col gap-2">
+                            <input
+                              type="text"
+                              placeholder={`Nome da opção ${i + 1}`}
+                              value={o.nome}
+                              onChange={(e) => atualizarOpcao(o.chave, { nome: e.target.value })}
+                              className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                            />
+                            <textarea
+                              rows={2}
+                              placeholder="Descrição da opção"
+                              value={o.descricao}
+                              onChange={(e) => atualizarOpcao(o.chave, { descricao: e.target.value })}
+                              className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex flex-col items-center gap-1">
+                            {o.preview ? (
+                              <img
+                                src={o.preview}
+                                alt={o.nome || `Opção ${i + 1}`}
+                                className="h-14 w-14 rounded-lg object-cover border border-gray-200"
+                              />
+                            ) : (
+                              <div className="h-14 w-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs">
+                                S/F
+                              </div>
+                            )}
+                            {/* "!" vence o estilo global de label (texto grande) do CriarEventos.css. */}
+                            <label className="cursor-pointer text-xs! font-normal! text-amber-700! underline">
+                              {o.preview ? "Trocar foto" : "Adicionar foto"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => escolherFotoOpcao(o.chave, e.target.files?.[0])}
+                              />
+                            </label>
+                            {o.preview && (
+                              <button
+                                type="button"
+                                onClick={() => atualizarOpcao(o.chave, { arquivo: null, preview: null })}
+                                className="cursor-pointer text-xs text-red-600"
+                              >
+                                Remover foto
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setOpcoes((prev) => prev.filter((x) => x.chave !== o.chave))}
+                              className="cursor-pointer px-2 py-0.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50"
+                            >
+                              Remover opção
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setOpcoes((prev) => [...prev, novaOpcao()])}
+                        className="cursor-pointer px-3 py-2 text-xs font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100"
+                      >
+                        + Adicionar opção
+                      </button>
+                    </div>
                   )}
 
                   <div className="space-y-2">
@@ -764,6 +918,7 @@ export function CadastroServico() {
                       <th className="px-4 py-3">Preço</th>
                       <th className="px-4 py-3">Por Pessoa</th>
                       <th className="px-4 py-3">Quantidade</th>
+                      <th className="px-4 py-3">Opções</th>
                       <th className="px-4 py-3">Tipo</th>
                       <th className="px-4 py-3 text-right">Ações</th>
                     </tr>
@@ -789,7 +944,7 @@ export function CadastroServico() {
                           {serv.descricao || "-"}
                         </td>
                         <td className="px-4 py-3">
-                          R$ {Number(serv.precoBase).toFixed(2)}
+                          {serv.precoBase == null ? "A combinar" : `R$ ${Number(serv.precoBase).toFixed(2)}`}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -804,6 +959,11 @@ export function CadastroServico() {
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {serv.vaiEscolherQtd ? `Escolhida (${serv.unidade})` : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">
+                          {serv.opcoes?.length
+                            ? `${serv.opcoes.length} ${serv.opcoes.length === 1 ? "opção" : "opções"}`
+                            : "—"}
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {serv.tipo}

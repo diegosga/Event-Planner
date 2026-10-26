@@ -25,9 +25,30 @@ export class EventosController {
         });
     }
 
+    // Usado pelo formulário para avisar, antes de enviar, que o local já está ocupado nesse dia e horário.
+    @Get('disponibilidade')
+    async verificarDisponibilidade(
+        @Query('local') local: string,
+        @Query('dataEvento') dataEvento: string,
+        @Query('horarioInicio') horarioInicio: string,
+        @Query('horarioTermino') horarioTermino: string,
+        @Query('ignorarId') ignorarId?: string,
+    ) {
+        return this.eventosService.verificarDisponibilidade(
+            { local, dataEvento, horarioInicio, horarioTermino },
+            ignorarId ? Number(ignorarId) : undefined,
+        );
+    }
+
     @Get(':id')
     async findOne(@Param('id') id: number) {
         return this.eventosService.findOne(Number(id));
+    }
+
+    // Contrato gerado/atualizado pelo administrador (corpo: { html }).
+    @Put(':id/contrato')
+    async salvarContrato(@Param('id') id: number, @Body() data: { html?: unknown }) {
+        return this.eventosService.salvarContrato(Number(id), data?.html);
     }
 
     @Put(':id')

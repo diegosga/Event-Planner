@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "#lib/api.js";
+import { EditarOpcoesItemModal } from "./EditarOpcoesItemModal";
+import { precoACombinar } from "#lib/preco.js";
 const unidadeDoServico = (servico) =>
   servico.porPessoa ? "por pessoa" : servico.vaiEscolherQtd ? servico.unidade || "" : "";
 
@@ -7,22 +9,74 @@ const unidadeDoServico = (servico) =>
 const ehAluguelDoEspaco = (item) =>
   [item.nome, item.servico?.nome].some((nome) => nome?.trim().toLowerCase() === "aluguel do espaço");
 
-export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdConvidados, onItensChange }) {
+// modoAditivo: evento já contratado, em que serviços só entram ou saem por aditivo. Os do aditivo pendente
+// saem na hora; os já contratados ficam marcados para sair quando o aditivo pendente for confirmado.
+// faseDeAditivo: evento contratado, em que preço (administrador) e opções de itens já contratados mudam por aditivo;
+// alteracoesPendentes são essas mudanças guardadas no aditivo pendente.
+export function ItensEventoEditor({
+  eventoId,
+  token,
+  itens,
+  role,
+  editable,
+  qtdConvidados,
+  onItensChange,
+  modoAditivo = false,
+  aditivos = [],
+  aditivoPendenteId = null,
+  onItemAtualizado,
+  faseDeAditivo = false,
+  alteracoesPendentes = [],
+  numeroAditivoPendente,
+  onAlteracaoAditivo,
+}) {
   const [servicosDisponiveis, setServicosDisponiveis] = useState([]);
   const [servicoSelecionado, setServicoSelecionado] = useState("");
   const [erro, setErro] = useState("");
   const [desc, setDesc] = useState("");
   const [quantidade, setQuantidade] = useState(1);
+  // Nomes das opções escolhidas para o serviço que está sendo adicionado.
+  const [opcoesEscolhidas, setOpcoesEscolhidas] = useState([]);
   const [totalpPessoa, setTotalPPessoa]= useState(0)
 
   const [descricoesEmEdicao, setDescricoesEmEdicao] = useState({});
+  const podeAdicionar = editable || modoAditivo;
+  const mostrarAcoes = editable || modoAditivo;
+  const numeroDoAditivo = (aditivoId) => aditivos.find((a) => a.id === aditivoId)?.numero;
+  const marcadoParaRemocao = (item) => Boolean(item.removidoNoAditivoId);
+  const podeRemover = (item) =>
+    !ehAluguelDoEspaco(item) &&
+    (editable ||
+      (modoAditivo && (item.aditivoId === aditivoPendenteId || !marcadoParaRemocao(item))));
+  const alteracaoDe = (item) => alteracoesPendentes.find((a) => a.itemEventoId === item.id);
+  const temPrecoNovo = (alteracao) => alteracao?.precoUnitarioNovo !== null && alteracao?.precoUnitarioNovo !== undefined;
+
+  // O administrador muda o preço em qualquer fase; na execução, a mudança entra no aditivo.
+  const alterarPreco = async (item, valor) => {
+    setErro("");
+    try {
+      const atualizado = await apiFetch(`/itens-evento/${item.id}/preco`, {
+        token,
+        method: "PUT",
+        body: { precoUnitario: Number(valor) },
+      });
+      if (faseDeAditivo) onAlteracaoAditivo?.();
+      else onItensChange(itens.map((i) => (i.id === atualizado.id ? { ...i, ...atualizado } : i)));
+    } catch (err) {
+      setErro(err.message || "Erro ao alterar o preço.");
+    }
+  };
+
+  const podeDesfazerRemocao = (item) =>
+    modoAditivo && aditivoPendenteId !== null && item.removidoNoAditivoId === aditivoPendenteId;
+
   useEffect(() => {
-    if (!editable) return;
+    if (!podeAdicionar) return;
     apiFetch("/servicos", { token })
       .then((data) => setServicosDisponiveis(Array.isArray(data) ? data : []))
       .catch(() => setServicosDisponiveis([]));
       
-}, [editable, token]);
+}, [podeAdicionar, token]);
 
   // Cada serviço só pode aparecer uma vez no evento.
   const servicosNaoAdicionados = useMemo(() => {
@@ -82,10 +136,25 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     }
   };
 
-  const salvarDescricao = (item) => {
+  // O cliente edita a descrição no rascunho; o administrador, em qualquer fase. Descrição não muda valores,
+  // então só ela é enviada (sem recalcular preço ou total do item).
+  const podeEditarDescricao = (item) =>
+    !marcadoParaRemocao(item) && (role === "ADMINISTRADOR" || (editable && role === "CLIENTE"));
+
+  const salvarDescricao = async (item) => {
     const novaDescricao = descricoesEmEdicao[item.id];
     if (novaDescricao === undefined || novaDescricao === item.descricao) return;
-    salvarItem(item, "descricao", novaDescricao);
+    setErro("");
+    try {
+      const atualizado = await apiFetch(`/itens-evento/${item.id}`, {
+        token,
+        method: "PUT",
+        body: { descricao: novaDescricao },
+      });
+      onItensChange(itens.map((i) => (i.id === item.id ? { ...i, ...atualizado } : i)));
+    } catch (err) {
+      setErro(err.message || "Erro ao atualizar a descrição.");
+    }
   };
 
   const removerItem = async (item) => {
@@ -95,10 +164,25 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
       return;
     }
     try {
-      await apiFetch(`/itens-evento/${item.id}`, { token, method: "DELETE" });
-      onItensChange(itens.filter((i) => i.id !== item.id));
+      const resposta = await apiFetch(`/itens-evento/${item.id}`, { token, method: "DELETE" });
+      // Item já contratado não sai na hora: volta marcado para remoção no aditivo pendente.
+      onItensChange(
+        resposta?.removidoNoAditivoId
+          ? itens.map((i) => (i.id === item.id ? { ...i, ...resposta } : i))
+          : itens.filter((i) => i.id !== item.id)
+      );
     } catch (err) {
       setErro(err.message || "Erro ao remover item.");
+    }
+  };
+
+  const desfazerRemocao = async (item) => {
+    setErro("");
+    try {
+      const mantido = await apiFetch(`/itens-evento/${item.id}/remocao`, { token, method: "DELETE" });
+      onItensChange(itens.map((i) => (i.id === item.id ? { ...i, ...mantido } : i)));
+    } catch (err) {
+      setErro(err.message || "Erro ao desfazer a remoção do item.");
     }
   };
 
@@ -107,6 +191,10 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
     setErro("");
     const servico = servicoEscolhido;
     if (!servico) return;
+    if ((servico.opcoes?.length ?? 0) > 0 && opcoesEscolhidas.length === 0) {
+      setErro(`Escolha pelo menos uma opção para o serviço "${servico.nome}".`);
+      return;
+    }
     const precoUnitario = Number(servico.precoBase) || 0;
     const quantidadeItem = servico.vaiEscolherQtd ? Math.max(1, Number(quantidade) || 1) : 1;
     const multiplicador = servico.porPessoa ? Math.max(0, qtdConvidados) : quantidadeItem;
@@ -123,7 +211,8 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
           descricao: desc,
           quantidade: quantidadeItem,
           unidade: unidadeDoServico(servico),
-          precoUnitario: Number(servico.precoBase),
+          precoUnitario: Number(servico.precoBase) || 0,
+          opcoes: opcoesEscolhidas,
           total: valorTotal,
         },
       });
@@ -131,6 +220,7 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
       setServicoSelecionado("");
       setDesc("")
       setQuantidade(1);
+      setOpcoesEscolhidas([]);
     } catch (err) {
       setErro(err.message || "Erro ao adicionar item.");
     }
@@ -151,19 +241,54 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
               <tr className="bg-slate-100 text-left text-xs uppercase tracking-wider text-slate-600">
                 <th className="px-4 py-3">Serviço</th>
                 <th className="px-4 py-3">Qtd.</th>
-                <th className="px-4 py-3">Preço unit.</th>
+                <th className="px-4 py-3">Preço</th>
                 <th className="px-4 py-3">Descrição</th>
                 <th className="px-4 py-3">Total</th>
-                {editable && <th className="px-4 py-3 text-right">Ações</th>}
+                {mostrarAcoes && <th className="px-4 py-3 text-right">Ações</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 bg-white">
-              {itens.map((item) => (
-                <tr key={item.id}>
+              {itens.map((item) => {
+                const alteracao = alteracaoDe(item);
+                const precoMostrado = temPrecoNovo(alteracao) ? alteracao.precoUnitarioNovo : Number(item.precoUnitario);
+                // Serviço sem preço: mostra "A combinar" no lugar de R$ 0,00 até o administrador definir o valor.
+                const aCombinar = precoACombinar(item) && !temPrecoNovo(alteracao);
+                return (
+                <tr key={item.id} className={marcadoParaRemocao(item) ? "bg-red-50/40 text-slate-400" : undefined}>
                   <td className="px-4 py-3">
-                    <p className="font-medium">{item.nome}</p>
+                    <p className={`font-medium ${marcadoParaRemocao(item) ? "line-through" : ""}`}>{item.nome}</p>
                     {item.unidade?.trim() && (
                       <p className="text-xs text-slate-500">{item.unidade}</p>
+                    )}
+                    {numeroDoAditivo(item.aditivoId) && (
+                      <p className="text-xs text-amber-700">Aditivo nº {numeroDoAditivo(item.aditivoId)}</p>
+                    )}
+                    {item.opcoes?.length > 0 && (
+                      <p className="text-xs text-slate-600">Opções: {item.opcoes.map((o) => o.nome).join(", ")}</p>
+                    )}
+                    {alteracao?.alteraOpcoes && (
+                      <p className="text-xs text-amber-700">
+                        Opções no aditivo nº {numeroAditivoPendente}: {(alteracao.opcoesNovas ?? []).map((o) => o.nome).join(", ")}
+                      </p>
+                    )}
+                    {item.servico?.opcoes?.length > 0 && ["CLIENTE", "ADMINISTRADOR"].includes(role) && (
+                      <EditarOpcoesItemModal
+                        item={item}
+                        token={token}
+                        role={role}
+                        viaAditivo={faseDeAditivo && item.aditivoId !== aditivoPendenteId}
+                        opcoesPendentes={alteracao?.alteraOpcoes ? alteracao.opcoesNovas ?? [] : null}
+                        onAtualizado={(atualizado) =>
+                          faseDeAditivo
+                            ? onAlteracaoAditivo?.()
+                            : onItemAtualizado
+                              ? onItemAtualizado(atualizado)
+                              : onItensChange(itens.map((i) => (i.id === atualizado.id ? { ...i, ...atualizado } : i)))
+                        }
+                      />
+                    )}
+                    {marcadoParaRemocao(item) && (
+                      <p className="text-xs text-red-600">Remoção no aditivo nº {numeroDoAditivo(item.removidoNoAditivoId)}</p>
                     )}
                   </td>
                  
@@ -186,22 +311,37 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {editable ? (
+                    {role === "ADMINISTRADOR" && !marcadoParaRemocao(item) ? (
                       <input
+                        key={`${item.id}-${precoMostrado}`}
                         type="number"
                         min="0"
                         step="0.01"
-                        disabled = {role==="CLIENTE"}
-                        defaultValue={item.precoUnitario}
-                        onChange={(e) => salvarItem(item, "precoUnitario", e.target.value)}
+                        defaultValue={aCombinar ? "" : precoMostrado}
+                        placeholder={aCombinar ? "A combinar" : undefined}
+                        // Salva ao sair do campo: cada mudança de preço gera um aviso ao cliente no WhatsApp
+                        // (ou, na execução, uma alteração no aditivo).
+                        onBlur={(e) =>
+                          e.target.value !== "" &&
+                          Number(e.target.value) !== precoMostrado &&
+                          alterarPreco(item, e.target.value)
+                        }
                         className="w-28 rounded-lg border border-gray-300 p-1.5 text-sm"
                       />
+                    ) : aCombinar ? (
+                      <span className="text-slate-500">A combinar</span>
                     ) : (
                       `R$ ${Number(item.precoUnitario).toFixed(2)}`
                     )}
+                    {temPrecoNovo(alteracao) && (
+                      <p className="mt-1 text-xs text-amber-700">
+                        No aditivo nº {numeroAditivoPendente}: R$ {Number(item.precoUnitario).toFixed(2)} → R${" "}
+                        {Number(alteracao.precoUnitarioNovo).toFixed(2)}
+                      </p>
+                    )}
                   </td>
                    <td className="px-4 py-3">
-                    {editable ? (
+                    {podeEditarDescricao(item) ? (
                       <textarea
                         rows={2}
                         value={descricoesEmEdicao[item.id] ?? item.descricao}
@@ -216,11 +356,25 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                     )}
                   </td>
                   
-                  <td className="px-4 py-3 font-semibold">R$ {Number(item.total).toFixed(2)}</td>
-                  {editable && (
+                  <td className="px-4 py-3 font-semibold">
+                    {aCombinar ? <span className="font-normal text-slate-500">A combinar</span> : `R$ ${Number(item.total).toFixed(2)}`}
+                  </td>
+                  {mostrarAcoes && (
                     <td className="px-4 py-3 text-right">
                       {ehAluguelDoEspaco(item) ? (
                         <span className="text-xs text-slate-500">Obrigatório</span>
+                      ) : podeDesfazerRemocao(item) ? (
+                        <button
+                          type="button"
+                          onClick={() => desfazerRemocao(item)}
+                          className="cursor-pointer px-3 py-1.5 text-xs font-medium text-gray-800 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
+                        >
+                          Desfazer remoção
+                        </button>
+                      ) : marcadoParaRemocao(item) ? (
+                        <span className="text-xs text-red-600">Será removido</span>
+                      ) : !podeRemover(item) ? (
+                        <span className="text-xs text-slate-500">Contratado</span>
                       ) : (
                         <button
                           type="button"
@@ -233,13 +387,19 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {editable && (
+      {modoAditivo && (
+        <p className="text-xs text-gray-500">
+          Incluir ou remover serviços gera um aditivo ao contrato, que precisa ser assinado e confirmado pela organização. Serviços obrigatórios não podem ser removidos.
+        </p>
+      )}
+      {podeAdicionar && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2">
             <select
@@ -247,13 +407,14 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
               onChange={(e) => {
                 setServicoSelecionado(e.target.value);
                 setQuantidade(1);
+                setOpcoesEscolhidas([]);
               }}
               className="rounded-lg border border-gray-300 p-2 text-sm"
             >
               <option value="">Adicionar serviço...</option>
               {servicosNaoAdicionados.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.nome} — R$ {Number(s.precoBase).toFixed(2)}
+                  {s.nome} — {s.precoBase == null ? "preço a combinar" : `R$ ${Number(s.precoBase).toFixed(2)}`}
                 </option>
               ))}
 
@@ -284,6 +445,37 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
               onChange={e=>setDesc(e.target.value)}
             ></textarea>
             )}
+          {servicoEscolhido?.opcoes?.length > 0 && (
+            <div className="w-full space-y-1">
+              <p className="text-xs font-medium text-slate-600">Escolha as opções de {servicoEscolhido.nome}:</p>
+              <div className="flex flex-wrap gap-2">
+                {servicoEscolhido.opcoes.map((o) => {
+                  const marcada = opcoesEscolhidas.includes(o.nome);
+                  return (
+                    <label
+                      key={o.nome}
+                      title={o.descricao || undefined}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border p-1.5 pr-3 text-sm ${
+                        marcada ? "border-amber-500 bg-amber-50" : "border-gray-300 bg-white hover:bg-gray-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={marcada}
+                        onChange={() =>
+                          setOpcoesEscolhidas((prev) =>
+                            marcada ? prev.filter((nome) => nome !== o.nome) : [...prev, o.nome]
+                          )
+                        }
+                      />
+                      {o.fotoUrl && <img src={o.fotoUrl} alt={o.nome} className="h-8 w-8 rounded object-cover" />}
+                      {o.nome}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={adicionarItem}
@@ -296,7 +488,10 @@ export function ItensEventoEditor({ eventoId, token, itens,role, editable,qtdCon
       )}
 
       <div className="flex items-center justify-end border-t border-slate-200 pt-3">
-        <p className="text-base font-bold text-slate-800">Valor dos serviços: R$ {valorTotal.toFixed(2)}</p>
+        <p className="text-base font-bold text-slate-800">
+          Valor dos serviços: R$ {valorTotal.toFixed(2)}
+          {itens.some(precoACombinar) && <span className="font-normal text-slate-500"> + itens a combinar</span>}
+        </p>
       </div>
     </div>
   );

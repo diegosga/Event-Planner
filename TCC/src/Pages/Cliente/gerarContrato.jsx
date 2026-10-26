@@ -1,4 +1,6 @@
-function escaparHtml(valor) {
+import { precoACombinar } from "#lib/preco.js";
+
+export function escaparHtml(valor) {
   return String(valor ?? "—")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -7,81 +9,50 @@ function escaparHtml(valor) {
     .replace(/'/g, "&#039;");
 }
 
-function valorMonetario(valor) {
+export function valorMonetario(valor) {
   return Number(valor || 0).toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",
   });
 }
 
-function textoComQuebraDeLinha(valor) {
+export function textoComQuebraDeLinha(valor) {
   return escaparHtml(valor).replace(/\n/g, "  ");
 }
 
-export default async function gerarContrato({
-  evento,
-  itens = [],
-  valorTotal,
-  emitidoEm,
-}) {
-  const nomeEvento = escaparHtml(evento?.nome || "Evento");
-  const nomeCliente = escaparHtml(evento?.cliente?.nome || "—");
-  const documentoCliente = escaparHtml(
-    evento.cliente?.documento || "—"
-  );
-  const emailCliente = escaparHtml(evento.cliente?.email || "—");
-  const contatoCliente = escaparHtml(evento.cliente?.contato || "—");
 
-  const linhas = itens
-    .map((item) => {
-      const nome = escaparHtml(item?.nome || "—");
-      const fornecedor = escaparHtml(item?.fornecedor?.nome || "—");
-      const unidade = item?.unidade ?? "";
-      const vaiEscolherQtd = item?.servico?.vaiEscolherQtd ?? item?.vaiEscolherQtd;
-      const quantidade =
-        unidade.toLowerCase() === "por pessoa"
-          ? "Conforme número de convidados"
-          : vaiEscolherQtd
-            ? `${escaparHtml(item?.quantidade || "—")} ${escaparHtml(unidade)}`
-            : "";
-      const detalhesdoItem = textoComQuebraDeLinha(item?.descricao || "");
+export const precoOuACombinar = (item, valor) => (precoACombinar(item) ? "A combinar" : valorMonetario(valor));
 
-      return `
-        <tr>
-          <td>${nome}</td>
-          <td>${fornecedor}</td>
-          <td>${quantidade}</td>
-          <td>${detalhesdoItem}</td>
-          <td>${valorMonetario(item?.precoUnitario)}</td>
-          <td>${valorMonetario(item?.valorTotal)}</td>
+// Checklist das opções escolhidas, numa linha abaixo do item; só para serviços que têm opções.
+export function linhaDeOpcoes(item, colunas = 6) {
+  const doServico = item?.servico?.opcoes ?? item?.opcoesDoServico ?? [];
+  if (doServico.length === 0) return "";
+  const escolhidas = item?.opcoes ?? [];
+  // Opções novas pedidas pelo cliente que o fornecedor ainda não aprovou.
+  const pedidas = (item?.opcoesSolicitadas ?? []).filter((s) => s.status === "PENDENTE");
+  const descricao = (o) => (o.descricao ? ` — ${textoComQuebraDeLinha(o.descricao)}` : "");
+  const lista =
+    escolhidas.length || pedidas.length
+      ? [
+          ...escolhidas.map((o) => `<li>☑ <strong>${escaparHtml(o.nome)}</strong>${descricao(o)}</li>`),
+          ...pedidas.map(
+            (o) =>
+              `<li>☐ <strong>${escaparHtml(o.nome)}</strong>${descricao(o)} <em>(solicitada ao fornecedor, aguardando aprovação)</em></li>`
+          ),
+        ].join("")
+      : "<li>Nenhuma opção escolhida.</li>";
+  return `
+        <tr class="opcoes">
+          <td colspan="${colunas}">
+            <span class="opcoes-titulo">Opções escolhidas em ${escaparHtml(item?.nome || "—")}:</span>
+            <ul class="checklist">${lista}</ul>
+          </td>
         </tr>
       `;
-    })
-    .join("");
+}
 
-  const dataEvento = escaparHtml(evento?.dataEvento || "—");
-  const horarioInicio = escaparHtml(evento?.horarioInicio || "—");
-  const horarioTermino = escaparHtml(evento?.horarioTermino || "—");
-  const localEvento = escaparHtml(evento?.local || "—");
-  const quantidadeConvidados = escaparHtml(
-    evento?.quantidadeConvidados || "—"
-  );
-  const acessibilidade = textoComQuebraDeLinha(
-    evento?.necessidadeAcessibilidade || "Não informado"
-  );
-  const detalhes = textoComQuebraDeLinha(
-    evento?.detalhes || "Não informado"
-  );
-  const dataEmissao = escaparHtml(emitidoEm || "—");
-
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Contrato de Evento — ${nomeEvento}</title>
-
-  <style>
+// Visual comum ao contrato e aos aditivos.
+export const ESTILO_DOCUMENTO = `
     @page {
       size: A4;
       margin: 2cm;
@@ -226,6 +197,25 @@ export default async function gerarContrato({
       font-size: 11px;
     }
 
+    tr.opcoes td {
+      background: var(--fundo-destaque);
+    }
+
+    .opcoes-titulo {
+      font-weight: bold;
+      color: var(--texto-secundario);
+    }
+
+    .checklist {
+      list-style: none;
+      margin: 4px 0 0;
+      padding: 0;
+    }
+
+    .checklist li {
+      margin: 2px 0;
+    }
+
     .total {
       margin-top: 14px;
       padding: 12px 14px;
@@ -303,6 +293,74 @@ export default async function gerarContrato({
         padding: 5px;
       }
     }
+`;
+
+export default async function gerarContrato({
+  evento,
+  itens = [],
+  valorTotal,
+  emitidoEm,
+}) {
+  const nomeEvento = escaparHtml(evento?.nome || "Evento");
+  const nomeCliente = escaparHtml(evento?.cliente?.nome || "—");
+  const documentoCliente = escaparHtml(
+    evento.cliente?.documento || "—"
+  );
+  const emailCliente = escaparHtml(evento.cliente?.email || "—");
+  const contatoCliente = escaparHtml(evento.cliente?.contato || "—");
+
+  const linhas = itens
+    .map((item) => {
+      const nome = escaparHtml(item?.nome || "—");
+      const fornecedor = escaparHtml(item?.fornecedor?.nome || "—");
+      const unidade = item?.unidade ?? "";
+      const vaiEscolherQtd = item?.servico?.vaiEscolherQtd ?? item?.vaiEscolherQtd;
+      const quantidade =
+        unidade.toLowerCase() === "por pessoa"
+          ? "Conforme número de convidados"
+          : vaiEscolherQtd
+            ? `${escaparHtml(item?.quantidade || "—")} ${escaparHtml(unidade)}`
+            : "";
+      const detalhesdoItem = textoComQuebraDeLinha(item?.descricao || "");
+
+      return `
+        <tr>
+          <td>${nome}</td>
+          <td>${fornecedor}</td>
+          <td>${quantidade}</td>
+          <td>${detalhesdoItem}</td>
+          <td>${precoOuACombinar(item, item?.precoUnitario)}</td>
+          <td>${precoOuACombinar(item, item?.valorTotal)}</td>
+        </tr>
+        ${linhaDeOpcoes(item)}
+      `;
+    })
+    .join("");
+
+  const dataEvento = escaparHtml(evento?.dataEvento || "—");
+  const horarioInicio = escaparHtml(evento?.horarioInicio || "—");
+  const horarioTermino = escaparHtml(evento?.horarioTermino || "—");
+  const localEvento = escaparHtml(evento?.local || "—");
+  const quantidadeConvidados = escaparHtml(
+    evento?.quantidadeConvidados || "—"
+  );
+  const acessibilidade = textoComQuebraDeLinha(
+    evento?.necessidadeAcessibilidade || "Não informado"
+  );
+  const detalhes = textoComQuebraDeLinha(
+    evento?.detalhes || "Não informado"
+  );
+  const dataEmissao = escaparHtml(emitidoEm || "—");
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Contrato de Evento — ${nomeEvento}</title>
+
+  <style>
+${ESTILO_DOCUMENTO}
   </style>
 </head>
 
