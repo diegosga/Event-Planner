@@ -317,6 +317,7 @@ export function RegistroEstoque() {
       }
       setSucesso("Item excluído com sucesso!");
       buscarItens(orgId);
+      buscarMovimentacoes(orgId);
     } catch (error) {
       setErro(error.message);
     }
@@ -650,7 +651,12 @@ export function RegistroEstoque() {
                     {movimentacoesFiltradas.map((mov) => (
                       <tr key={mov.id}>
                         <td className="px-4 py-3 font-medium">
-                          {mov.itemEstoque?.nome ?? "—"}
+                          {mov.nomeItem}
+                          {!mov.itemEstoqueId && (
+                            <span className="ml-2 text-xs font-normal text-slate-400">
+                              (removido)
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -664,7 +670,7 @@ export function RegistroEstoque() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          {mov.quantidade} {mov.itemEstoque?.unidade ?? ""}
+                          {mov.quantidade} {mov.unidadeItem}
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {mov.usuario?.nome ?? "—"}

@@ -7,6 +7,9 @@ export const ACEITAM_ADITIVO = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO"];
 
 export const FASE_FINALIZADA = ["ENCERRADO", "CANCELADO"];
 
+// Só no rascunho o cliente cancela na hora; a partir do envio do contrato assinado ele pede e a organização aprova.
+export const CANCELAMENTO_DIRETO = ["RASCUNHO"];
+
 export const FASES = {
   PROPOSTA: "PROPOSTA",
   EXECUCAO: "EXECUCAO",
@@ -29,7 +32,7 @@ export const TRANSICOES_VALIDAS = {
   AGUARDANDO_APROVACAO: ["CONTRATADO", "RASCUNHO", "CANCELADO"],
   CONTRATADO: ["EM_PLANEJAMENTO", "CANCELADO"],
   EM_PLANEJAMENTO: ["EM_EXECUCAO", "CANCELADO"],
-  EM_EXECUCAO: ["ENCERRADO", "CANCELADO"],
+  EM_EXECUCAO: ["CANCELADO"],
   AGUARDANDO_ADITIVO: ["CANCELADO"],
   ENCERRADO: [],
   CANCELADO: [],
@@ -55,7 +58,7 @@ export const STATUS_PAGAMENTO_LABELS = {
   PAGO: "Pago",
   ATRASADO: "Atrasado",
   CANCELADO: "Cancelado",
-  DEBITO_AUTOMATICO: "Pagamento automático",
+  PAGAMENTO_AUTOMATICO: "Pagamento automático",
 };
 
 // O banco guarda o método como "Cartão"; aqui fica só o nome exibido na tela.
@@ -80,5 +83,5 @@ export const STATUS_PAGAMENTO_BADGE_CLASSES = {
   PAGO: "bg-green-50 text-green-700 border border-green-200",
   ATRASADO: "bg-red-50 text-red-700 border border-red-200",
   CANCELADO: "bg-slate-100 text-slate-500 border border-slate-200",
-  DEBITO_AUTOMATICO: "bg-blue-50 text-blue-700 border border-blue-200",
+  PAGAMENTO_AUTOMATICO: "bg-blue-50 text-blue-700 border border-blue-200",
 };

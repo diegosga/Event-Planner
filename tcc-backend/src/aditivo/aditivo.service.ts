@@ -44,6 +44,11 @@ const parcelasEmAberto = (pagamentos: Pagamento[]) =>
 
 type AditivoComEvento = NonNullable<Awaited<ReturnType<AditivoService['buscarPendente']>>>;
 
+// Como a devolução ao cliente é gerada: em quantas parcelas e com qual forma de pagamento (opcional).
+type OpcoesDaDevolucao = { parcelas: number; metodo?: string };
+const METODOS_DA_DEVOLUCAO = ['Pix', 'Boleto', 'Cartão'];
+const MAXIMO_PARCELAS_DA_DEVOLUCAO = 60;
+
 @Injectable()
 export class AditivoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
@@ -170,40 +175,65 @@ export class AditivoService {
         valorADevolver: number,
         origem: string,
         agora: string,
+        { parcelas, metodo }: OpcoesDaDevolucao = { parcelas: 1 },
     ) {
-        const devolucao = {
+        const devolucoes = dividirEmParcelas(valorADevolver, parcelas).map((valor, i) => ({
             eventoId: evento.id,
             descricao: DESCRICAO_DEVOLUCAO,
-            numeroParcela: 1,
-            totalParcelas: 1,
-            valor: valorADevolver,
-        };
+            numeroParcela: i + 1,
+            totalParcelas: parcelas,
+            valor,
+        }));
         const historico = (partes: string[]) =>
             registroHistorico(this.prisma, { eventoId: evento.id, statusEvento: evento.status, usuario: this.casl.usuario, partes });
         return [
             ...emAberto.flatMap((parcela) => [
-                historico([`Pagamento ${descreverParcela(parcela)} excluído (${origem})`, 'o valor do evento já foi pago']),
+                historico([
+                    `Pagamento ${descreverParcela(parcela)} excluído (${origem})`,
+                    evento.status === StatusEvento.CANCELADO ? 'o evento foi cancelado' : 'o valor do evento já foi pago',
+                ]),
                 this.prisma.pagamento.delete({ where: { id: parcela.id } }),
             ]),
             ...(valorADevolver > 0
-                ? [
+                ? devolucoes.flatMap((devolucao) => [
                       this.prisma.pagamento.create({
                           data: {
                               ...devolucao,
-                              vencimento: vencimentoDaParcela(1),
+                              vencimento: vencimentoDaParcela(devolucao.numeroParcela),
+                              ...(metodo ? { metodo } : {}),
                               registradoPorId: this.casl.usuario.id,
                               criadoEm: agora,
                           },
                       }),
-                      historico([`Pagamento solicitado ${descreverParcela(devolucao)}: Pendente (${origem})`]),
-                  ]
+                      historico([
+                          `Pagamento solicitado ${descreverParcela(devolucao)}: Pendente (${origem})${metodo ? `, ${metodo}` : ''}`,
+                      ]),
+                  ])
                 : []),
         ];
     }
 
+    // Parcelas e forma de pagamento da devolução, escolhidas pelo administrador ao gerá-la (sem escolha: 1 parcela, sem método).
+    private opcoesDaDevolucao(dados: { parcelas?: unknown; metodo?: unknown } | undefined, valor: number): OpcoesDaDevolucao {
+        const bruto = dados?.parcelas;
+        const parcelas = bruto === undefined || bruto === null || bruto === '' ? 1 : Number(bruto);
+        if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAXIMO_PARCELAS_DA_DEVOLUCAO) {
+            throw new BadRequestException(`Informe de 1 a ${MAXIMO_PARCELAS_DA_DEVOLUCAO} parcelas para a devolução.`);
+        }
+        if (Math.floor((valor / parcelas) * 100) < 1) {
+            throw new BadRequestException('O valor da devolução é pequeno demais para essa quantidade de parcelas.');
+        }
+        const metodo = dados?.metodo;
+        if (metodo === undefined || metodo === null || metodo === '') return { parcelas };
+        if (typeof metodo !== 'string' || !METODOS_DA_DEVOLUCAO.includes(metodo)) {
+            throw new BadRequestException(`Escolha a forma de pagamento da devolução: ${METODOS_DA_DEVOLUCAO.join(', ')}.`);
+        }
+        return { parcelas, metodo };
+    }
+
     // Acerta eventos em que o cliente já pagou todo o valor, mas ainda há parcelas em aberto ou valor
     // pago a mais sem devolução (ex.: aditivos confirmados antes desta regra existir).
-    async acertarPagamentos(eventoId: number) {
+    async acertarPagamentos(eventoId: number, dados?: { parcelas?: unknown; metodo?: unknown }) {
         this.exigirAdministrador();
         const evento = await this.prisma.evento.findUnique({ where: { id: eventoId }, select: { id: true, status: true } });
         if (!evento) throw new NotFoundException('Evento não encontrado.');
@@ -216,7 +246,9 @@ export class AditivoService {
             }),
             this.prisma.pagamento.findMany({ where: { eventoId }, orderBy: { id: 'asc' } }),
         ]);
-        const valorEvento = Number((doEvento.total ?? 0).toFixed(2));
+        // Evento cancelado: nada mais é devido, então tudo o que o cliente pagou volta para ele.
+        const cancelado = evento.status === StatusEvento.CANCELADO;
+        const valorEvento = cancelado ? 0 : Number((doEvento.total ?? 0).toFixed(2));
         const totalPago = totalPagoPeloCliente(pagamentos);
         if (totalPago < valorEvento) throw new BadRequestException('O cliente ainda não pagou todo o valor do evento.');
         const emAberto = parcelasEmAberto(pagamentos);
@@ -224,10 +256,18 @@ export class AditivoService {
         if (emAberto.length === 0 && valorADevolver <= 0) {
             throw new BadRequestException('Os pagamentos já estão de acordo com o valor do evento.');
         }
+        const opcoesDaDevolucao = valorADevolver > 0 ? this.opcoesDaDevolucao(dados, valorADevolver) : undefined;
 
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         await this.prisma.$transaction(
-            this.operacoesDeQuitacao(evento, emAberto, valorADevolver, 'acerto dos pagamentos com o valor do evento', agora),
+            this.operacoesDeQuitacao(
+                evento,
+                emAberto,
+                valorADevolver,
+                cancelado ? 'cancelamento do evento' : 'acerto dos pagamentos com o valor do evento',
+                agora,
+                opcoesDaDevolucao,
+            ),
         );
         const atualizados = await this.prisma.pagamento.findMany({ where: { eventoId }, orderBy: { id: 'asc' } });
         return atualizados.map(ocultarCartao);

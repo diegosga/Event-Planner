@@ -15,6 +15,8 @@ export class AuthController {
   
   @Post('cadastro')
       async criarConta(@Body() data: UsuarioResponseDto) {
+          // Este cadastro não tem organização, então não cria administrador (isso é pelo cadastro de colaboradores).
+          this.authService.exigirOrganizacaoDoAdministrador(data.papel);
           return this.authService.criarConta(data);
       }
   @Post('login')
@@ -22,11 +24,14 @@ export class AuthController {
     const token = await this.authService.validar(login);
     return {token:token.token};
   }
+  @UseGuards(AuthGuard)
   @Post("cadastrar-funcionarios")
   async cadastrarFuncionario(
     @Body() dto: UsuarioResponseDto,
     @Body('orgId') orgId: number,
+    @Req() req: Request,
   ){
+  this.exigirAdmin(req);
   if (dto.id != undefined) {
     throw new BadRequestException('id não deve ser enviado no cadastro');
   }
@@ -34,6 +39,7 @@ export class AuthController {
   if (!orgId) {
     throw new BadRequestException('orgId é obrigatório');
   }
+  this.authService.exigirOrganizacaoDoAdministrador(dto.papel, orgId);
 
   const dadosConta = {
     nome: dto.nome,
@@ -69,13 +75,17 @@ export class AuthController {
     vinculo
   };
 }
+  @UseGuards(AuthGuard)
   @Get()
-  findAll() {
+  findAll(@Req() req: Request) {
+    this.exigirAdmin(req);
     return this.authService.findAll();
   }
 
+  @UseGuards(AuthGuard)
   @Get('vinculos')
-  findVinculos() {
+  findVinculos(@Req() req: Request) {
+    this.exigirAdmin(req);
     return this.authService.findVinculos();
   }
 
@@ -88,12 +98,15 @@ export class AuthController {
 
   @UseGuards(AuthGuard)
   @Get('organizacao/:organizacaoId')
-  findByOrganizacao(@Param('organizacaoId') organizacaoId: number) {
+  findByOrganizacao(@Param('organizacaoId') organizacaoId: number, @Req() req: Request) {
+    this.exigirAdmin(req);
     return this.authService.findByOrganizacao(Number(organizacaoId));
   }
 
+  @UseGuards(AuthGuard)
   @Get(':id')
-  findOne(@Param('id') id: number) {
+  findOne(@Param('id') id: number, @Req() req: Request) {
+    this.exigirAdmin(req);
     return this.authService.findOne(Number(id));
   }
 

@@ -59,7 +59,7 @@ function QrCodePix({ codigo }) {
   );
 }
 
-function EscolhaQuandoPagar({ pagarAgora, onChange, vencimento, disabled }) {
+export function EscolhaQuandoPagar({ pagarAgora, onChange, vencimento, disabled }) {
   const opcoes = [
     { valor: true, titulo: "Pagar agora", descricao: "A parcela já fica paga" },
     {
@@ -121,11 +121,12 @@ export function DetalhePagamentoModal({
   const metodoBruto = alterarMetodo ? null : pagamento.metodo || metodoEscolhido;
   const metodo = normalizar(metodoBruto);
   const pago = !alterarMetodo && pagamento.status === "PAGO";
-  const debitoAutomatico = !alterarMetodo && pagamento.status === "DEBITO_AUTOMATICO";
+  const pagamentoAutomatico = pagamento.status === "PAGAMENTO_AUTOMATICO";
+  const mostrarPagamentoAutomatico = !alterarMetodo && pagamentoAutomatico;
   const escolhendoMetodo = !pago && (alterarMetodo || (!metodoBruto && podeEscolherMetodo)) && !etapaCartao;
   const mostrarEtapaCartao =
     !pago &&
-    (etapaCartao || (podeEscolherMetodo && metodo === "cartao" && !debitoAutomatico && !pagamento.cartao));
+    (etapaCartao || (podeEscolherMetodo && metodo === "cartao" && !mostrarPagamentoAutomatico && !pagamento.cartao));
   // Parcela paga mostra só o recibo, sem códigos de pagamento nem formulários
   const metodoPendente = pago ? "" : metodo;
   const dataPagamento = (pagamento.dataPagamento ?? "").includes("-")
@@ -213,7 +214,7 @@ export function DetalhePagamentoModal({
     if (await colocarNoCartao("cartao-salvo", { pagarAgora })) fecharModal(true);
   };
 
-  const pagarDebitoAgora = async () => {
+  const pagarAutomaticoAgora = async () => {
     if (!window.confirm(`Pagar agora R$ ${Number(pagamento.valor).toFixed(2)} no cartão?`)) return;
     if (await colocarNoCartao("cartao-salvo", { pagarAgora: true })) fecharModal(true);
   };
@@ -259,7 +260,7 @@ export function DetalhePagamentoModal({
           "Alterar método de pagamento"
         ) : pago ? (
           pagamento.comprovanteUrl ? "Ver pagamento" : "Ver comprovante"
-        ) : debitoAutomatico ? (
+        ) : mostrarPagamentoAutomatico ? (
           "Ver pagamento automático"
         ) : (
           <>
@@ -315,7 +316,7 @@ export function DetalhePagamentoModal({
               {alterarMetodo && (
                 <p>
                   Método atual:{" "}
-                  {pagamento.status === "DEBITO_AUTOMATICO" ? "Pagamento automático no cartão" : nomeMetodoPagamento(pagamento.metodo)}
+                  {pagamentoAutomatico ? "Pagamento automático no cartão" : nomeMetodoPagamento(pagamento.metodo)}
                 </p>
               )}
             </div>
@@ -352,7 +353,7 @@ export function DetalhePagamentoModal({
                 <p className="text-sm text-slate-600">
                   {devolucao ? "Escolha como a devolução será feita ao cliente:" : "Escolha como você prefere pagar esta parcela:"}
                 </p>
-                {alterarMetodo && pagamento.status === "DEBITO_AUTOMATICO" && (
+                {alterarMetodo && pagamentoAutomatico && (
                   <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded p-2">
                     Esta parcela sairá do pagamento automático. As demais continuam no cartão.
                   </p>
@@ -367,7 +368,7 @@ export function DetalhePagamentoModal({
                     const atual =
                       alterarMetodo &&
                       m === pagamento.metodo &&
-                      pagamento.status !== "DEBITO_AUTOMATICO" &&
+                      !pagamentoAutomatico &&
                       !(m === "Cartão" && !pagamento.cartao);
                     return (
                       <button
@@ -426,7 +427,7 @@ export function DetalhePagamentoModal({
               </div>
             )}
 
-            {debitoAutomatico && (
+            {mostrarPagamentoAutomatico && (
               <div className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded p-3 space-y-1">
                 <p className="font-medium">Pagamento automático no cartão</p>
                 {pagamento.cartao && (
@@ -442,7 +443,7 @@ export function DetalhePagamentoModal({
               </div>
             )}
 
-            {debitoAutomatico && podeEscolherMetodo && (
+            {mostrarPagamentoAutomatico && podeEscolherMetodo && (
               <div className="space-y-2">
                 {erroCartao && (
                   <div className="bg-red-50 text-red-600 text-xs p-2 rounded border border-red-200">
@@ -451,7 +452,7 @@ export function DetalhePagamentoModal({
                 )}
                 <button
                   type="button"
-                  onClick={pagarDebitoAgora}
+                  onClick={pagarAutomaticoAgora}
                   disabled={enviandoCartao}
                   className="cursor-pointer w-full bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-amber-700 text-white text-sm font-semibold rounded py-2 transition-colors"
                 >
@@ -460,7 +461,7 @@ export function DetalhePagamentoModal({
               </div>
             )}
 
-            {metodoPendente === "cartao" && !debitoAutomatico && pagamento.cartao && !etapaCartao && (
+            {metodoPendente === "cartao" && !mostrarPagamentoAutomatico && pagamento.cartao && !etapaCartao && (
               <div className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-3 space-y-1">
                 <p>
                   Dados do cartão salvos com sucesso! O pagamento será

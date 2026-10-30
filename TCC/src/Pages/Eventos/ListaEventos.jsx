@@ -8,7 +8,6 @@ const STATUS_DELETAVEIS = ["RASCUNHO", "ENCERRADO", "CANCELADO"];
 
 function construirQuery(role, userId) {
   if (role === "CLIENTE") return `?clienteId=${userId}`;
-  if (role === "FORNECEDOR") return `?participanteUsuarioId=${userId}`;
   return "";
 }
 
@@ -42,10 +41,17 @@ export function ListaEventos() {
   }, [eventos, busca]);
 
   const veNomeCliente = role === "ADMINISTRADOR";
-  const podeExcluir = role === "ADMINISTRADOR" || role === "CLIENTE";
+  // O administrador exclui em qualquer status; o cliente, só em rascunho, encerrado ou cancelado.
+  const podeExcluir = (evento) =>
+    role === "ADMINISTRADOR" || (role === "CLIENTE" && STATUS_DELETAVEIS.includes(evento.status));
 
   async function excluirEvento(evento) {
-    if (!window.confirm(`Excluir o evento "${evento.nome}"? Essa ação não pode ser desfeita.`)) return;
+    const emAndamento = !STATUS_DELETAVEIS.includes(evento.status);
+    const aviso = emAndamento
+      ? `O evento "${evento.nome}" está em andamento. Excluí-lo apaga também o contrato, os aditivos, os pagamentos, ` +
+        `o cronograma, os documentos e o histórico dele. Essa ação não pode ser desfeita. Deseja continuar?`
+      : `Excluir o evento "${evento.nome}"? Essa ação não pode ser desfeita.`;
+    if (!window.confirm(aviso)) return;
     setErro("");
     setExcluindoId(evento.id);
     try {
@@ -119,12 +125,17 @@ export function ListaEventos() {
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      {evento.cancelamentoSolicitadoEm && !["ENCERRADO", "CANCELADO"].includes(evento.status) && (
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                          Cancelamento solicitado
+                        </span>
+                      )}
                       <span className="text-sm text-slate-500">Status do evento:</span>
                       <StatusBadge status={evento.status} />
                     </div>
                   </div>
                 </button>
-                {podeExcluir && STATUS_DELETAVEIS.includes(evento.status) && (
+                {podeExcluir(evento) && (
                   <button
                     type="button"
                     onClick={() => excluirEvento(evento)}

@@ -465,8 +465,9 @@ export function CriarEvento() {
       const pagamentosPayload = []
       for(let i=1; i<=totalParcelas; i++)
       {
-      const data = dayjs().add(i, 'month').endOf("month").format('DD/MM/YYYY');
-       pagamentosPayload.push(  
+      // 1ª parcela vence no último dia do mês atual; as demais, no último dia dos meses seguintes.
+      const vencimento = dayjs().add(i - 1, 'month').endOf("month").format('DD/MM/YYYY');
+       pagamentosPayload.push(
         {
         eventoId,
         numeroParcela: i,
@@ -474,7 +475,7 @@ export function CriarEvento() {
         descricao: "Despesas iniciais do evento",
         valor: Number(valorProposto.toFixed(2))/totalParcelas,
         status: "PENDENTE",
-        vencimento: data,
+        vencimento,
         metodo: formaPagamentoInfo?.metodo ?? formaPagamentoInfo?.label ?? data.formaPagamento,
         registradoPorId: clienteId,
       });

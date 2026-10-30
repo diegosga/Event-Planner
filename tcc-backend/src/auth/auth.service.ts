@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { PapelUsuario } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {compare} from "bcrypt"
 import * as bcrypt from 'bcrypt';
@@ -7,7 +8,7 @@ import dayjs from 'dayjs';
 import { JwtService } from '@nestjs/jwt';
 import type { Response,Request } from 'express';
 import { AuthGuard } from './auth.guard';
-import { cargoOuPermissao, ehPapelSimbolico } from './papeis';
+import { cargoOuPermissao, ehPapelSimbolico, MSG_ADMINISTRADOR_SO_NA_ORGANIZACAO_PRINCIPAL, ORGANIZACAO_ADMINISTRADORA_ID } from './papeis';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 
 
@@ -15,6 +16,12 @@ import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 export class AuthService {
   constructor( private prisma: PrismaService, private JwtService: JwtService, private casl: CaslAbilityService) {}
   
+      // Administrador só existe na organização principal; sem organização informada também não vale.
+      exigirOrganizacaoDoAdministrador(papel: PapelUsuario, organizacaoId?: number | null) {
+          if (papel === 'ADMINISTRADOR' && Number(organizacaoId) !== ORGANIZACAO_ADMINISTRADORA_ID)
+              throw new BadRequestException(MSG_ADMINISTRADOR_SO_NA_ORGANIZACAO_PRINCIPAL);
+      }
+
       async criarVinculo(data: UsuarioOrganizacaoResponseDto) {
           const vinculo = await this.prisma.usuarioOrganizacao.create({ data });
           return vinculo;
@@ -105,6 +112,7 @@ export class AuthService {
       throw new ConflictException("Já existe um usuário com esse documento");
 
     const papel = dto.papel ?? atual.papel;
+    this.exigirOrganizacaoDoAdministrador(papel, orgId ?? atual.vinculos[0]?.organizacaoId);
     let senhaHash: string | null | undefined;
     if (ehPapelSimbolico(papel)) senhaHash = null;
     else if (dto.senhaHash) senhaHash = await bcrypt.hash(dto.senhaHash, 10);

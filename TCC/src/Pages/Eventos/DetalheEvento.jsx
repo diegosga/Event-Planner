@@ -1,10 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
-import { ACEITAM_ADITIVO, FASES, FASE_EXECUCAO, FASE_FINALIZADA, getFase, canEditEvento, ehDevolucao } from "#lib/eventoFase.js";
+import { ACEITAM_ADITIVO, CANCELAMENTO_DIRETO, FASES, FASE_EXECUCAO, FASE_FINALIZADA, getFase, canEditEvento, ehDevolucao, nomeMetodoPagamento } from "#lib/eventoFase.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 import { ItensEventoEditor } from "#components/eventos/ItensEventoEditor.jsx";
 import { CronogramaView, NovaTarefaForm, buscarFuncionarios } from "#components/eventos/CronogramaView.jsx";
@@ -14,6 +14,7 @@ import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
 import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoModal.jsx";
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
 import { CartaoCreditoModal } from "#components/eventos/CartaoCreditoModal.jsx";
+import { EscolhaQuandoPagar, METODOS_DISPONIVEIS } from "#components/eventos/DetalhePagamentoModal.jsx";
 import gerarContrato from "../Cliente/gerarContrato";
 import gerarAditivo, { resumirAditivo } from "../Cliente/gerarAditivo";
 import { LOCAIS_PREDEFINIDOS } from "#lib/locais.js";
@@ -44,7 +45,12 @@ export function DetalheEvento() {
   const [transicionando, setTransicionando] = useState(false);
   const [cartaoAdministrador, setCartaoAdministrador] = useState(null);
   const [gerandoContrato, setGerandoContrato] = useState(false);
-  const encerramentoAutomaticoRef = useRef(false);
+  // Ao gerar a devolução ao cliente, o administrador escolhe as parcelas e a forma de pagamento.
+  const [escolhendoDevolucao, setEscolhendoDevolucao] = useState(false);
+  const [devolucaoParcelas, setDevolucaoParcelas] = useState("1");
+  const [devolucaoMetodo, setDevolucaoMetodo] = useState("");
+  // Devolução no cartão: pagar na hora ou deixar em pagamento automático (cobrado em cada vencimento).
+  const [devolucaoPagarAgora, setDevolucaoPagarAgora] = useState(false);
 
   const atualizarStatus = async (novoStatus, extra = {}) => {
     setErro("");
@@ -122,18 +128,6 @@ export function DetalheEvento() {
   }, [criandoCronograma, token]);
   
 
-  useEffect(() => {
-    if (!evento || evento.status !== "EM_EXECUCAO") return;
-    const tarefas = evento.cronograma?.tarefas ?? [];
-    if (tarefas.length === 0) return;
-    if (!tarefas.every((t) => t.status === "CONCLUIDA")) return;
-    if (encerramentoAutomaticoRef.current) return;
-    encerramentoAutomaticoRef.current = true;
-    atualizarStatus("ENCERRADO").catch(() => {
-      encerramentoAutomaticoRef.current = false;
-    });
-  }, [evento]);
-
   if (erro && !evento) {
     return (
       <div className="max-w-3xl mx-auto p-8">
@@ -147,8 +141,8 @@ export function DetalheEvento() {
   const editavelPorStatus = canEditEvento(evento.status);
   // Itens só mudam livremente no rascunho (depois, por aditivo).
   const itensEditaveis = editavelPorStatus && evento.status === "RASCUNHO" && PODE_EDITAR_BASICO.includes(role);
-  // O cliente edita os dados do evento em qualquer fase; a organização, só no rascunho.
-  const editavelCamposBasicos = role === "CLIENTE" || itensEditaveis;
+  // O cliente e o administrador editam os dados do evento em qualquer fase; os itens, só no rascunho (depois, por aditivo).
+  const editavelCamposBasicos = PODE_EDITAR_BASICO.includes(role) || itensEditaveis;
   const podeGerarContrato = PODE_EDITAR_ORGANIZACAO.includes(role) && evento.status === "RASCUNHO";
   const editavelCamposOrganizacao =
     editavelCamposBasicos && PODE_EDITAR_ORGANIZACAO.includes(role);
@@ -170,7 +164,7 @@ export function DetalheEvento() {
   const podeSolicitarPagamento =
     editavelPorStatus &&
     fase === FASES.EXECUCAO &&
-    ["ADMINISTRADOR", "FORNECEDOR"].includes(role);
+    role === "ADMINISTRADOR";
   const clientePodePagar = editavelPorStatus && fase === FASES.EXECUCAO && role === "CLIENTE";
   const pagamentosEvento = evento.pagamentos ?? [];
   // As devoluções são pagas pela organização ao cliente e ficam fora do que o cliente pagou ou deve.
@@ -179,14 +173,14 @@ export function DetalheEvento() {
       .filter((p) => status.includes(p.status) && ehDevolucao(p) === devolucao)
       .reduce((acc, p) => acc + Number(p.valor), 0);
   const totalPago = somaDosPagamentos(["PAGO"]);
-  const totalEmAberto = somaDosPagamentos(["PENDENTE", "ATRASADO", "DEBITO_AUTOMATICO"]);
+  const totalEmAberto = somaDosPagamentos(["PENDENTE", "ATRASADO", "PAGAMENTO_AUTOMATICO"]);
   const totalDevolvido = somaDosPagamentos(["PAGO"], true);
   const devolucaoPendente = somaDosPagamentos(["PENDENTE", "ATRASADO"], true);
   const veValorTotal = ["ADMINISTRADOR", "CLIENTE"].includes(role);
-  const temDebitoAutomatico = pagamentosEvento.some((p) => p.status === "DEBITO_AUTOMATICO" && !ehDevolucao(p));
+  const temPagamentoAutomatico = pagamentosEvento.some((p) => p.status === "PAGAMENTO_AUTOMATICO" && !ehDevolucao(p));
   const gerenciaCartaoAdministrador = role === "ADMINISTRADOR" && pagamentosEvento.some(ehDevolucao);
   const podeInserirCartao = clientePodePagar;
-  const podeRemoverCartao = clientePodePagar && (Boolean(evento.cartao) || temDebitoAutomatico);
+  const podeRemoverCartao = clientePodePagar && (Boolean(evento.cartao) || temPagamentoAutomatico);
 
   const podeAssinarContrato =
     role === "CLIENTE" &&
@@ -198,26 +192,39 @@ export function DetalheEvento() {
     PODE_EDITAR_ORGANIZACAO.includes(role) && evento.status === "AGUARDANDO_APROVACAO";
   const contratoAssinadoDisponivel = Boolean(evento.contratoAssinadoUrl);
   const contratoParaVisualizar = contratoAssinadoDisponivel ? evento.contratoAssinadoUrl : evento.contratoUrl;
-  const podeCancelar = role === "CLIENTE" && !FASE_FINALIZADA.includes(evento.status);
+  const eventoAtivo = !FASE_FINALIZADA.includes(evento.status);
+  const cancelamentoPendente = eventoAtivo && Boolean(evento.cancelamentoSolicitadoEm);
+  // Só no rascunho o cliente cancela na hora; depois disso ele pede e a organização decide.
+  const podeCancelar = role === "CLIENTE" && eventoAtivo && CANCELAMENTO_DIRETO.includes(evento.status);
+  const podeSolicitarCancelamento =
+    role === "CLIENTE" && eventoAtivo && !CANCELAMENTO_DIRETO.includes(evento.status) && !cancelamentoPendente;
+  const podeResponderCancelamento = role === "ADMINISTRADOR" && cancelamentoPendente;
 
   const aditivos = evento.aditivos ?? [];
   const aditivoPendente = aditivos.find((a) => !a.confirmadoEm);
   // Enquanto o aditivo aguarda assinatura, o andamento do evento segue o status de antes dele.
   const statusBase =
     evento.status === "AGUARDANDO_ADITIVO" ? aditivoPendente?.statusAnterior ?? evento.status : evento.status;
+  // Depois da contratação, o cliente e o administrador incluem serviços por aditivo (o administrador só desfaz o que entrou no pendente).
   const modoAditivo =
-    role === "CLIENTE" &&
+    PODE_EDITAR_BASICO.includes(role) &&
     (ACEITAM_ADITIVO.includes(evento.status) ||
       (evento.status === "AGUARDANDO_ADITIVO" && Boolean(aditivoPendente) && !aditivoPendente.assinadoUrl));
   // Valor contratado: os serviços do evento, já com os aditivos confirmados (o pendente ainda não conta).
   const valorTotalEvento = (evento.itens ?? [])
     .filter((i) => !aditivoPendente || i.aditivoId !== aditivoPendente.id)
     .reduce((acc, i) => acc + Number(i.total), 0);
+  // Evento cancelado: nada mais é devido, então tudo o que o cliente pagou volta para ele.
+  const eventoCancelado = evento.status === "CANCELADO";
+  const valorContratado = eventoCancelado ? 0 : valorTotalEvento;
   // Pago a mais que ainda não virou uma linha de devolução (ex.: aditivos confirmados antes dela existir).
-  const valorADevolver = Number((totalPago - totalDevolvido - devolucaoPendente - valorTotalEvento).toFixed(2));
-  // Cliente já pagou todo o valor, mas ainda há parcelas em aberto ou valor pago a mais sem devolução.
+  const valorADevolver = Number((totalPago - totalDevolvido - devolucaoPendente - valorContratado).toFixed(2));
+  // Cliente já pagou todo o valor, mas ainda há parcelas em aberto ou valor pago a mais sem devolução;
+  // no evento cancelado, só quando há valor pago para devolver.
   const podeAcertarPagamentos =
-    role === "ADMINISTRADOR" && valorADevolver >= 0 && (totalEmAberto > 0 || valorADevolver > 0);
+    role === "ADMINISTRADOR" &&
+    valorADevolver >= 0 &&
+    (eventoCancelado ? valorADevolver > 0 : totalEmAberto > 0 || valorADevolver > 0);
   const veHistorico = role === "ADMINISTRADOR" || Number(decoded?.orgId) === 1;
 
   const atualizarCampo = (campo) => (e) =>
@@ -444,17 +451,71 @@ export function DetalheEvento() {
     );
   };
 
-  const acertarPagamentos = () => {
-    const devolucao = valorADevolver > 0 ? ` e criar a devolução de R$ ${valorADevolver.toFixed(2)} ao cliente` : "";
-    if (!window.confirm(`O cliente já pagou todo o valor do evento. Excluir as parcelas em aberto${devolucao}?`)) {
+  const parcelasDaDevolucao = Number(devolucaoParcelas);
+  const parcelasDaDevolucaoValidas =
+    Number.isInteger(parcelasDaDevolucao) && parcelasDaDevolucao >= 1 && parcelasDaDevolucao <= 60;
+
+  const acertarPagamentos = async () => {
+    const comDevolucao = valorADevolver > 0;
+    // Com valor a devolver, o administrador escolhe antes as parcelas e a forma de pagamento.
+    if (comDevolucao && !escolhendoDevolucao) {
+      setEscolhendoDevolucao(true);
       return;
     }
-    acaoAditivo(
-      () => apiFetch(`/aditivos/evento/${evento.id}/acertar-pagamentos`, { token, method: "POST" }),
-      valorADevolver > 0
-        ? "Parcelas em aberto excluídas e devolução ao cliente criada nos pagamentos."
-        : "Parcelas em aberto excluídas."
+    if (comDevolucao && !parcelasDaDevolucaoValidas) {
+      setErro("Informe um número inteiro de parcelas, de 1 a 60.");
+      return;
+    }
+    const noCartao = comDevolucao && devolucaoMetodo === "Cartão";
+    if (noCartao && !cartaoAdministrador) {
+      setErro("Salve o seu cartão para fazer a devolução no cartão.");
+      return;
+    }
+    const quandoNoCartao = devolucaoPagarAgora ? "pagando agora" : "em pagamento automático no vencimento";
+    const detalhes = comDevolucao
+      ? ` em ${parcelasDaDevolucao} parcela${parcelasDaDevolucao > 1 ? "s" : ""}${
+          devolucaoMetodo
+            ? ` (${nomeMetodoPagamento(devolucaoMetodo)}${noCartao ? `, cartão final ${cartaoAdministrador.final}, ${quandoNoCartao}` : ""})`
+            : ""
+        }`
+      : "";
+    const devolucao = comDevolucao ? ` e criar a devolução de R$ ${valorADevolver.toFixed(2)} ao cliente${detalhes}` : "";
+    const pergunta = eventoCancelado
+      ? `O evento foi cancelado. Excluir as parcelas em aberto${devolucao}?`
+      : `O cliente já pagou todo o valor do evento. Excluir as parcelas em aberto${devolucao}?`;
+    if (!window.confirm(pergunta)) {
+      return;
+    }
+    const jaExistentes = new Set(pagamentosEvento.map((p) => p.id));
+    await acaoAditivo(
+      async () => {
+        const pagamentos = await apiFetch(`/aditivos/evento/${evento.id}/acertar-pagamentos`, {
+          token,
+          method: "POST",
+          body: comDevolucao ? { parcelas: parcelasDaDevolucao, metodo: devolucaoMetodo || undefined } : undefined,
+        });
+        // No cartão, cada parcela da devolução já sai paga ou agendada no cartão salvo do administrador.
+        if (!noCartao) return;
+        for (const nova of (pagamentos ?? []).filter((p) => ehDevolucao(p) && !jaExistentes.has(p.id))) {
+          await apiFetch(`/pagamentos/${nova.id}/cartao-salvo`, {
+            token,
+            method: "PUT",
+            body: { pagarAgora: devolucaoPagarAgora },
+          });
+        }
+      },
+      !comDevolucao
+        ? "Parcelas em aberto excluídas."
+        : noCartao
+          ? devolucaoPagarAgora
+            ? "Parcelas em aberto excluídas e devolução ao cliente paga no seu cartão."
+            : "Parcelas em aberto excluídas e devolução ao cliente agendada no seu cartão (pagamento automático no vencimento)."
+          : "Parcelas em aberto excluídas e devolução ao cliente criada nos pagamentos."
     );
+    setEscolhendoDevolucao(false);
+    setDevolucaoParcelas("1");
+    setDevolucaoMetodo("");
+    setDevolucaoPagarAgora(false);
   };
 
   const aprovarCronograma = () =>
@@ -492,7 +553,7 @@ export function DetalheEvento() {
   const removerCartao = async () => {
     if (
       !window.confirm(
-        "Deseja remover o cartão de crédito? Todas as parcelas em débito automático voltarão para pendente e os dados do cartão serão apagados."
+        "Deseja remover o cartão de crédito? Todas as parcelas em pagamento automático voltarão para pendente e os dados do cartão serão apagados."
       )
     ) {
       return;
@@ -514,6 +575,44 @@ export function DetalheEvento() {
       return;
     }
     atualizarStatus("CANCELADO").then(() => setSucesso("Evento cancelado."));
+  };
+
+  const responderAoCancelamento = async (caminho, body, mensagem) => {
+    setErro("");
+    setSucesso("");
+    setTransicionando(true);
+    try {
+      const atualizado = await apiFetch(`/eventos/${id}/cancelamento${caminho}`, { token, method: "POST", body });
+      setEvento((prev) => ({ ...prev, ...atualizado }));
+      setSucesso(mensagem);
+    } catch (err) {
+      setErro(err.message || "Erro ao atualizar o pedido de cancelamento.");
+    } finally {
+      setTransicionando(false);
+    }
+  };
+
+  const solicitarCancelamento = () => {
+    const motivo = window.prompt(
+      "Explique por que quer cancelar o evento. A organização vai analisar o pedido, e o evento só é cancelado se ela aprovar."
+    );
+    if (motivo === null) return;
+    if (motivo.trim().length < 3) {
+      setErro("Informe o motivo do cancelamento.");
+      return;
+    }
+    responderAoCancelamento("", { motivo: motivo.trim() }, "Pedido de cancelamento enviado. Aguarde a resposta da organização.");
+  };
+
+  const aprovarCancelamento = () => {
+    if (!window.confirm("Aprovar o cancelamento? O evento será cancelado e essa ação não pode ser desfeita.")) return;
+    responderAoCancelamento("/aprovar", undefined, "Cancelamento aprovado. O evento foi cancelado.");
+  };
+
+  const recusarCancelamento = () => {
+    const motivo = window.prompt("Quer explicar a recusa para o cliente? (opcional)");
+    if (motivo === null) return;
+    responderAoCancelamento("/recusar", { motivo: motivo.trim() }, "Pedido recusado. O evento segue normalmente.");
   };
 
   return (
@@ -546,6 +645,38 @@ export function DetalheEvento() {
         {sucesso && (
           <div className="bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200">
             {sucesso}
+          </div>
+        )}
+        {cancelamentoPendente && (
+          <div className="bg-amber-50 text-amber-800 text-sm p-3 rounded-lg border border-amber-200 space-y-2">
+            <p>
+              {role === "CLIENTE" ? "Você pediu o cancelamento deste evento" : "O cliente pediu o cancelamento deste evento"} em{" "}
+              {evento.cancelamentoSolicitadoEm}.
+              {role === "CLIENTE" && " Ele só é cancelado se a organização aprovar."}
+            </p>
+            <p>
+              <span className="font-medium">Motivo:</span> {evento.cancelamentoMotivo}
+            </p>
+            {podeResponderCancelamento && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={transicionando}
+                  onClick={aprovarCancelamento}
+                  className="cursor-pointer h-8 px-3 text-sm text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50"
+                >
+                  Aprovar cancelamento
+                </button>
+                <button
+                  type="button"
+                  disabled={transicionando}
+                  onClick={recusarCancelamento}
+                  className="cursor-pointer h-8 px-3 text-sm text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-50"
+                >
+                  Recusar
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -916,6 +1047,14 @@ export function DetalheEvento() {
               >
                 Cancelar evento
               </button>
+            ) : podeSolicitarCancelamento ? (
+              <button className="inline-flex shrink-0 items-center justify-center border bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none h-8 gap-1.5 text-sm cursor-pointer text-red-600 border-red-200 bg-red-50 rounded-lg px-3 py-1.5 hover:bg-red-100 disabled:opacity-50"
+                type="button"
+                disabled={transicionando}
+                onClick={solicitarCancelamento}
+              >
+                Solicitar cancelamento
+              </button>
             ) : (
               <span />
             )}
@@ -1007,19 +1146,108 @@ export function DetalheEvento() {
             {valorADevolver > 0 && (
               <p className="mt-1 text-sm text-red-600">A devolver ao cliente: R$ {valorADevolver.toFixed(2)}</p>
             )}
+            {podeAcertarPagamentos && escolhendoDevolucao && valorADevolver > 0 && (
+              <div className="mt-3 flex flex-wrap items-end gap-3 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+                <div className="space-y-1">
+                  <label htmlFor="devolucao-metodo" className="text-xs font-medium text-slate-600">
+                    Forma de pagamento
+                  </label>
+                  <select
+                    id="devolucao-metodo"
+                    value={devolucaoMetodo}
+                    onChange={(e) => setDevolucaoMetodo(e.target.value)}
+                    disabled={transicionando}
+                    className="block rounded-lg border border-gray-300 bg-white p-2 text-sm"
+                  >
+                    <option value="">Escolher depois</option>
+                    {METODOS_DISPONIVEIS.map((m) => (
+                      <option key={m} value={m}>
+                        {nomeMetodoPagamento(m)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="devolucao-parcelas" className="text-xs font-medium text-slate-600">
+                    Parcelas
+                  </label>
+                  <input
+                    id="devolucao-parcelas"
+                    type="number"
+                    min="1"
+                    max="60"
+                    step="1"
+                    value={devolucaoParcelas}
+                    onChange={(e) => setDevolucaoParcelas(e.target.value)}
+                    disabled={transicionando}
+                    className="block w-20 rounded-lg border border-gray-300 bg-white p-2 text-sm"
+                  />
+                </div>
+                <p className="text-sm text-slate-600">
+                  {parcelasDaDevolucaoValidas
+                    ? `${parcelasDaDevolucao}x de R$ ${(valorADevolver / parcelasDaDevolucao).toFixed(2)}, uma por mês, a partir do fim deste mês`
+                    : "Informe de 1 a 60 parcelas"}
+                </p>
+                {devolucaoMetodo === "Cartão" && (
+                  <div className="w-full space-y-2">
+                    {cartaoAdministrador ? (
+                      <>
+                        <p className="text-sm text-blue-800">
+                          Seu cartão salvo: final {cartaoAdministrador.final} ({cartaoAdministrador.nome})
+                        </p>
+                        <EscolhaQuandoPagar
+                          pagarAgora={devolucaoPagarAgora}
+                          onChange={setDevolucaoPagarAgora}
+                          disabled={transicionando}
+                        />
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <p className="text-sm text-red-600">Você ainda não tem um cartão salvo para fazer a devolução.</p>
+                        <CartaoCreditoModal
+                          token={token}
+                          rota="/pagamentos/administrador/cartao"
+                          aviso="O cartão fica salvo na sua conta para pagar as devoluções aos clientes, na hora ou agendadas."
+                          label="Inserir seu cartão"
+                          className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg"
+                          onSalvo={(resposta) => setCartaoAdministrador(resposta?.cartao ?? null)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {podeAcertarPagamentos && (
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={acertarPagamentos}
-                  disabled={transicionando}
+                  disabled={transicionando || (escolhendoDevolucao && devolucaoMetodo === "Cartão" && !cartaoAdministrador)}
                   className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg disabled:opacity-50"
                 >
-                  {valorADevolver > 0 ? "Gerar devolução ao cliente" : "Excluir parcelas pendentes"}
+                  {valorADevolver > 0
+                    ? escolhendoDevolucao
+                      ? "Confirmar devolução"
+                      : "Gerar devolução ao cliente"
+                    : "Excluir parcelas pendentes"}
                 </button>
+                {escolhendoDevolucao && valorADevolver > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEscolhendoDevolucao(false)}
+                    disabled={transicionando}
+                    className="h-9 px-3 text-sm text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 cursor-pointer rounded-lg disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                )}
                 <p className="text-xs text-gray-500">
-                  O cliente já pagou todo o valor do evento: as parcelas em aberto serão excluídas
-                  {valorADevolver > 0 && " e o valor pago a mais vira a linha \"Devolução ao cliente\""}.
+                  {eventoCancelado
+                    ? "O evento foi cancelado: as parcelas em aberto serão excluídas e o valor já pago vira a linha \"Devolução ao cliente\"."
+                    : "O cliente já pagou todo o valor do evento: as parcelas em aberto serão excluídas"}
+                  {!eventoCancelado && valorADevolver > 0 && " e o valor pago a mais vira a linha \"Devolução ao cliente\""}
+                  {!eventoCancelado && "."}
                 </p>
               </div>
             )}

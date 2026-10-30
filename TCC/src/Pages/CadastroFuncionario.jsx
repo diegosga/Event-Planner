@@ -10,10 +10,13 @@ const url = "http://localhost:3000";
 
 const PAPEIS_SIMBOLICOS = ["FUNCIONARIO"];
 
+// Administradores só podem ser da organização principal (a dona do sistema).
+const ORGANIZACAO_ADMINISTRADORA_ID = 1;
+
 const CAMPO = "w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white";
 
 export function CadastroFuncionario() {
-  const { register, handleSubmit, watch, reset, formState: { errors } } = useForm();
+  const { register, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm();
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const [organizacoes, setOrganizacoes] = useState([]);
@@ -28,7 +31,17 @@ export function CadastroFuncionario() {
   const [edicao, setEdicao] = useState(false);
 
 const{token, role, loading} =useContext(AuthContext);
-  const simbolico = PAPEIS_SIMBOLICOS.includes(watch("papel"));
+  const papelEscolhido = watch("papel");
+  const simbolico = PAPEIS_SIMBOLICOS.includes(papelEscolhido);
+  const ehAdministrador = papelEscolhido === "ADMINISTRADOR";
+  const organizacoesDisponiveis = ehAdministrador
+    ? organizacoes.filter((o) => o.id === ORGANIZACAO_ADMINISTRADORA_ID)
+    : organizacoes;
+
+  // Ao escolher administrador, a organização só pode ser a principal.
+  useEffect(() => {
+    if (ehAdministrador && organizacoes.length > 0) setValue("orgId", String(ORGANIZACAO_ADMINISTRADORA_ID));
+  }, [ehAdministrador, organizacoes, setValue]);
 
   const buscarColaboradores = async () => {
     try {
@@ -333,10 +346,16 @@ const{token, role, loading} =useContext(AuthContext);
               <select
                 id="orgId"
                 className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white"
-                {...register("orgId", { required: "Organização é obrigatória" })}
+                {...register("orgId", {
+                  required: "Organização é obrigatória",
+                  validate: (valor) =>
+                    !ehAdministrador ||
+                    Number(valor) === ORGANIZACAO_ADMINISTRADORA_ID ||
+                    "Administrador só pode ser da organização principal",
+                })}
               >
                 <option value="">Selecione a organização</option>
-                {organizacoes.map((org) => (
+                {organizacoesDisponiveis.map((org) => (
                   <option key={org.id} value={org.id}>
                     {org.nome}
                   </option>

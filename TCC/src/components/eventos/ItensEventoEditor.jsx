@@ -44,10 +44,12 @@ export function ItensEventoEditor({
   const mostrarAcoes = editable || modoAditivo;
   const numeroDoAditivo = (aditivoId) => aditivos.find((a) => a.id === aditivoId)?.numero;
   const marcadoParaRemocao = (item) => Boolean(item.removidoNoAditivoId);
+  const doAditivoPendente = (item) => aditivoPendenteId !== null && item.aditivoId === aditivoPendenteId;
+  // O administrador só desfaz o que entrou no aditivo pendente; tirar um serviço já contratado é com o cliente.
   const podeRemover = (item) =>
     !ehAluguelDoEspaco(item) &&
     (editable ||
-      (modoAditivo && (item.aditivoId === aditivoPendenteId || !marcadoParaRemocao(item))));
+      (modoAditivo && (doAditivoPendente(item) || (role === "CLIENTE" && !marcadoParaRemocao(item)))));
   const alteracaoDe = (item) => alteracoesPendentes.find((a) => a.itemEventoId === item.id);
   const temPrecoNovo = (alteracao) => alteracao?.precoUnitarioNovo !== null && alteracao?.precoUnitarioNovo !== undefined;
 
@@ -68,7 +70,7 @@ export function ItensEventoEditor({
   };
 
   const podeDesfazerRemocao = (item) =>
-    modoAditivo && aditivoPendenteId !== null && item.removidoNoAditivoId === aditivoPendenteId;
+    modoAditivo && role === "CLIENTE" && aditivoPendenteId !== null && item.removidoNoAditivoId === aditivoPendenteId;
 
   useEffect(() => {
     if (!podeAdicionar) return;
@@ -396,7 +398,7 @@ export function ItensEventoEditor({
 
       {modoAditivo && (
         <p className="text-xs text-gray-500">
-          Incluir ou remover serviços gera um aditivo ao contrato, que precisa ser assinado e confirmado pela organização. Serviços obrigatórios não podem ser removidos.
+          Incluir ou remover serviços gera um aditivo ao contrato, que precisa ser assinado pelo cliente e confirmado pela organização. Serviços obrigatórios não podem ser removidos.
         </p>
       )}
       {podeAdicionar && (

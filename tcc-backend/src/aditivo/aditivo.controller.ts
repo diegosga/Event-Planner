@@ -30,10 +30,11 @@ export class AditivoController {
         return this.aditivoService.removerAssinatura(Number(id));
     }
 
-    // Exclui as parcelas em aberto e cria a devolução quando o cliente já pagou todo o valor do evento.
+    // Exclui as parcelas em aberto e cria a devolução quando o cliente já pagou todo o valor do evento
+  // (corpo opcional: { parcelas, metodo } para dividir a devolução e já definir a forma de pagamento).
     @Post('evento/:eventoId/acertar-pagamentos')
-    async acertarPagamentos(@Param('eventoId') eventoId: number) {
-        return this.aditivoService.acertarPagamentos(Number(eventoId));
+    async acertarPagamentos(@Param('eventoId') eventoId: number, @Body() dados?: { parcelas?: unknown; metodo?: unknown }) {
+        return this.aditivoService.acertarPagamentos(Number(eventoId), dados);
     }
 
     @Post(':id/confirmar')

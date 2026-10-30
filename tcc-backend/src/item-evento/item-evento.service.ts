@@ -160,6 +160,13 @@ export class ItemEventoService {
         }
     }
 
+    // Incluir um serviço depois da contratação é com o cliente ou com a organização (o aditivo vale só com a assinatura do cliente).
+    private exigirClienteOuAdministradorNoAditivo() {
+        if (!['CLIENTE', 'ADMINISTRADOR'].includes(this.casl.usuario.papel)) {
+            throw new BadRequestException('Depois da contratação, só o cliente ou a organização podem incluir serviços, por meio de um aditivo ao contrato.');
+        }
+    }
+
     private historicoAditivo(tx: Prisma.TransactionClient, eventoId: number, observacao: string, agora: string) {
         return tx.historicoEvento.create({
             data: {
@@ -187,7 +194,7 @@ export class ItemEventoService {
 
     // Depois da contratação, o item entra no aditivo pendente (o primeiro item cria o aditivo).
     private async adicionarPorAditivo(evento: Evento, data: CreateItemEventoDto & { total: number }, agora: string) {
-        this.exigirClienteNoAditivo();
+        this.exigirClienteOuAdministradorNoAditivo();
         const pendente = await aditivoPendente(this.prisma, evento.id);
         if (pendente?.assinadoUrl) throw new BadRequestException(MSG_ADITIVO_ASSINADO);
 
@@ -210,8 +217,9 @@ export class ItemEventoService {
     // Itens do aditivo pendente saem na hora. Os já contratados (do contrato original ou de aditivos confirmados)
     // só saem por um aditivo, quando a assinatura dele for confirmada.
     private async removerPorAditivo(item: ItemEvento, statusEvento: StatusEvento) {
-        this.exigirClienteNoAditivo();
         const pendente = await aditivoPendente(this.prisma, item.eventoId);
+        // A organização só desfaz o que entrou no aditivo pendente; tirar um serviço já contratado é com o cliente.
+        if (!pendente || item.aditivoId !== pendente.id) this.exigirClienteNoAditivo();
         if (pendente?.assinadoUrl) throw new BadRequestException(MSG_ADITIVO_ASSINADO);
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const nomeItem = item.nome ?? item.descricao;

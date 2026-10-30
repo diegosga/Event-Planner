@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { DocumentoService } from './documento.service';
 import { CreateDocumentoDto } from './dto/documento.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
@@ -11,6 +12,16 @@ export class DocumentoController {
     @Post()
     async create(@Body() data: CreateDocumentoDto) {
         return this.documentoService.create(data);
+    }
+
+    // Arquivo enviado pelo navegador (campos: bucket, pasta e o arquivo); devolve o link para guardar no documento.
+    @Post('arquivo')
+    @UseInterceptors(FileInterceptor('arquivo', { limits: { fileSize: 10 * 1024 * 1024 } }))
+    async enviarArquivo(
+        @Body() dados: { bucket?: string; pasta?: string },
+        @UploadedFile() arquivo?: Express.Multer.File,
+    ) {
+        return this.documentoService.enviarArquivo(dados?.bucket, dados?.pasta, arquivo);
     }
 
     @Get()

@@ -78,12 +78,10 @@ const permissoesMap:Record<PapelUsuario, DefinePermissions>={
     can('update',"Pagamento")
   },
 
+  // O fornecedor só tem serviços e estoque; que sejam só da organização dele é checado nos services.
   FORNECEDOR(user, { can,cannot }) {
-    can('read', 'Organizacao');
     can('manage', 'Servico');
     can('manage', 'ItemEstoque');
-    can('read', 'ItemEvento');
-    
   },
 
   FUNCIONARIO() {},

@@ -36,7 +36,7 @@ enum StatusPagamento {
   PAGO
   ATRASADO
   CANCELADO
-  DEBITO_AUTOMATICO
+  PAGAMENTO_AUTOMATICO
 }
 
 enum Visibilidade {
@@ -232,7 +232,11 @@ model ItemEstoque {
 
 model MovimentacaoEstoque {
   id            Int                     @id @default(autoincrement())
-  itemEstoqueId Int
+  // Fica nulo quando o item é removido do estoque; a movimentação continua no histórico.
+  itemEstoqueId Int?
+  // Nome e unidade do item no momento da movimentação, para o histórico continuar legível após a remoção.
+  nomeItem      String
+  unidadeItem   String
   organizacaoId Int
   tipo          TipoMovimentacaoEstoque
   quantidade    Int
@@ -240,7 +244,7 @@ model MovimentacaoEstoque {
   observacao    String?
   criadoEm      String
 
-  itemEstoque ItemEstoque @relation(fields: [itemEstoqueId], references: [id], onDelete: Cascade)
+  itemEstoque ItemEstoque? @relation(fields: [itemEstoqueId], references: [id], onDelete: SetNull)
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
   usuario     Usuario?    @relation("UsuarioDaMovimentacao", fields: [usuarioId], references: [id])
 

@@ -89,7 +89,7 @@ const NOMES_STATUS_PAGAMENTO: Record<StatusPagamento, string> = {
     PAGO: 'Pago',
     ATRASADO: 'Atrasado',
     CANCELADO: 'Cancelado',
-    DEBITO_AUTOMATICO: 'Pagamento automático',
+    PAGAMENTO_AUTOMATICO: 'Pagamento automático',
 };
 
 @Injectable()
@@ -125,13 +125,13 @@ export class PagamentoService {
     private async comCartaoDoEvento(data: CreatePagamentoDto) {
         if (data.status && data.status !== 'PENDENTE') return data;
         const comCartao = await this.prisma.pagamento.findFirst({
-            where: { eventoId: data.eventoId, status: 'DEBITO_AUTOMATICO', ...SEM_DEVOLUCAO },
+            where: { eventoId: data.eventoId, status: 'PAGAMENTO_AUTOMATICO', ...SEM_DEVOLUCAO },
             select: { dadosDoCartao: true },
         });
         if (!comCartao?.dadosDoCartao) return data;
         return {
             ...data,
-            status: StatusPagamento.DEBITO_AUTOMATICO,
+            status: StatusPagamento.PAGAMENTO_AUTOMATICO,
             metodo: 'Cartão',
             dadosDoCartao: comCartao.dadosDoCartao as Prisma.InputJsonValue,
         };
@@ -289,16 +289,16 @@ export class PagamentoService {
 
     async removerCartao(eventoId: number) {
         const evento = await this.validarEventoDoCartao(eventoId);
-        const emDebito = await this.prisma.pagamento.findMany({
-            where: { eventoId, status: 'DEBITO_AUTOMATICO', ...SEM_DEVOLUCAO },
+        const agendados = await this.prisma.pagamento.findMany({
+            where: { eventoId, status: 'PAGAMENTO_AUTOMATICO', ...SEM_DEVOLUCAO },
         });
         await this.prisma.$transaction([
             this.prisma.pagamento.updateMany({
-                where: { id: { in: emDebito.map((p) => p.id) } },
+                where: { id: { in: agendados.map((p) => p.id) } },
                 data: { status: 'PENDENTE', metodo: null, dadosDoCartao: Prisma.DbNull },
             }),
             this.prisma.evento.update({ where: { id: eventoId }, data: { cartaoSalvo: Prisma.DbNull } }),
-            ...emDebito.map((p) => this.historicoStatusPagamento(p, evento.status, p.status, 'PENDENTE')),
+            ...agendados.map((p) => this.historicoStatusPagamento(p, evento.status, p.status, 'PENDENTE')),
         ]);
         return this.findByEvento(eventoId);
     }
@@ -318,7 +318,7 @@ export class PagamentoService {
     // Devoluções agendadas no cartão do administrador (identificadas pelo próprio cartão gravado nelas).
     private devolucoesAgendadasNoCartao(cartao: Prisma.InputJsonValue) {
         return this.prisma.pagamento.findMany({
-            where: { descricao: DESCRICAO_DEVOLUCAO, status: 'DEBITO_AUTOMATICO', dadosDoCartao: { equals: cartao } },
+            where: { descricao: DESCRICAO_DEVOLUCAO, status: 'PAGAMENTO_AUTOMATICO', dadosDoCartao: { equals: cartao } },
             include: { evento: { select: { status: true } } },
         });
     }
@@ -386,7 +386,7 @@ export class PagamentoService {
             ? 'PAGO'
             : pagamento.status === 'ATRASADO'
               ? 'ATRASADO'
-              : 'DEBITO_AUTOMATICO';
+              : 'PAGAMENTO_AUTOMATICO';
         const [atualizado] = await this.prisma.$transaction([
             this.prisma.pagamento.update({
                 where: { id },

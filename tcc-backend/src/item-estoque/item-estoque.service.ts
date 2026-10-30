@@ -4,6 +4,7 @@ import { CreateItemEstoqueDto } from './dto/item-estoque.dto';
 import dayjs from 'dayjs';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
+import { exigirOrganizacaoDoFornecedor, filtroDaOrganizacaoDoFornecedor } from 'src/common/organizacao-do-fornecedor';
 
 @Injectable()
 export class ItemEstoqueService {
@@ -24,6 +25,7 @@ export class ItemEstoqueService {
         if(!perm.can("create","ItemEstoque")){
                 throw new UnauthorizedException("Processo não autorizado")
             }
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, data.organizacaoId);
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const item = await this.prisma.itemEstoque.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
 
@@ -31,6 +33,8 @@ export class ItemEstoqueService {
             await this.prisma.movimentacaoEstoque.create({
                 data: {
                     itemEstoqueId: item.id,
+                    nomeItem: item.nome,
+                    unidadeItem: item.unidade,
                     organizacaoId: item.organizacaoId,
                     tipo: 'ENTRADA',
                     quantidade: item.quantidadeTotal,
@@ -49,7 +53,7 @@ export class ItemEstoqueService {
         if(!perm.can("read","ItemEstoque")){
             throw new UnauthorizedException("Processo não autorizado")
             }
-        return this.prisma.itemEstoque.findMany();
+        return this.prisma.itemEstoque.findMany({ where: filtroDaOrganizacaoDoFornecedor(this.casl.usuario) });
     }
 
     async findOne(id: number) {
@@ -57,7 +61,9 @@ export class ItemEstoqueService {
                 if(!perm.can("read","ItemEstoque")){
                     throw new UnauthorizedException("Processo não autorizado")
                 }
-        return this.prisma.itemEstoque.findUnique({ where: { id } });
+        const item = await this.prisma.itemEstoque.findUnique({ where: { id } });
+        if (item) exigirOrganizacaoDoFornecedor(this.casl.usuario, item.organizacaoId);
+        return item;
     }
 
     async findByOrganizacao(organizacaoId: number) {
@@ -65,6 +71,7 @@ export class ItemEstoqueService {
                 if(!perm.can("read","ItemEstoque")){
                     throw new UnauthorizedException("Processo não autorizado")
                 }
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, organizacaoId);
         return this.prisma.itemEstoque.findMany({ where: { organizacaoId } });
     }
 
@@ -73,6 +80,7 @@ export class ItemEstoqueService {
                 if(!perm.can("read","ItemEstoque")){
                     throw new UnauthorizedException("Processo não autorizado")
                 }
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, organizacaoId);
         return this.prisma.movimentacaoEstoque.findMany({
             where: { organizacaoId },
             include: {
@@ -92,6 +100,8 @@ export class ItemEstoqueService {
         if (!itemAtual) {
             throw new BadRequestException('Item não encontrado');
         }
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, itemAtual.organizacaoId);
+        if (data.organizacaoId !== undefined) exigirOrganizacaoDoFornecedor(this.casl.usuario, data.organizacaoId);
 
         const item = await this.prisma.itemEstoque.update({ where: { id }, data });
 
@@ -100,6 +110,8 @@ export class ItemEstoqueService {
             await this.prisma.movimentacaoEstoque.create({
                 data: {
                     itemEstoqueId: item.id,
+                    nomeItem: item.nome,
+                    unidadeItem: item.unidade,
                     organizacaoId: item.organizacaoId,
                     tipo: delta > 0 ? 'ENTRADA' : 'SAIDA',
                     quantidade: Math.abs(delta),
@@ -120,6 +132,7 @@ export class ItemEstoqueService {
                 }
         const item = await this.prisma.itemEstoque.findUnique({ where: { id } });
         if (!item) throw new Error('Item não encontrado no banco');
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, item.organizacaoId);
 
         if (item.fotoUrl) {
             const urlParts = item.fotoUrl.split('/storage/v1/object/public/');
@@ -139,7 +152,24 @@ export class ItemEstoqueService {
             }  
         } 
 
-        const itemDeletado = await this.prisma.itemEstoque.delete({ where: { id } });
+        // A remoção entra no histórico como saída de toda a quantidade; ao apagar o item,
+        // as movimentações dele ficam sem o vínculo, mas com o nome e a unidade guardados.
+        const [, itemDeletado] = await this.prisma.$transaction([
+            this.prisma.movimentacaoEstoque.create({
+                data: {
+                    itemEstoqueId: item.id,
+                    nomeItem: item.nome,
+                    unidadeItem: item.unidade,
+                    organizacaoId: item.organizacaoId,
+                    tipo: 'SAIDA',
+                    quantidade: item.quantidadeTotal,
+                    usuarioId: this.casl.usuario?.id,
+                    observacao: 'Item removido do estoque',
+                    criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
+                },
+            }),
+            this.prisma.itemEstoque.delete({ where: { id } }),
+        ]);
         return {
             sucesso: true,
             itemDeletado,

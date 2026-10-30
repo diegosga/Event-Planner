@@ -98,6 +98,7 @@ missing = set(tables) - set(color_of)
 assert not missing, f"Modelos sem domínio definido: {missing}"
 EDGE_COLOR = {"Usuario": "#2b6cb0", "Evento": "#2f855a", "Organizacao": "#c05621"}
 EDGE_DEFAULT = "#555555"
+HIGHLIGHT = "#fff1b8"
 
 FONT_DIR = "/usr/share/fonts/liberation-sans-fonts/"
 SS = 6          # px por unidade ao desenhar (supersampling)
@@ -126,8 +127,8 @@ def text_w(s, size, bold=False, italic=False):
     return font(size, bold, italic).getlength(s) / SS
 
 
-def table_cols(name):
-    rows = tables[name][1]
+def table_cols(name, rows=None):
+    rows = rows or tables[name][1]
     kw = max(text_w(k, 10, True) for k, _, _ in rows) + 14
     nw = max(text_w(n, FONT_U, True) for _, n, _ in rows) + 16
     tw = max(text_w(t, FONT_U - 1) for _, _, t in rows) + 14
@@ -137,18 +138,25 @@ def table_cols(name):
 
 
 class Box:
-    """Tabela numa figura. kind: full (todas as colunas) | stub (só o id) | name (só o nome)."""
+    """Tabela numa figura. kind: full (todas as colunas) | partial (colunas escolhidas) |
+    stub (só o id) | name (só o nome). highlight: colunas com fundo destacado."""
 
-    def __init__(self, name, kind, x, y):
+    def __init__(self, name, kind, x, y, fields=None, highlight=()):
         self.name, self.kind, self.x, self.y = name, kind, x, y
+        self.highlight = set(highlight)
         if kind == "name":
             self.w, self.rows, self.hh = text_w(name, 15, True) + 18, [], 46
         else:
-            self.rows = tables[name][1] if kind == "full" else tables[name][1][:1]
-            self.cols = table_cols(name)
-            self.w = sum(self.cols) if kind == "full" else max(text_w(name, 13, True) + 24, 170)
+            self.rows = (tables[name][1] if kind == "full" else
+                         [r for r in tables[name][1] if r[1] in fields] if kind == "partial" else
+                         tables[name][1][:1])
+            if kind == "stub":
+                self.w = max(text_w(name, 13, True) + 24, 170)
+            else:
+                self.cols = table_cols(name, self.rows)
+                self.w = sum(self.cols)
             self.hh = HEAD_H
-        self.h = self.hh + ROW_H * len(self.rows) + (ROW_H * 0.8 if kind == "stub" else 0)
+        self.h = self.hh + ROW_H * len(self.rows) + (ROW_H * 0.8 if kind in ("stub", "partial") else 0)
 
     def anchor_y(self, field):
         if field == M2M:
@@ -160,13 +168,13 @@ class Box:
 
 
 def layout_columns(columns, col_gap=COL_GAP, gap=V_GAP):
-    """columns: lista de colunas; cada item é (nome, kind, espaço_extra_acima)."""
+    """columns: lista de colunas; cada item é (nome, kind, espaço_extra_acima[, opções do Box])."""
     boxes, x = {}, 0
     for col in columns:
         y, col_boxes = 0, []
-        for name, kind, extra in col:
+        for name, kind, extra, *opts in col:
             y += extra
-            b = Box(name, kind, x, y)
+            b = Box(name, kind, x, y, **(opts[0] if opts else {}))
             boxes[name] = b
             col_boxes.append(b)
             y += b.h + gap
@@ -208,7 +216,7 @@ def route(boxes, e, loop_side, cols):
 def build_edges(boxes, loop_side):
     cols = figure_columns(boxes)
     def shown(n):
-        return boxes[n].kind in ("full", "name")
+        return boxes[n].kind in ("full", "partial", "name")
 
     # FK: só quando a tabela filha está completa; N:N: quando pelo menos um dos lados está completo
     edges = [dict(r) for r in rels
@@ -285,21 +293,23 @@ def draw_box(c, b):
     c.text(b.x + b.w / 2, b.y + 15, b.name, 13, bold=True, anchor="mm")
     c.text(b.x + b.w / 2, b.y + 32, f"({tables[b.name][0]})", 10, color="#444444", anchor="mm")
     c.line([(b.x, b.y + b.hh), (b.x + b.w, b.y + b.hh)], stroke, 1.2)
-    kw, nw, _ = b.cols if b.kind == "full" else (36, b.w - 36, 0)
+    kw, nw, _ = b.cols if b.kind != "stub" else (36, b.w - 36, 0)
     for i, (key, fname, ftype) in enumerate(b.rows):
         ry = b.y + b.hh + i * ROW_H + ROW_H / 2
+        if fname in b.highlight:
+            c.rect(b.x + 1, ry - ROW_H / 2 + 1, b.w - 2, ROW_H - 2, fill=HIGHLIGHT)
         is_pk = key.startswith("PK")
         c.text(b.x + 7, ry, key, 10, bold=True)
         c.text(b.x + kw + 4, ry, fname, FONT_U, bold=is_pk, italic=("FK" in key and not is_pk))
         if is_pk:
             c.line([(b.x + kw + 4, ry + 7), (b.x + kw + 4 + text_w(fname, FONT_U, True), ry + 7)], "#000000", 0.8)
-        if b.kind == "full":
+        if b.kind != "stub":
             c.text(b.x + kw + nw, ry, ftype, FONT_U - 1, color="#555555")
             last_pk = is_pk and (i + 1 == len(b.rows) or not b.rows[i + 1][0].startswith("PK"))
             if last_pk:
                 yl = b.y + b.hh + (i + 1) * ROW_H
                 c.line([(b.x, yl), (b.x + b.w, yl)], "#999999", 0.8)
-    if b.kind == "stub":
+    if b.kind in ("stub", "partial"):
         c.text(b.x + b.w / 2, b.y + b.h - ROW_H * 0.45, "· · ·", FONT_U, color="#777777", anchor="mm")
     c.rect(b.x, b.y, b.w, b.h, outline=stroke)
 
@@ -411,6 +421,39 @@ fig("08-catalogo-e-estoque.png", [
 ])
 
 
+
+# ---- figuras de fluxo: colunas envolvidas destacadas, com legenda no rodapé ----
+def figura_destaque(nome, columns, texto_legenda):
+    boxes = layout_columns(columns)
+
+    def legenda(arg):
+        if arg is None:
+            return 400, 26
+        c, x0, y0 = arg
+        c.rect(x0, y0, 30, 16, fill=HIGHLIGHT, outline="#c9b458", width=1)
+        c.text(x0 + 38, y0 + 8, texto_legenda, 11)
+
+    render(nome, boxes, left_if_first(boxes), *PORTRAIT, extra=legenda)
+
+
+figura_destaque("11-contratos-aditivos-e-documentos.png", [
+    [("Evento", "partial", 0, {
+        "fields": ["id", "clienteId", "status", "contratoUrl", "contratoAssinadoUrl", "contratoAceitoEm"],
+        "highlight": ["status", "contratoUrl", "contratoAssinadoUrl", "contratoAceitoEm"]}),
+     ("Aditivo", F, 30, {"highlight": ["statusAnterior", "url", "assinadoUrl", "assinadoEm", "confirmadoEm"]}),
+     ("Documento", F, 30, {"highlight": ["tipo", "url", "visibilidade"]})],
+    [("Usuario", S, 330), ("Tarefa", S, 380)],
+], "colunas usadas no fluxo de contratos e aditivos")
+
+figura_destaque("12-pagamentos-e-documentos.png", [
+    [("Pagamento", F, 0, {"highlight": ["registradoPorId", "status", "metodo", "dataPagamento",
+                                        "comprovanteUrl", "dadosDoCartao"]}),
+     ("Documento", "partial", 40, {
+         "fields": ["id", "eventoId", "enviadoPorId", "nomeArquivo", "tipo", "url", "visibilidade", "criadoEm"],
+         "highlight": ["enviadoPorId", "nomeArquivo", "tipo", "url", "visibilidade"]})],
+    [("Evento", S, 300), ("Usuario", S, 100)],
+], "colunas envolvidas no pagamento das parcelas e no registro dos comprovantes")
+
 # ---- visão geral (só nomes) ----
 def overview():
     layout = [
@@ -429,7 +472,7 @@ def overview():
 
     def legend(arg):
         if arg is None:
-            return 1100, 120
+            return 1100, 154
         c, x0, y0 = arg
         y, xx = y0 + 8, x0
         for dom, (f, s, _) in DOMAINS.items():
@@ -452,6 +495,12 @@ def overview():
         draw_marker(c, (xx, y), 1, "many0", "#333333")
         draw_marker(c, (xx + 60, y), -1, "many0", "#333333")
         c.text(xx + 68, y, "muitos-para-muitos (N:N)", 14)
+        y, xx = y + 34, x0
+        for chave, t in (("PK", "chave primária"), ("FK", "chave estrangeira"), ("UQ", "único")):
+            c.text(xx, y, chave, 14, bold=True)
+            t = f"= {t}"
+            c.text(xx + text_w(chave, 14, bold=True) + 6, y, t, 14)
+            xx += text_w(chave, 14, bold=True) + 6 + text_w(t, 14) + 30
 
     render("01-visao-geral.png", boxes, lambda b: "right", *LANDSCAPE, labels=False, extra=legend)
 

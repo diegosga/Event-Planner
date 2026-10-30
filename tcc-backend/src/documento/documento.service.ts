@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateDocumentoDto } from './dto/documento.dto';
@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { registroHistorico } from 'src/common/historico';
 import { TIPO_DOCUMENTO_ADITIVO, TIPO_DOCUMENTO_ADITIVO_ASSINADO } from 'src/common/aditivo';
+import { enviarArquivo } from 'src/common/documentos-storage';
 
 const statusProibidos = ['RASCUNHO',
   'AGUARDANDO_APROVACAO',
@@ -22,6 +23,16 @@ const assinadoNExclui=['CONTRATADO',
 @Injectable()
 export class DocumentoService {
     constructor(private prisma: PrismaService, private casl: CaslAbilityService) {}
+
+    // Comprovantes e documentos assinados sobem pelo backend: o Storage recusa o envio direto do administrador.
+    async enviarArquivo(bucket: unknown, pasta: unknown, arquivo?: { buffer: Buffer; mimetype: string }) {
+        if (!['ADMINISTRADOR', 'CLIENTE'].includes(this.casl.usuario.papel)) {
+            throw new UnauthorizedException('Processo não autorizado');
+        }
+        if (!arquivo) throw new BadRequestException('Envie um arquivo.');
+        const url = await enviarArquivo(String(bucket ?? ''), String(pasta ?? ''), arquivo);
+        return { url };
+    }
 
     private async historicoArquivoTarefa(tarefaId: number | null | undefined, acao: string) {
         if (!tarefaId) return [];

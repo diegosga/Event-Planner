@@ -29,7 +29,7 @@ function parseVencimento(vencimento: string | null) {
 // Roda antes das leituras de pagamentos, como a finalização automática dos eventos.
 export async function quitarPagamentosAutomaticos(prisma: PrismaService, where: Prisma.PagamentoWhereInput = {}) {
     const agendados = await prisma.pagamento.findMany({
-        where: { ...where, status: 'DEBITO_AUTOMATICO' },
+        where: { ...where, status: 'PAGAMENTO_AUTOMATICO' },
         include: { evento: { select: { status: true, clienteId: true } } },
     });
     const hoje = dayjs().startOf('day');

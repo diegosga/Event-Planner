@@ -29,7 +29,7 @@ export function dividirEmParcelas(total: number, quantidade: number) {
 export const STATUS_PAGAMENTO_EM_ABERTO: StatusPagamento[] = [
     StatusPagamento.PENDENTE,
     StatusPagamento.ATRASADO,
-    StatusPagamento.DEBITO_AUTOMATICO,
+    StatusPagamento.PAGAMENTO_AUTOMATICO,
 ];
 
 // Desconta a redução das parcelas em aberto, proporcionalmente ao valor de cada uma;
@@ -44,9 +44,9 @@ export function descontarDasParcelas(valores: number[], reducao: number) {
     return novos;
 }
 
-// Como nas parcelas iniciais do evento: vencem no último dia de cada mês, a partir do mês seguinte.
+// Como nas parcelas iniciais do evento: a 1ª vence no último dia do mês atual e as demais, no último dia dos meses seguintes.
 export function vencimentoDaParcela(numero: number) {
-    return dayjs().add(numero, 'month').endOf('month').format('DD/MM/YYYY');
+    return dayjs().add(numero - 1, 'month').endOf('month').format('DD/MM/YYYY');
 }
 
 // Total do item para um preço unitário: por pessoa multiplica pelos convidados; os demais, pela quantidade.

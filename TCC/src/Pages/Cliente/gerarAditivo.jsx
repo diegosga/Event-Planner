@@ -12,14 +12,14 @@ function dividirEmParcelas(total, quantidade) {
 
 function condicoesDePagamento(valorAditivo, quantidade) {
   if (quantidade <= 1) {
-    return `uma parcela única de <strong>${valorMonetario(valorAditivo)}</strong>, com vencimento no último dia do mês seguinte à confirmação deste aditivo`;
+    return `uma parcela única de <strong>${valorMonetario(valorAditivo)}</strong>, com vencimento no último dia do mês da confirmação deste aditivo`;
   }
   const { valorParcela, valorUltima } = dividirEmParcelas(valorAditivo, quantidade);
   const valores =
     valorParcela === valorUltima
       ? `de <strong>${valorMonetario(valorParcela)}</strong>`
       : `de <strong>${valorMonetario(valorParcela)}</strong>, sendo a última de <strong>${valorMonetario(valorUltima)}</strong>`;
-  return `${quantidade} parcelas mensais ${valores}, totalizando <strong>${valorMonetario(valorAditivo)}</strong>, com vencimento no último dia de cada mês, a partir do mês seguinte à confirmação deste aditivo`;
+  return `${quantidade} parcelas mensais ${valores}, totalizando <strong>${valorMonetario(valorAditivo)}</strong>, com vencimento no último dia de cada mês, a partir do mês da confirmação deste aditivo`;
 }
 
 // Mesma conta do backend: por pessoa multiplica pelos convidados; os demais, pela quantidade.

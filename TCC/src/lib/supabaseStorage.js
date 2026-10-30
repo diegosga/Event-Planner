@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { API_URL, lerMensagemErro } from "./api.js";
 
 export function criarClienteStorage(token) {
   return createClient(
@@ -52,28 +53,22 @@ export async function abrirArquivoComoBlob(url) {
   }
 }
 
+// O envio passa pelo backend (que usa a chave de serviço): o Storage recusa o envio direto do administrador
+// no bucket do contrato. Devolve o link assinado do arquivo (30 dias).
 export async function uploadArquivoPublico({ token, bucket, pasta, arquivo }) {
-  const client = criarClienteStorage(token);
-  let tipo;
-  let extensao;
   let file = arquivo;
-  if(arquivo.type===undefined){
-  tipo =detectarTipoDoTexto(arquivo).tipo;
-  extensao = detectarTipoDoTexto(arquivo).extensao;
-  file = new Blob([arquivo], {type : tipo});
-  console.log(arquivo.type);
-}
-  const nomeArquivo = `${pasta}/${Date.now()}.${extensao}`;
-  const { error } = await client.storage.from(bucket).upload(nomeArquivo, file, {
-    contentType: tipo|| undefined,
-    cacheControl: '3600',
-    upsert: true,
+  if (arquivo.type === undefined) {
+    file = new Blob([arquivo], { type: detectarTipoDoTexto(arquivo)?.tipo });
+  }
+  const form = new FormData();
+  form.append("bucket", bucket);
+  form.append("pasta", pasta);
+  form.append("arquivo", file, arquivo.name ?? "arquivo");
+  const resposta = await fetch(`${API_URL}/documentos/arquivo`, {
+    method: "POST",
+    headers: token ? { Authorization: token } : undefined,
+    body: form,
   });
-  console.log(nomeArquivo);
-  if (error) throw new Error(`Falha no upload: ${error.message}`);
-  const { data } = await client.storage.from(bucket).createSignedUrl(nomeArquivo,30 * 24 * 60 * 60,{
-    download:false
-  });
-  return data.signedUrl;
+  if (!resposta.ok) throw new Error(await lerMensagemErro(resposta, "Falha no upload"));
+  return (await resposta.json()).url;
 }
-

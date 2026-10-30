@@ -6,6 +6,7 @@ import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { WhatsappService } from 'src/whatsapp/whatsapp.service';
 import { normalizarOpcoes } from 'src/common/opcoes';
+import { exigirOrganizacaoDoFornecedor, filtroDaOrganizacaoDoFornecedor } from 'src/common/organizacao-do-fornecedor';
 
 const LINK_ENCOMENDAR = 'localhost:5173/encomendar-evento';
 
@@ -51,6 +52,13 @@ export class ServService {
         return itemEstoque ? { ...dado, unidade: itemEstoque.unidade } : dado;
     }
 
+    // O fornecedor só liga o serviço a itens de estoque da própria organização.
+    private async exigirEstoqueDoFornecedor(itemEstoqueId?: number | null) {
+        if (!itemEstoqueId || this.casl.usuario.papel !== 'FORNECEDOR') return;
+        const item = await this.prisma.itemEstoque.findUnique({ where: { id: itemEstoqueId }, select: { organizacaoId: true } });
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, item?.organizacaoId);
+    }
+
     private async avisarNovidade(montarMensagem: (nome: string) => string) {
         try {
             const usuarios = await this.prisma.usuario.findMany({
@@ -91,6 +99,8 @@ export class ServService {
     async create(data: CreateServicoDto) {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, data.organizacaoId);
+        await this.exigirEstoqueDoFornecedor(data.itemEstoqueId);
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const { itemEstoqueId, ...resto } = normalizarQuantidade(await this.comUnidadeDoEstoque(data));
         const serv = await this.prisma.servico.create({
@@ -108,6 +118,10 @@ export class ServService {
     async createMany(data: CreateServicoDto[]) {
         const perm = this.casl.ability;
         if(!perm.can("create","Servico"))throw new UnauthorizedException("Processo não autorizado");
+        for (const d of data) {
+            exigirOrganizacaoDoFornecedor(this.casl.usuario, d.organizacaoId);
+            await this.exigirEstoqueDoFornecedor(d.itemEstoqueId);
+        }
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const dados = await Promise.all(data.map((d) => this.comUnidadeDoEstoque(d)));
         const servicos = await this.prisma.$transaction(
@@ -135,7 +149,8 @@ export class ServService {
         const perm = this.casl.ability;
         if(!perm.can("read","Servico"))throw new UnauthorizedException("Processo não autorizado");
         const servicos = await this.prisma.servico.findMany(
-      {include: {
+      {where: filtroDaOrganizacaoDoFornecedor(this.casl.usuario),
+        include: {
             organizacao:true,
             itemEstoque: { select: { id: true, unidade: true } },
             }
@@ -151,6 +166,7 @@ export class ServService {
             where: { id },
             include: { itemEstoque: { select: { id: true, unidade: true } } },
         });
+        if (servico) exigirOrganizacaoDoFornecedor(this.casl.usuario, servico.organizacaoId);
         return servico ? this.comFlagDeEstoque(servico) : servico;
     }
 
@@ -159,6 +175,7 @@ export class ServService {
                 if(!perm.can("read","Servico")){
                     throw new UnauthorizedException("Processo não autorizado")
                 }
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, organizacaoId);
         const servicos = await this.prisma.servico.findMany({
             where: { organizacaoId },
             include: { itemEstoque: { select: { id: true, unidade: true } } },
@@ -174,6 +191,7 @@ export class ServService {
                         }
                 const item = await this.prisma.servico.findUnique({ where: { id } });
                 if (!item) throw new Error('Servico não encontrado no banco');
+                exigirOrganizacaoDoFornecedor(this.casl.usuario, item.organizacaoId);
 
                 // Fotos das opções saem junto: os itens de evento que as usavam também são excluídos abaixo.
                 for (const opcao of normalizarOpcoes(item.opcoes)) {
@@ -238,8 +256,11 @@ export class ServService {
     async update(id: number, data: CreateServicoDto) {
         const perm = this.casl.ability;
         if(!perm.can("update","Servico"))throw new UnauthorizedException("Processo não autorizado");
+        const anterior = await this.prisma.servico.findUnique({ where: { id }, select: { precoBase: true, organizacaoId: true } });
+        if (anterior) exigirOrganizacaoDoFornecedor(this.casl.usuario, anterior.organizacaoId);
+        if (data.organizacaoId !== undefined) exigirOrganizacaoDoFornecedor(this.casl.usuario, data.organizacaoId);
+        await this.exigirEstoqueDoFornecedor(data.itemEstoqueId);
         const { itemEstoqueId, ...resto } = normalizarQuantidade(await this.comUnidadeDoEstoque(data, id));
-        const anterior = await this.prisma.servico.findUnique({ where: { id }, select: { precoBase: true } });
         const serv = await this.prisma.servico.update({
             where: { id },
             data: {
@@ -257,6 +278,6 @@ export class ServService {
     async deleteAll() {
         const perm = this.casl.ability;
         if(!perm.can("delete","Servico"))throw new UnauthorizedException("Processo não autorizado");
-        return await this.prisma.servico.deleteMany();
+        return await this.prisma.servico.deleteMany({ where: filtroDaOrganizacaoDoFornecedor(this.casl.usuario) });
     }
 }

@@ -51,6 +51,22 @@ export class EventosController {
         return this.eventosService.salvarContrato(Number(id), data?.html);
     }
 
+    // Pedido de cancelamento do cliente (corpo: { motivo }) e resposta da organização (recusar aceita { motivo }).
+    @Post(':id/cancelamento')
+    async solicitarCancelamento(@Param('id') id: number, @Body() data: { motivo?: unknown }) {
+        return this.eventosService.solicitarCancelamento(Number(id), data?.motivo);
+    }
+
+    @Post(':id/cancelamento/aprovar')
+    async aprovarCancelamento(@Param('id') id: number) {
+        return this.eventosService.responderCancelamento(Number(id), true);
+    }
+
+    @Post(':id/cancelamento/recusar')
+    async recusarCancelamento(@Param('id') id: number, @Body() data: { motivo?: unknown }) {
+        return this.eventosService.responderCancelamento(Number(id), false, data?.motivo);
+    }
+
     @Put(':id')
     async update(@Param('id') id: number, @Body() data: CreateEventoDto) {
         return this.eventosService.update(Number(id), data);

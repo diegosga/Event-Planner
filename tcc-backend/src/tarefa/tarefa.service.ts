@@ -229,6 +229,9 @@ export class TarefaService {
             if (!ehResponsavel) {
                 throw new UnauthorizedException("Apenas os responsáveis pela tarefa podem alterá-la");
             }
+            if (data.status !== undefined && data.status !== tarefaAtual.status) {
+                throw new UnauthorizedException("Apenas o administrador pode mudar o status da tarefa");
+            }
         }
 
         const { responsavelIds, ...dados } = data;

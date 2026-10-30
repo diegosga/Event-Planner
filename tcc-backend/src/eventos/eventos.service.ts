@@ -42,7 +42,8 @@ const TRANSICOES_VALIDAS: Record<StatusEvento, StatusEvento[]> = {
     AGUARDANDO_APROVACAO: ['CONTRATADO', 'RASCUNHO', 'CANCELADO'],
     CONTRATADO: ['EM_PLANEJAMENTO', 'CANCELADO'],
     EM_PLANEJAMENTO: ['EM_EXECUCAO', 'CANCELADO'],
-    EM_EXECUCAO: ['ENCERRADO', 'CANCELADO'],
+    // O encerramento só acontece sozinho, depois da data de término (finalizarEventosVencidos).
+    EM_EXECUCAO: ['CANCELADO'],
     // Entrada e saída deste status ficam a cargo do fluxo do aditivo (itens e confirmação da assinatura).
     AGUARDANDO_ADITIVO: ['CANCELADO'],
     ENCERRADO: [],
@@ -65,6 +66,14 @@ const CAMPOS_HISTORICO: Record<string, string> = {
 };
 
 const STATUS_FINALIZADOS: StatusEvento[] = [StatusEvento.ENCERRADO, StatusEvento.CANCELADO];
+// Só no rascunho o cliente cancela na hora; a partir do envio do contrato assinado ele pede e a organização aprova.
+const STATUS_CANCELAMENTO_DIRETO: StatusEvento[] = [StatusEvento.RASCUNHO];
+// O pedido de cancelamento não tem campo próprio: vale o último registro dele no histórico do evento.
+const OBS_CANCELAMENTO_SOLICITADO = 'Cancelamento solicitado pelo cliente: ';
+const OBS_CANCELAMENTO_APROVADO = 'Cancelamento aprovado pela organização';
+const OBS_CANCELAMENTO_RECUSADO = 'Cancelamento recusado pela organização';
+type PedidoDeCancelamento = { cancelamentoSolicitadoEm: string | null; cancelamentoMotivo: string | null };
+const SEM_PEDIDO: PedidoDeCancelamento = { cancelamentoSolicitadoEm: null, cancelamentoMotivo: null };
 const STATUS_CONTRATADOS: StatusEvento[] = [
     StatusEvento.CONTRATADO,
     StatusEvento.EM_PLANEJAMENTO,
@@ -299,7 +308,8 @@ export class EventosService {
             itens: { include: { servico: true, fornecedor: true } }},
             orderBy: { dataEvento: 'desc' },
         });
-        return eventos.map((evento) => ({ ...evento, dataTermino: formatarDataTermino(evento) }));
+        const pedidos = await this.pedidosDeCancelamento(eventos);
+        return eventos.map((evento) => ({ ...evento, ...(pedidos.get(evento.id) ?? SEM_PEDIDO), dataTermino: formatarDataTermino(evento) }));
     }
 
     async findOne(id: number) {
@@ -354,6 +364,7 @@ export class EventosService {
         return {
             ...resto,
             prestador,
+            ...(await this.pedidoDeCancelamento(evento)),
             dataTermino: formatarDataTermino(evento),
             cartao: cartaoMascarado(cartaoSalvo),
             pagamentos: evento.pagamentos.map(ocultarCartao),
@@ -407,6 +418,14 @@ export class EventosService {
             throw new BadRequestException(
                 `Transição de status inválida: ${atual.status} -> ${dado.status}.`,
             );
+        }
+        if (
+            dado.status === StatusEvento.CANCELADO &&
+            atual.status !== StatusEvento.CANCELADO &&
+            this.casl.usuario.papel === 'CLIENTE' &&
+            !STATUS_CANCELAMENTO_DIRETO.includes(atual.status)
+        ) {
+            throw new BadRequestException('Neste ponto o cancelamento precisa ser solicitado à organização, que decide se aprova.');
         }
         const novoHorario: HorarioNoLocal = {
             local: dado.local ?? atual.local,
@@ -503,6 +522,117 @@ export class EventosService {
         return valorProposto === undefined ? eventos : { ...eventos, valorProposto };
     }
 
+    // Pedido de cancelamento aguardando resposta, por evento: o último registro dele no histórico, se for o próprio
+    // pedido (aprovar ou recusar o encerra). Evento já encerrado ou cancelado não tem pedido pendente.
+    private async pedidosDeCancelamento(eventos: { id: number; status: StatusEvento }[]) {
+        const pedidos = new Map<number, PedidoDeCancelamento>();
+        const ativos = eventos.filter((e) => !STATUS_FINALIZADOS.includes(e.status)).map((e) => e.id);
+        if (ativos.length === 0) return pedidos;
+        const registros = await this.prisma.historicoEvento.findMany({
+            where: {
+                eventoId: { in: ativos },
+                OR: [OBS_CANCELAMENTO_SOLICITADO, OBS_CANCELAMENTO_APROVADO, OBS_CANCELAMENTO_RECUSADO].map((inicio) => ({
+                    observacao: { startsWith: inicio },
+                })),
+            },
+            orderBy: { id: 'asc' },
+            select: { eventoId: true, observacao: true, criadoEm: true },
+        });
+        for (const registro of registros) {
+            if (registro.observacao?.startsWith(OBS_CANCELAMENTO_SOLICITADO)) {
+                pedidos.set(registro.eventoId, {
+                    cancelamentoSolicitadoEm: registro.criadoEm,
+                    cancelamentoMotivo: registro.observacao.slice(OBS_CANCELAMENTO_SOLICITADO.length).replace(/^"|"$/g, ''),
+                });
+            } else {
+                pedidos.delete(registro.eventoId);
+            }
+        }
+        return pedidos;
+    }
+
+    private async pedidoDeCancelamento(evento: { id: number; status: StatusEvento }) {
+        return (await this.pedidosDeCancelamento([evento])).get(evento.id) ?? SEM_PEDIDO;
+    }
+
+    private textoDoPedido(valor: unknown, obrigatorio: boolean) {
+        const texto = typeof valor === 'string' ? valor.trim().replace(/;/g, ',') : '';
+        if (obrigatorio && (texto.length < 3 || texto.length > 500)) {
+            throw new BadRequestException('Informe o motivo do cancelamento (de 3 a 500 letras).');
+        }
+        if (texto.length > 500) throw new BadRequestException('A justificativa pode ter até 500 letras.');
+        return texto;
+    }
+
+    // Com o evento já em andamento, o cliente não cancela na hora: abre um pedido para a organização.
+    async solicitarCancelamento(id: number, motivo: unknown) {
+        const usuario = this.casl.usuario;
+        if (!this.casl.ability.can('update', 'Evento') || usuario.papel !== 'CLIENTE') {
+            throw new UnauthorizedException('Só o cliente do evento pode solicitar o cancelamento.');
+        }
+        const evento = await this.prisma.evento.findUnique({ where: { id } });
+        if (!evento) throw new NotFoundException('Evento não encontrado.');
+        if (evento.clienteId !== usuario.id) throw new UnauthorizedException('Só o cliente do evento pode solicitar o cancelamento.');
+        if (STATUS_FINALIZADOS.includes(evento.status)) throw new BadRequestException('Este evento já foi encerrado ou cancelado.');
+        if (STATUS_CANCELAMENTO_DIRETO.includes(evento.status)) {
+            throw new BadRequestException('Neste ponto o evento pode ser cancelado direto, sem solicitação.');
+        }
+        if ((await this.pedidoDeCancelamento(evento)).cancelamentoSolicitadoEm) {
+            throw new BadRequestException('Já existe um pedido de cancelamento aguardando a organização.');
+        }
+        const texto = this.textoDoPedido(motivo, true);
+
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        await this.prisma.historicoEvento.create({
+            data: {
+                eventoId: id,
+                usuarioId: usuario.id,
+                statusNovo: evento.status,
+                observacao: `${OBS_CANCELAMENTO_SOLICITADO}"${texto}"`,
+                criadoEm: agora,
+            },
+        });
+        return { id, status: evento.status, cancelamentoSolicitadoEm: agora, cancelamentoMotivo: texto };
+    }
+
+    // A organização (administrador) aprova, e o evento é cancelado, ou recusa, e ele segue como está.
+    async responderCancelamento(id: number, aprovar: boolean, justificativa?: unknown) {
+        const usuario = this.casl.usuario;
+        if (!this.casl.ability.can('update', 'Evento') || usuario.papel !== 'ADMINISTRADOR') {
+            throw new UnauthorizedException('Só a organização pode responder ao pedido de cancelamento.');
+        }
+        const evento = await this.prisma.evento.findUnique({ where: { id } });
+        if (!evento) throw new NotFoundException('Evento não encontrado.');
+        const pedido = await this.pedidoDeCancelamento(evento);
+        if (!pedido.cancelamentoSolicitadoEm) {
+            throw new BadRequestException('Não há pedido de cancelamento aguardando resposta neste evento.');
+        }
+        const motivoDaOrganizacao = this.textoDoPedido(justificativa, false);
+
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+        const registro = this.prisma.historicoEvento.create({
+            data: {
+                eventoId: id,
+                usuarioId: usuario.id,
+                statusAnterior: aprovar ? evento.status : undefined,
+                statusNovo: aprovar ? StatusEvento.CANCELADO : evento.status,
+                observacao: aprovar
+                    ? `${OBS_CANCELAMENTO_APROVADO} (pedido do cliente: "${pedido.cancelamentoMotivo}")`
+                    : `${OBS_CANCELAMENTO_RECUSADO}${motivoDaOrganizacao ? `: "${motivoDaOrganizacao}"` : ''}`,
+                criadoEm: agora,
+            },
+        });
+        if (aprovar) {
+            await this.prisma.$transaction([
+                this.prisma.evento.update({ where: { id }, data: { status: StatusEvento.CANCELADO, atualizadoEm: agora } }),
+                registro,
+            ]);
+        } else {
+            await registro;
+        }
+        return { id, status: aprovar ? StatusEvento.CANCELADO : evento.status, ...SEM_PEDIDO };
+    }
+
     // O administrador gera o contrato no detalhe do evento e o atualiza quando o rascunho muda;
     // o documento só muda quando ele pede (o HTML é montado no navegador, o envio é feito aqui).
     async salvarContrato(id: number, html: unknown) {
@@ -561,7 +691,8 @@ export class EventosService {
         if (this.casl.usuario.papel === 'CLIENTE' && evento.clienteId !== this.casl.usuario.id) {
             throw new UnauthorizedException("Processo não autorizado")
         }
-        if (!permitidoDeletar.includes(evento.status)) {
+        // O administrador exclui o evento em qualquer status; o cliente, só em rascunho, encerrado ou cancelado.
+        if (this.casl.usuario.papel !== 'ADMINISTRADOR' && !permitidoDeletar.includes(evento.status)) {
             throw new BadRequestException('Só é possível excluir eventos em rascunho, encerrados ou cancelados.');
         }
 

@@ -232,7 +232,7 @@ export function ListaPagamentos({
                               </button>
                             </>
                           )}
-                          {podePagarLinha(p) && p.status === "DEBITO_AUTOMATICO" && (
+                          {podePagarLinha(p) && p.status === "PAGAMENTO_AUTOMATICO" && (
                             <>
                               <button
                                 type="button"

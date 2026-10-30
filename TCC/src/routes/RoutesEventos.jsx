@@ -29,7 +29,6 @@ function CustomRoute ({children, papel}){
 function EventosLayout(){
     const {role} = useContext(AuthContext);
     if(role==="ADMINISTRADOR") return <AdmHeader/>;
-    if(role==="FORNECEDOR") return <FornHeader/>;
     if(role==="CLIENTE") return <ClienteHeader/>;
     return <Outlet/>;
 }
@@ -105,13 +104,13 @@ export function RoutesEventos(){
 
                 <Route element={<EventosLayout/>}>
                 <Route path="eventos" element={
-                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","FORNECEDOR"]}>
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE"]}>
                     <ListaEventos />
                     </CustomRoute>
                     } />
 
                 <Route path="eventos/:id" element={
-                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE","FORNECEDOR"]}>
+                    <CustomRoute papel={["ADMINISTRADOR","CLIENTE"]}>
                     <DetalheEvento />
                     </CustomRoute>
                     } />

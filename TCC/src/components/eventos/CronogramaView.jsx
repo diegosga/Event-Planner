@@ -184,6 +184,8 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
   const destacada = dependeDoUsuario(tarefa, role, userId);
   const nomesResponsaveis = nomesResponsaveisTarefa(tarefa);
   const podeAgir = podeAgirNaTarefa(tarefa, role, userId, canEdit);
+  // Só o administrador muda o status; o responsável pode apenas anexar o arquivo da tarefa.
+  const podeMudarStatus = podeAgir && role === "ADMINISTRADOR";
   const veTodosComprovantes = role === "ADMINISTRADOR";
   const comprovantes = (documentos ?? []).filter(
     (d) => d.tarefaId === tarefa.id && d.tipo === TIPO_EVIDENCIA_TAREFA && (veTodosComprovantes || d.enviadoPorId === userId)
@@ -293,7 +295,7 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
       {(podeAgir || podeEditarCronograma || comprovantes.length > 0) && (
         <div className="space-y-2 pt-1">
           <div className="flex flex-wrap items-center gap-2">
-            {podeAgir && (
+            {podeMudarStatus && (
               <select
                 value={statusSelecionado}
                 onChange={(e) => onAlterar({ status: e.target.value })}
@@ -339,7 +341,7 @@ function TarefaItem({ tarefa, role, userId, token, canEdit, podeEditarCronograma
 
           {podeAgir && comprovanteArquivo && (
             <p className="text-xs text-slate-500">
-              {comprovanteArquivo.name} selecionado — será enviado ao salvar o status.{" "}
+              {comprovanteArquivo.name} selecionado — será enviado ao salvar.{" "}
               <button
                 type="button"
                 onClick={() => onAlterar({ arquivo: null })}
