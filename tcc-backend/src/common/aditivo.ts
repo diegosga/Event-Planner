@@ -14,6 +14,66 @@ export const TIPO_DOCUMENTO_ADITIVO_ASSINADO = 'Aditivo assinado';
 
 export const descricaoAditivo = (numero: number) => `Aditivo nº ${numero}`;
 
+// Enquanto o cliente já assinou o aditivo, nada nele muda: é preciso cancelar o envio antes.
+export const MSG_ADITIVO_ASSINADO_PARCELAS = 'Cancele o envio do aditivo assinado para alterar as parcelas.';
+
+// Item do aditivo que registra as mudanças de uma parcela (um só item por parcela): o valor, o vencimento e as
+// justificativas do cliente e da organização. Como o total do evento é a soma dos itens, a diferença de valor
+// (positiva ou negativa, ou zero quando só o vencimento muda) já está no total do evento.
+export const UNIDADE_AJUSTE_DE_PARCELA = 'ajuste de parcela';
+export const ehAjusteDeParcela = (item: { unidade: string | null }) => item.unidade === UNIDADE_AJUSTE_DE_PARCELA;
+export const ehItemDeParcela = ehAjusteDeParcela;
+// A parcela fica identificada no fim da descrição do item (a tela esconde essa marca).
+export const marcaDaParcela = (pagamentoId: number) => `[pagamento nº ${pagamentoId}]`;
+export function parcelaDoAjuste(item: { descricao: string }): number | null {
+    const achado = /\[pagamento nº (\d+)\]\s*$/.exec(item.descricao);
+    return achado ? Number(achado[1]) : null;
+}
+
+// O que o item guarda sobre a parcela. Tudo é opcional: valor (só se mudou), vencimento (só se foi prorrogado) e as
+// justificativas (a do cliente vem do pedido de prorrogação; a da organização, da edição).
+export interface DadosDoItemDeParcela {
+    valorDe?: number;
+    valorPara?: number;
+    vencimentoDe?: string;
+    vencimentoPara?: string;
+    justificativaCliente?: string;
+    justificativaOrganizacao?: string;
+}
+
+const dinheiroDoItem = (n: number) => `R$ ${n.toFixed(2)}`;
+
+// Ex.: "Valor: R$ 200.00 → R$ 250.00. Vencimento: 10/12/2026 → 20/12/2026. Justificativa do cliente: “...”.
+// Justificativa da organização: “...”. [pagamento nº 12]" (os textos não levam aspas curvas nem colchetes).
+export function descreverItemDeParcela(dados: DadosDoItemDeParcela, marca: string): string {
+    return [
+        dados.valorDe !== undefined && dados.valorPara !== undefined
+            ? `Valor: ${dinheiroDoItem(dados.valorDe)} → ${dinheiroDoItem(dados.valorPara)}.`
+            : null,
+        dados.vencimentoDe && dados.vencimentoPara ? `Vencimento: ${dados.vencimentoDe} → ${dados.vencimentoPara}.` : null,
+        dados.justificativaCliente ? `Justificativa do cliente: “${dados.justificativaCliente}”.` : null,
+        dados.justificativaOrganizacao ? `Justificativa da organização: “${dados.justificativaOrganizacao}”.` : null,
+        marca,
+    ]
+        .filter(Boolean)
+        .join(' ');
+}
+
+const PADRAO_DO_ITEM_DE_PARCELA =
+    /^(?:Valor: R\$ (-?\d+(?:\.\d+)?) → R\$ (-?\d+(?:\.\d+)?)\. )?(?:Vencimento: (\S+) → (\S+)\. )?(?:Justificativa do cliente: “([^”]*)”\. )?(?:Justificativa da organização: “([^”]*)”\. )?\[pagamento nº \d+\]\s*$/;
+
+export function lerItemDeParcela(item: { descricao: string }): DadosDoItemDeParcela {
+    const achado = PADRAO_DO_ITEM_DE_PARCELA.exec(item.descricao);
+    if (!achado) return {};
+    const [, valorDe, valorPara, vencimentoDe, vencimentoPara, justificativaCliente, justificativaOrganizacao] = achado;
+    return {
+        ...(valorDe !== undefined ? { valorDe: Number(valorDe), valorPara: Number(valorPara) } : {}),
+        ...(vencimentoDe !== undefined ? { vencimentoDe, vencimentoPara } : {}),
+        ...(justificativaCliente !== undefined ? { justificativaCliente } : {}),
+        ...(justificativaOrganizacao !== undefined ? { justificativaOrganizacao } : {}),
+    };
+}
+
 // Linha de pagamento que a organização paga ao cliente quando ele pagou mais que o valor do evento.
 export const DESCRICAO_DEVOLUCAO = 'Devolução ao cliente';
 export const ehDevolucao = (pagamento: { descricao: string | null }) => pagamento.descricao === DESCRICAO_DEVOLUCAO;

@@ -4,13 +4,14 @@ import dayjs from "dayjs";
 import { AuthContext } from "#hooks/useAuth.jsx";
 import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
-import { ACEITAM_ADITIVO, CANCELAMENTO_DIRETO, FASES, FASE_EXECUCAO, FASE_FINALIZADA, getFase, canEditEvento, ehDevolucao, nomeMetodoPagamento } from "#lib/eventoFase.js";
+import { ACEITAM_ADITIVO, CANCELAMENTO_DIRETO, FASES, FASE_EXECUCAO, FASE_FINALIZADA, getFase, canEditEvento, ehAjusteDeParcela, dadosDoItemDeParcela, ehDevolucao, nomeMetodoPagamento, parcelaDoAjuste } from "#lib/eventoFase.js";
 import { StatusBadge } from "#components/eventos/StatusBadge.jsx";
 import { ItensEventoEditor } from "#components/eventos/ItensEventoEditor.jsx";
 import { CronogramaView, NovaTarefaForm, buscarFuncionarios } from "#components/eventos/CronogramaView.jsx";
 import { ComprovantesList } from "#components/eventos/ComprovantesList.jsx";
 import { HistoricoEvento } from "#components/eventos/HistoricoEvento.jsx";
 import { ListaPagamentos } from "#components/eventos/ListaPagamentos.jsx";
+import { ConfirmarModal } from "#components/eventos/ConfirmarModal.jsx";
 import { SolicitarPagamentoModal } from "#components/eventos/SolicitarPagamentoModal.jsx";
 import { ComprovanteUpload } from "#components/eventos/ComprovanteUpload.jsx";
 import { CartaoCreditoModal } from "#components/eventos/CartaoCreditoModal.jsx";
@@ -43,6 +44,8 @@ export function DetalheEvento() {
   const [criandoCronograma, setCriandoCronograma] = useState(false);
   const [funcionarios, setFuncionarios] = useState([]);
   const [transicionando, setTransicionando] = useState(false);
+  // Janela "Sim" / "Não" para cancelar o aditivo pendente.
+  const [confirmandoCancelarAditivo, setConfirmandoCancelarAditivo] = useState(false);
   const [cartaoAdministrador, setCartaoAdministrador] = useState(null);
   const [gerandoContrato, setGerandoContrato] = useState(false);
   // Ao gerar a devolução ao cliente, o administrador escolhe as parcelas e a forma de pagamento.
@@ -174,6 +177,8 @@ export function DetalheEvento() {
       .reduce((acc, p) => acc + Number(p.valor), 0);
   const totalPago = somaDosPagamentos(["PAGO"]);
   const totalEmAberto = somaDosPagamentos(["PENDENTE", "ATRASADO", "PAGAMENTO_AUTOMATICO"]);
+  // Comprovante de Pix ou boleto enviado, esperando a decisão do administrador: ainda não conta como pago.
+  const totalEmAnalise = somaDosPagamentos(["AGUARDANDO_CONFIRMACAO"]);
   const totalDevolvido = somaDosPagamentos(["PAGO"], true);
   const devolucaoPendente = somaDosPagamentos(["PENDENTE", "ATRASADO"], true);
   const veValorTotal = ["ADMINISTRADOR", "CLIENTE"].includes(role);
@@ -202,6 +207,10 @@ export function DetalheEvento() {
 
   const aditivos = evento.aditivos ?? [];
   const aditivoPendente = aditivos.find((a) => !a.confirmadoEm);
+  // Mudanças de valor de parcela que já estão no aditivo pendente (já valem; o aditivo espera a assinatura do cliente).
+  const ajustesPendentes = (evento.itens ?? [])
+    .filter((i) => aditivoPendente && i.aditivoId === aditivoPendente.id && ehAjusteDeParcela(i) && Number(i.total) !== 0)
+    .map((i) => ({ pagamentoId: parcelaDoAjuste(i), diferenca: Number(i.total) }));
   // Enquanto o aditivo aguarda assinatura, o andamento do evento segue o status de antes dele.
   const statusBase =
     evento.status === "AGUARDANDO_ADITIVO" ? aditivoPendente?.statusAnterior ?? evento.status : evento.status;
@@ -212,7 +221,8 @@ export function DetalheEvento() {
       (evento.status === "AGUARDANDO_ADITIVO" && Boolean(aditivoPendente) && !aditivoPendente.assinadoUrl));
   // Valor contratado: os serviços do evento, já com os aditivos confirmados (o pendente ainda não conta).
   const valorTotalEvento = (evento.itens ?? [])
-    .filter((i) => !aditivoPendente || i.aditivoId !== aditivoPendente.id)
+    // Os ajustes de valor de parcela já valem (a parcela e o total mudam na hora), mesmo esperando a assinatura.
+    .filter((i) => !aditivoPendente || i.aditivoId !== aditivoPendente.id || ehAjusteDeParcela(i))
     .reduce((acc, i) => acc + Number(i.total), 0);
   // Evento cancelado: nada mais é devido, então tudo o que o cliente pagou volta para ele.
   const eventoCancelado = evento.status === "CANCELADO";
@@ -448,6 +458,16 @@ export function DetalheEvento() {
     acaoAditivo(
       () => apiFetch(`/aditivos/${aditivoPendente.id}/assinatura`, { token, method: "DELETE" }),
       "Assinatura do aditivo invalidada."
+    );
+  };
+
+  // Cancela o aditivo pendente (ainda sem assinatura enviada): desfaz o que ele já aplicou e devolve o evento ao status de antes.
+  const cancelarAditivo = () => setConfirmandoCancelarAditivo(true);
+  const confirmarCancelamentoDoAditivo = () => {
+    setConfirmandoCancelarAditivo(false);
+    acaoAditivo(
+      () => apiFetch(`/aditivos/${aditivoPendente.id}`, { token, method: "DELETE" }),
+      "Aditivo cancelado. O que ele tinha mudado voltou ao que era."
     );
   };
 
@@ -891,6 +911,16 @@ export function DetalheEvento() {
                 const clienteAssina = pendente && role === "CLIENTE";
                 const adminConfirma = pendente && PODE_EDITAR_ORGANIZACAO.includes(role);
                 const resumo = pendente ? resumirAditivo(evento.itens ?? [], aditivo, evento.quantidadeConvidados) : null;
+                // O número de parcelas do aditivo é do cliente: aparece quando há valor a pagar nele ou quando a
+                // organização aprovou uma prorrogação (o aditivo nasce nessa hora).
+                const prorrogacaoAprovada = (evento.itens ?? []).some(
+                  (i) => i.aditivoId === aditivo.id && ehAjusteDeParcela(i) && dadosDoItemDeParcela(i).vencimentoPara
+                );
+                const pedeParcelas = Boolean(resumo) && (resumo.diferencaServicos > 0 || prorrogacaoAprovada);
+                // Mudança de valor de parcela é decisão da organização: só ela cancela o aditivo que a traz.
+                const temAjusteDeParcela = (evento.itens ?? []).some(
+                  (i) => i.aditivoId === aditivo.id && ehAjusteDeParcela(i) && Number(i.total) !== 0
+                );
                 return (
                   <div key={aditivo.id} className="space-y-2 pt-3">
                     <label className="text-sm font-medium">Aditivo número {aditivo.numero}</label>
@@ -900,9 +930,9 @@ export function DetalheEvento() {
                         {resumo.diferenca >= 0 ? "+" : "−"} R$ {Math.abs(resumo.diferenca).toFixed(2)})
                       </p>
                     )}
-                    {!resumo || resumo.diferenca <= 0 ? null : clienteAssina && !aditivo.assinadoUrl ? (
-                      <div className="flex items-center gap-2">
-                        <label htmlFor={`parcelas-aditivo-${aditivo.id}`} className="text-sm text-slate-600">
+                    {pedeParcelas && clienteAssina && !aditivo.assinadoUrl ? (
+                      <div className="flex w-fit flex-col gap-1">
+                        <label htmlFor={`parcelas-aditivo-${aditivo.id}`} className="text-xs text-slate-600">
                           Parcelas
                         </label>
                         <input
@@ -915,14 +945,14 @@ export function DetalheEvento() {
                           disabled={transicionando}
                           onBlur={(e) => alterarParcelasAditivo(e.target)}
                           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                          className="w-20 rounded-lg border border-gray-300 p-1.5 text-sm"
+                          className="h-8 w-14 rounded-md border border-gray-300 px-2 text-sm"
                         />
                       </div>
-                    ) : (
+                    ) : pedeParcelas && (resumo.diferencaServicos > 0 || clienteAssina) ? (
                       <p className="text-sm text-slate-600">
                         {aditivo.parcelas === 1 ? "Parcela única" : `${aditivo.parcelas} parcelas`}
                       </p>
-                    )}
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-3">
                       {(aditivo.assinadoUrl || aditivo.url) && (
                         <button
@@ -940,6 +970,16 @@ export function DetalheEvento() {
                           className="h-9 px-3 text-sm bg-amber-600 text-white hover:bg-amber-700 cursor-pointer rounded-lg"
                         >
                           Gerar aditivo
+                        </button>
+                      )}
+                      {(adminConfirma || (clienteAssina && !temAjusteDeParcela)) && !aditivo.assinadoUrl && (
+                        <button
+                          type="button"
+                          onClick={cancelarAditivo}
+                          disabled={transicionando}
+                          className="h-9 px-3 text-sm cursor-pointer text-red-600 border border-red-200 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
+                        >
+                          Cancelar aditivo
                         </button>
                       )}
                       {clienteAssina && aditivo.url && (
@@ -984,6 +1024,11 @@ export function DetalheEvento() {
                         </>
                       )}
                     </div>
+                    {clienteAssina && temAjusteDeParcela && !aditivo.assinadoUrl && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        Este aditivo traz uma mudança de valor de parcela feita pela organização.
+                      </p>
+                    )}
                     {clienteAssina && (
                       <p className="text-xs text-gray-500 mt-1">
                         {aditivo.assinadoUrl
@@ -1136,6 +1181,7 @@ export function DetalheEvento() {
             </div>
             <p className="mt-2 text-sm text-slate-600">
               Pago: R$ {totalPago.toFixed(2)} · Em aberto: R$ {totalEmAberto.toFixed(2)}
+              {totalEmAnalise > 0 && ` · Comprovante em análise: R$ ${totalEmAnalise.toFixed(2)}`}
             </p>
             {devolucaoPendente > 0 && (
               <p className="mt-1 text-sm text-red-600">Devolução ao cliente pendente: R$ {devolucaoPendente.toFixed(2)}</p>
@@ -1332,6 +1378,17 @@ export function DetalheEvento() {
               onCartaoAtualizado={atualizarCartaoSalvo}
               cartaoAdministrador={cartaoAdministrador}
               onCartaoAdministradorAtualizado={setCartaoAdministrador}
+              eventoStatus={evento.status}
+              ajustesPendentes={ajustesPendentes}
+              numeroAditivoPendente={aditivoPendente?.numero ?? null}
+              // Mudança de valor de parcela gera (ou atualiza) o aditivo: o documento é gerado de novo.
+              onAlteracaoAditivo={() => atualizarAditivo()}
+              // Qualquer outra edição de parcela muda o valor total do evento: recarrega a tela e avisa.
+              onRecarregarEvento={() => carregarEvento()}
+              onMensagem={(texto) => {
+                setErro("");
+                setSucesso(texto);
+              }}
               onAtualizado={(pagamento) =>
                 setEvento((prev) => ({
                   ...prev,
@@ -1348,6 +1405,13 @@ export function DetalheEvento() {
           </section>
         )}
       </div>
+      <ConfirmarModal
+        aberto={confirmandoCancelarAditivo}
+        titulo={`Cancelar o aditivo nº ${aditivoPendente?.numero ?? ""}?`}
+        mensagem="Os ajustes de valor e as prorrogações que ele já aplicou voltam ao que eram (o valor total do evento também) e os serviços incluídos por ele saem do evento."
+        onSim={confirmarCancelamentoDoAditivo}
+        onNao={() => setConfirmandoCancelarAditivo(false)}
+      />
     </div>
   );
 }

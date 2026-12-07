@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards, ValidationPipe } from '@nestjs/common';
 import { ItemEstoqueService } from './item-estoque.service';
-import { CreateItemEstoqueDto } from './dto/item-estoque.dto';
+import { CreateItemEstoqueDto, MovimentarItemEstoqueDto } from './dto/item-estoque.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
 
 @UseGuards(AuthGuard)
@@ -31,6 +31,14 @@ export class ItemEstoqueController {
     @Get('organizacao/:organizacaoId/movimentacoes')
     async findMovimentacoes(@Param('organizacaoId') organizacaoId: number) {
         return this.itemEstoqueService.findMovimentacoesByOrganizacao(Number(organizacaoId));
+    }
+
+    @Post(':id/movimentacoes')
+    async movimentar(
+        @Param('id') id: number,
+        @Body(new ValidationPipe({ whitelist: true, transform: true })) data: MovimentarItemEstoqueDto,
+    ) {
+        return this.itemEstoqueService.movimentar(Number(id), data);
     }
 
     @Put(':id')

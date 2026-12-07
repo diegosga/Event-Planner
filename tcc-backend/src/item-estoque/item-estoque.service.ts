@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { CreateItemEstoqueDto } from './dto/item-estoque.dto';
+import { CreateItemEstoqueDto, MovimentarItemEstoqueDto } from './dto/item-estoque.dto';
+import { ItemEstoque, TipoMovimentacaoEstoque } from '@prisma/client';
 import dayjs from 'dayjs';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { CaslAbilityService } from 'src/casl/casl-ability/casl-ability.service';
@@ -20,28 +21,40 @@ export class ItemEstoqueService {
 
     }
 
+    private validarQuantidades(quantidadeTotal: number, quantidadeDisponivel: number) {
+        if (Number(quantidadeDisponivel) > Number(quantidadeTotal)) {
+            throw new BadRequestException('Quantidade disponível maior que a total');
+        }
+    }
+
+    // Monta o registro do histórico guardando nome e unidade do item no momento da movimentação.
+    private dadosMovimentacao(item: ItemEstoque, tipo: TipoMovimentacaoEstoque, quantidade: number, observacao?: string) {
+        return {
+            itemEstoqueId: item.id,
+            nomeItem: item.nome,
+            unidadeItem: item.unidade,
+            organizacaoId: item.organizacaoId,
+            tipo,
+            quantidade,
+            usuarioId: this.casl.usuario?.id,
+            observacao,
+            criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
+        };
+    }
+
     async create(data: CreateItemEstoqueDto) {
         const perm = this.casl.ability;
         if(!perm.can("create","ItemEstoque")){
                 throw new UnauthorizedException("Processo não autorizado")
             }
         exigirOrganizacaoDoFornecedor(this.casl.usuario, data.organizacaoId);
+        this.validarQuantidades(data.quantidadeTotal ?? 0, data.quantidadeDisponivel ?? 0);
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
         const item = await this.prisma.itemEstoque.create({ data: { ...data, criadoEm: agora, atualizadoEm: agora } });
 
         if (item.quantidadeTotal > 0) {
             await this.prisma.movimentacaoEstoque.create({
-                data: {
-                    itemEstoqueId: item.id,
-                    nomeItem: item.nome,
-                    unidadeItem: item.unidade,
-                    organizacaoId: item.organizacaoId,
-                    tipo: 'ENTRADA',
-                    quantidade: item.quantidadeTotal,
-                    usuarioId: this.casl.usuario?.id,
-                    observacao: 'Cadastro inicial do item',
-                    criadoEm: agora,
-                },
+                data: this.dadosMovimentacao(item, 'ENTRADA', item.quantidadeTotal, 'Cadastro inicial do item'),
             });
         }
 
@@ -103,25 +116,46 @@ export class ItemEstoqueService {
         exigirOrganizacaoDoFornecedor(this.casl.usuario, itemAtual.organizacaoId);
         if (data.organizacaoId !== undefined) exigirOrganizacaoDoFornecedor(this.casl.usuario, data.organizacaoId);
 
-        const item = await this.prisma.itemEstoque.update({ where: { id }, data });
+        // A quantidade total só muda pelas entradas e saídas (movimentar), nunca pela edição.
+        const { quantidadeTotal, ...dadosEdicao } = data;
+        if (dadosEdicao.quantidadeDisponivel !== undefined) {
+            this.validarQuantidades(itemAtual.quantidadeTotal, dadosEdicao.quantidadeDisponivel);
+        }
+        return this.prisma.itemEstoque.update({
+            where: { id },
+            data: { ...dadosEdicao, atualizadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') },
+        });
+    }
 
-        const delta = item.quantidadeTotal - itemAtual.quantidadeTotal;
-        if (delta !== 0) {
-            await this.prisma.movimentacaoEstoque.create({
-                data: {
-                    itemEstoqueId: item.id,
-                    nomeItem: item.nome,
-                    unidadeItem: item.unidade,
-                    organizacaoId: item.organizacaoId,
-                    tipo: delta > 0 ? 'ENTRADA' : 'SAIDA',
-                    quantidade: Math.abs(delta),
-                    usuarioId: this.casl.usuario?.id,
-                    criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
-                },
-            });
+    async movimentar(id: number, { tipo, quantidade }: MovimentarItemEstoqueDto) {
+        const perm = this.casl.ability;
+        if (!perm.can("update", "ItemEstoque")) {
+            throw new UnauthorizedException("Processo não autorizado")
+        }
+        const item = await this.prisma.itemEstoque.findUnique({ where: { id } });
+        if (!item) {
+            throw new BadRequestException('Item não encontrado');
+        }
+        exigirOrganizacaoDoFornecedor(this.casl.usuario, item.organizacaoId);
+
+        const novaQuantidadeTotal = tipo === 'ENTRADA'
+            ? item.quantidadeTotal + quantidade
+            : item.quantidadeTotal - quantidade;
+
+        if (tipo === 'SAIDA' && novaQuantidadeTotal < item.quantidadeDisponivel) {
+            throw new BadRequestException(
+                `A quantidade total não pode ser menor que a disponível.`,
+            );
         }
 
-        return item;
+        const [itemAtualizado] = await this.prisma.$transaction([
+            this.prisma.itemEstoque.update({
+                where: { id },
+                data: { quantidadeTotal: novaQuantidadeTotal, atualizadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss') },
+            }),
+            this.prisma.movimentacaoEstoque.create({ data: this.dadosMovimentacao(item, tipo, quantidade) }),
+        ]);
+        return itemAtualizado;
     }
 
     async delete(id: number) {
@@ -156,17 +190,7 @@ export class ItemEstoqueService {
         // as movimentações dele ficam sem o vínculo, mas com o nome e a unidade guardados.
         const [, itemDeletado] = await this.prisma.$transaction([
             this.prisma.movimentacaoEstoque.create({
-                data: {
-                    itemEstoqueId: item.id,
-                    nomeItem: item.nome,
-                    unidadeItem: item.unidade,
-                    organizacaoId: item.organizacaoId,
-                    tipo: 'SAIDA',
-                    quantidade: item.quantidadeTotal,
-                    usuarioId: this.casl.usuario?.id,
-                    observacao: 'Item removido do estoque',
-                    criadoEm: dayjs().format('DD/MM/YYYY HH:mm:ss'),
-                },
+                data: this.dadosMovimentacao(item, 'SAIDA', item.quantidadeTotal, 'Item removido do estoque'),
             }),
             this.prisma.itemEstoque.delete({ where: { id } }),
         ]);

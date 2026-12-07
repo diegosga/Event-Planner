@@ -15,11 +15,15 @@ import {
     descontarDasParcelas,
     DESCRICAO_DEVOLUCAO,
     descricaoAditivo,
+    ehAjusteDeParcela,
     ehDevolucao,
     dividirEmParcelas,
+    lerItemDeParcela,
+    parcelaDoAjuste,
     STATUS_PAGAMENTO_EM_ABERTO,
     TIPO_DOCUMENTO_ADITIVO,
     TIPO_DOCUMENTO_ADITIVO_ASSINADO,
+    UNIDADE_AJUSTE_DE_PARCELA,
     vencimentoDaParcela,
 } from 'src/common/aditivo';
 import { registroHistorico } from 'src/common/historico';
@@ -135,6 +139,106 @@ export class AditivoService {
         return atualizado;
     }
 
+    // Cancela o aditivo pendente (ainda sem assinatura enviada): os ajustes de valor e as prorrogações que ele já aplicou
+    // voltam ao que eram, os serviços que ele incluiu saem, as remoções e mudanças que ele guardava são descartadas
+    // e o evento volta ao status de antes. O cliente do evento e o administrador podem cancelar.
+    async cancelar(id: number) {
+        const aditivo = await this.buscarPendente(id);
+        if (this.casl.usuario.papel === 'CLIENTE') this.exigirCliente(aditivo);
+        else this.exigirAdministrador();
+        if (aditivo.assinadoUrl) {
+            throw new BadRequestException('Cancele o envio do aditivo assinado antes de cancelar o aditivo.');
+        }
+        const [itens, parcelas, itensDoEvento] = await Promise.all([
+            this.prisma.itemEvento.findMany({ where: { aditivoId: id } }),
+            this.prisma.pagamento.findMany({ where: { eventoId: aditivo.eventoId } }),
+            this.prisma.itemEvento.findMany({ where: { eventoId: aditivo.eventoId } }),
+        ]);
+
+        // A mudança de valor de uma parcela é decisão da organização: o cliente não cancela o aditivo que a traz
+        // (se não concorda, não assina). Um aditivo só com prorrogação (valor zero) ele pode cancelar.
+        if (this.casl.usuario.papel === 'CLIENTE' && itens.some((i) => ehAjusteDeParcela(i) && i.total !== 0)) {
+            throw new UnauthorizedException(
+                'Este aditivo traz uma mudança de valor de parcela feita pela organização: só a organização pode cancelá-lo.',
+            );
+        }
+
+        // Cada parcela volta ao que era antes deste aditivo: o valor (se mudou) e o vencimento (se foi prorrogado).
+        const reversoes: { parcela: Pagamento; valor?: number; vencimento?: string }[] = [];
+        for (const item of itens) {
+            if (!ehAjusteDeParcela(item)) continue;
+            const parcela = parcelas.find((p) => p.id === parcelaDoAjuste(item));
+            if (!parcela) continue;
+            const aberta = STATUS_PAGAMENTO_EM_ABERTO.includes(parcela.status);
+            if (item.total !== 0 && !aberta) {
+                throw new BadRequestException(
+                    `A parcela ${descreverParcela(parcela)} já foi paga: o ajuste de valor dela não pode ser desfeito.`,
+                );
+            }
+            const { vencimentoDe } = lerItemDeParcela(item);
+            reversoes.push({
+                parcela,
+                ...(item.total !== 0 ? { valor: Number((parcela.valor - item.total).toFixed(2)) } : {}),
+                ...(vencimentoDe && vencimentoDe !== '—' && aberta ? { vencimento: vencimentoDe } : {}),
+            });
+        }
+        // Valor do evento sem o que este aditivo trouxe: os itens que não são dele.
+        const valorSemOAditivo = Number(
+            itensDoEvento.filter((i) => i.aditivoId !== id).reduce((acc, i) => acc + i.total, 0).toFixed(2),
+        );
+        const descricao = descricaoAditivo(aditivo.numero);
+        const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
+
+        await this.prisma.$transaction([
+            ...reversoes
+                .filter(({ valor, vencimento }) => valor !== undefined || vencimento !== undefined)
+                .map(({ parcela, valor, vencimento }) =>
+                    this.prisma.pagamento.update({
+                        where: { id: parcela.id },
+                        data: {
+                            ...(valor !== undefined ? { valor } : {}),
+                            ...(vencimento !== undefined ? { vencimento } : {}),
+                        },
+                    }),
+                ),
+            this.prisma.itemEvento.deleteMany({ where: { aditivoId: id } }),
+            this.prisma.itemEvento.updateMany({ where: { removidoNoAditivoId: id }, data: { removidoNoAditivoId: null } }),
+            this.prisma.alteracaoItemAditivo.deleteMany({ where: { aditivoId: id } }),
+            ...(aditivo.url
+                ? [
+                      this.prisma.documento.deleteMany({
+                          where: { eventoId: aditivo.eventoId, tipo: TIPO_DOCUMENTO_ADITIVO, url: aditivo.url },
+                      }),
+                  ]
+                : []),
+            this.prisma.aditivo.delete({ where: { id } }),
+            this.prisma.evento.update({
+                where: { id: aditivo.eventoId },
+                data: { status: aditivo.statusAnterior, valorProposto: valorSemOAditivo, atualizadoEm: agora },
+            }),
+            this.prisma.historicoEvento.create({
+                data: {
+                    eventoId: aditivo.eventoId,
+                    usuarioId: this.casl.usuario.id,
+                    statusAnterior: StatusEvento.AGUARDANDO_ADITIVO,
+                    statusNovo: aditivo.statusAnterior,
+                    observacao: [
+                        `${descricao} cancelado`,
+                        ...reversoes.flatMap(({ parcela, valor, vencimento }) => [
+                            ...(valor !== undefined ? [`parcela ${descreverParcela(parcela)} volta a R$ ${valor.toFixed(2)}`] : []),
+                            ...(vencimento !== undefined ? [`parcela ${descreverParcela(parcela)} volta a vencer em ${vencimento}`] : []),
+                        ]),
+                        `valor total do evento R$ ${valorSemOAditivo.toFixed(2)}`,
+                    ]
+                        .map((parte) => parte.replace(/;/g, ','))
+                        .join('; '),
+                    criadoEm: agora,
+                },
+            }),
+        ]);
+        return { cancelado: true };
+    }
+
     async enviarAssinatura(id: number, assinadoUrl: string) {
         const aditivo = await this.buscarPendente(id);
         this.exigirCliente(aditivo);
@@ -241,7 +345,13 @@ export class AditivoService {
         const [{ _sum: doEvento }, pagamentos] = await Promise.all([
             // Serviços do aditivo pendente ainda não fazem parte do valor do evento.
             this.prisma.itemEvento.aggregate({
-                where: { eventoId, ...(pendente ? { OR: [{ aditivoId: null }, { aditivoId: { not: pendente.id } }] } : {}) },
+                // Os ajustes de valor de parcela já valem (a parcela e o total mudaram na hora), mesmo no aditivo pendente.
+                where: {
+                    eventoId,
+                    ...(pendente
+                        ? { OR: [{ aditivoId: null }, { aditivoId: { not: pendente.id } }, { unidade: UNIDADE_AJUSTE_DE_PARCELA }] }
+                        : {}),
+                },
                 _sum: { total: true },
             }),
             this.prisma.pagamento.findMany({ where: { eventoId }, orderBy: { id: 'asc' } }),
@@ -322,9 +432,15 @@ export class AditivoService {
             ).toFixed(2),
         );
         const diferenca = Number((novoValorEvento - valorAnterior).toFixed(2));
+        // Os ajustes de valor de parcela já mudaram a parcela e o total do evento quando o administrador os fez:
+        // não geram parcela nova nem desconto nas demais.
+        const somaDosAjustes = itens
+            .filter((i) => i.aditivoId === id && ehAjusteDeParcela(i))
+            .reduce((acc, i) => acc + i.total, 0);
+        const diferencaServicos = Number((diferenca - somaDosAjustes).toFixed(2));
         const descricao = descricaoAditivo(aditivo.numero);
         const agora = dayjs().format('DD/MM/YYYY HH:mm:ss');
-        const parcelas = dividirEmParcelas(diferenca, aditivo.parcelas).map((valor, i) => ({
+        const parcelas = dividirEmParcelas(diferencaServicos, aditivo.parcelas).map((valor, i) => ({
             eventoId: aditivo.eventoId,
             descricao,
             numeroParcela: i + 1,
@@ -334,9 +450,9 @@ export class AditivoService {
 
         const emAberto = parcelasEmAberto(pagamentos);
         const totalPago = totalPagoPeloCliente(pagamentos);
-        const quitado = diferenca < 0 && totalPago >= novoValorEvento;
+        const quitado = diferencaServicos < 0 && totalPago >= novoValorEvento;
         // Ainda falta pagar: as parcelas em aberto passam a somar o que falta do novo valor do evento.
-        const reducao = diferenca < 0 && !quitado ? Math.max(0, somar(emAberto) - (novoValorEvento - totalPago)) : 0;
+        const reducao = diferencaServicos < 0 && !quitado ? Math.max(0, somar(emAberto) - (novoValorEvento - totalPago)) : 0;
         const novosValores = descontarDasParcelas(emAberto.map((p) => p.valor), reducao);
         const ajustadas = reducao > 0 ? emAberto.filter((p, i) => novosValores[i] !== p.valor) : [];
         const zeradas = ajustadas.filter((p) => novosValores[emAberto.indexOf(p)] === 0);
@@ -434,7 +550,7 @@ export class AditivoService {
                     criadoEm: agora,
                 },
             }),
-            ...(diferenca > 0
+            ...(diferencaServicos > 0
                 ? parcelas.flatMap((parcela) => [
                       this.prisma.pagamento.create({
                           data: {

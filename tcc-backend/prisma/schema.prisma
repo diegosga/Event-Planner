@@ -37,6 +37,7 @@ enum StatusPagamento {
   ATRASADO
   CANCELADO
   PAGAMENTO_AUTOMATICO
+  AGUARDANDO_CONFIRMACAO
 }
 
 enum Visibilidade {

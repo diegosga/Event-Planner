@@ -25,6 +25,12 @@ export class AditivoController {
     }
 
     // O cliente cancela o envio; a organização invalida a assinatura.
+    // Cancela o aditivo pendente, desfazendo o que ele já aplicou (ajustes de valor e prorrogações).
+    @Delete(':id')
+    async cancelar(@Param('id') id: number) {
+        return this.aditivoService.cancelar(Number(id));
+    }
+
     @Delete(':id/assinatura')
     async removerAssinatura(@Param('id') id: number) {
         return this.aditivoService.removerAssinatura(Number(id));

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsString, IsUrl, Length, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Length, Min } from 'class-validator';
 
 export class CreateItemEstoqueDto {
     @Type(() => Number)
@@ -32,4 +32,14 @@ export class CreateItemEstoqueDto {
     @IsOptional()
     @IsUrl()
     fotoUrl?: string;
+}
+
+export class MovimentarItemEstoqueDto {
+    @IsIn(['ENTRADA', 'SAIDA'])
+    tipo!: 'ENTRADA' | 'SAIDA';
+
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    quantidade!: number;
 }

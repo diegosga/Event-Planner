@@ -59,6 +59,40 @@ export const STATUS_PAGAMENTO_LABELS = {
   ATRASADO: "Atrasado",
   CANCELADO: "Cancelado",
   PAGAMENTO_AUTOMATICO: "Pagamento automático",
+  AGUARDANDO_CONFIRMACAO: "Aguardando confirmação",
+};
+
+// Parcelas em aberto: as únicas que mudam de valor (as pagas, canceladas ou com comprovante em análise não).
+export const PARCELA_EM_ABERTO = ["PENDENTE", "ATRASADO", "PAGAMENTO_AUTOMATICO"];
+
+// Depois da contratação (e com aditivo pendente), o valor das parcelas muda por aditivo ao contrato.
+export const EVENTO_ACEITA_ADITIVO_NA_PARCELA = ["CONTRATADO", "EM_PLANEJAMENTO", "EM_EXECUCAO", "AGUARDANDO_ADITIVO"];
+
+// Item do aditivo com as mudanças de uma parcela (um só por parcela): valor, vencimento e as justificativas do cliente
+// e da organização. O total do evento acompanha a diferença de valor (que é zero quando só o vencimento muda).
+// A parcela fica marcada no fim da descrição ("[pagamento nº 12]"), que as telas escondem.
+export const UNIDADE_AJUSTE_DE_PARCELA = "ajuste de parcela";
+export const ehAjusteDeParcela = (item) => item?.unidade === UNIDADE_AJUSTE_DE_PARCELA;
+export const ehItemDeParcela = ehAjusteDeParcela;
+export const parcelaDoAjuste = (item) => {
+  const achado = /\[pagamento nº (\d+)\]\s*$/.exec(item?.descricao ?? "");
+  return achado ? Number(achado[1]) : null;
+};
+export const descricaoDoAjuste = (item) => (item?.descricao ?? "").replace(/\s*\[pagamento nº \d+\]\s*$/, "");
+
+// O que o item guarda: valorDe/valorPara, vencimentoDe/vencimentoPara e as duas justificativas (todos opcionais).
+const PADRAO_DO_ITEM_DE_PARCELA =
+  /^(?:Valor: R\$ (-?\d+(?:\.\d+)?) → R\$ (-?\d+(?:\.\d+)?)\. )?(?:Vencimento: (\S+) → (\S+)\. )?(?:Justificativa do cliente: “([^”]*)”\. )?(?:Justificativa da organização: “([^”]*)”\. )?\[pagamento nº \d+\]\s*$/;
+export const dadosDoItemDeParcela = (item) => {
+  const achado = PADRAO_DO_ITEM_DE_PARCELA.exec(item?.descricao ?? "");
+  if (!achado) return {};
+  const [, valorDe, valorPara, vencimentoDe, vencimentoPara, justificativaCliente, justificativaOrganizacao] = achado;
+  return {
+    ...(valorDe !== undefined ? { valorDe: Number(valorDe), valorPara: Number(valorPara) } : {}),
+    ...(vencimentoDe !== undefined ? { vencimentoDe, vencimentoPara } : {}),
+    ...(justificativaCliente !== undefined ? { justificativaCliente } : {}),
+    ...(justificativaOrganizacao !== undefined ? { justificativaOrganizacao } : {}),
+  };
 };
 
 // O banco guarda o método como "Cartão"; aqui fica só o nome exibido na tela.
@@ -84,4 +118,5 @@ export const STATUS_PAGAMENTO_BADGE_CLASSES = {
   ATRASADO: "bg-red-50 text-red-700 border border-red-200",
   CANCELADO: "bg-slate-100 text-slate-500 border border-slate-200",
   PAGAMENTO_AUTOMATICO: "bg-blue-50 text-blue-700 border border-blue-200",
+  AGUARDANDO_CONFIRMACAO: "bg-yellow-100 text-yellow-800 border border-yellow-300",
 };

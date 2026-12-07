@@ -121,14 +121,17 @@ export function DetalhePagamentoModal({
   const metodoBruto = alterarMetodo ? null : pagamento.metodo || metodoEscolhido;
   const metodo = normalizar(metodoBruto);
   const pago = !alterarMetodo && pagamento.status === "PAGO";
+  // Comprovante de Pix ou boleto enviado: a parcela só vira paga quando o administrador aprova.
+  const aguardandoConfirmacao = !alterarMetodo && pagamento.status === "AGUARDANDO_CONFIRMACAO";
   const pagamentoAutomatico = pagamento.status === "PAGAMENTO_AUTOMATICO";
   const mostrarPagamentoAutomatico = !alterarMetodo && pagamentoAutomatico;
-  const escolhendoMetodo = !pago && (alterarMetodo || (!metodoBruto && podeEscolherMetodo)) && !etapaCartao;
+  const escolhendoMetodo =
+    !pago && !aguardandoConfirmacao && (alterarMetodo || (!metodoBruto && podeEscolherMetodo)) && !etapaCartao;
   const mostrarEtapaCartao =
     !pago &&
     (etapaCartao || (podeEscolherMetodo && metodo === "cartao" && !mostrarPagamentoAutomatico && !pagamento.cartao));
   // Parcela paga mostra só o recibo, sem códigos de pagamento nem formulários
-  const metodoPendente = pago ? "" : metodo;
+  const metodoPendente = pago || aguardandoConfirmacao ? "" : metodo;
   const dataPagamento = (pagamento.dataPagamento ?? "").includes("-")
     ? pagamento.dataPagamento.split("-").reverse().join("/")
     : pagamento.dataPagamento;
@@ -260,6 +263,8 @@ export function DetalhePagamentoModal({
           "Alterar método de pagamento"
         ) : pago ? (
           pagamento.comprovanteUrl ? "Ver pagamento" : "Ver comprovante"
+        ) : aguardandoConfirmacao ? (
+          "Ver pagamento enviado"
         ) : mostrarPagamentoAutomatico ? (
           "Ver pagamento automático"
         ) : (
@@ -320,6 +325,26 @@ export function DetalhePagamentoModal({
                 </p>
               )}
             </div>
+
+            {aguardandoConfirmacao && (
+              <div className="text-sm text-yellow-800 bg-yellow-50 border border-yellow-300 rounded p-3 space-y-1">
+                <p className="font-medium">Comprovante enviado</p>
+                <p>
+                  Forma de pagamento: {nomeMetodoPagamento(pagamento.metodo) || "—"}. A parcela consta como paga depois
+                  que a organização aprovar o comprovante.
+                </p>
+                {pagamento.comprovanteUrl && (
+                  <a
+                    href={pagamento.comprovanteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block pt-1 text-xs text-yellow-700 underline"
+                  >
+                    Abrir comprovante enviado
+                  </a>
+                )}
+              </div>
+            )}
 
             {pago && (
               <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-3 space-y-1">

@@ -18,8 +18,43 @@ const url = "http://localhost:3000";
 
 const client = criarClienteStorage();
 
-
-
+// Campo de entrada ou saída da tabela; os botões só aparecem quando há algo digitado.
+function CampoMovimentacao({ valor, onChange, onSalvar, onCancelar, salvando }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        type="number"
+        min="1"
+        step="1"
+        placeholder="0"
+        value={valor}
+        disabled={salvando}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-20 rounded-lg border border-gray-300 p-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none disabled:opacity-50"
+      />
+      {valor !== "" && (
+        <div className="flex gap-1">
+          <button
+            type="button"
+            disabled={salvando}
+            onClick={onSalvar}
+            className="cursor-pointer px-2 py-0.5 text-xs font-medium text-amber-700 bg-amber-100 border border-black rounded-md hover:bg-orange-300 transition-colors disabled:opacity-50"
+          >
+            {salvando ? "..." : "Salvar"}
+          </button>
+          <button
+            type="button"
+            disabled={salvando}
+            onClick={onCancelar}
+            className="cursor-pointer px-2 py-0.5 text-xs font-medium text-gray-600 bg-white border border-gray-300 rounded-md hover:bg-gray-100 transition-colors disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function RegistroEstoque() {
   
@@ -31,6 +66,7 @@ export function RegistroEstoque() {
     handleSubmit,
     reset,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm();
 
@@ -47,6 +83,9 @@ export function RegistroEstoque() {
   const [carregandoMovimentacoes, setCarregandoMovimentacoes] = useState(true);
   const [buscaMovimentacao, setBuscaMovimentacao] = useState("");
   const [buscaItem, setBuscaItem] = useState("");
+  // Valores digitados nos campos de entrada/saída, por item: { [id]: { ENTRADA: "", SAIDA: "" } }
+  const [movimentos, setMovimentos] = useState({});
+  const [salvandoMovimento, setSalvandoMovimento] = useState(null);
 
   const { orgId: orgIdUrl } = useParams();
 
@@ -203,7 +242,6 @@ export function RegistroEstoque() {
             organizacaoId: orgId,
             nome: data.nome,
             categoria: data.categoria,
-            quantidadeTotal: Number(data.quantidadeTotal),
             quantidadeDisponivel: Number(data.quantidadeDisponivel),
             unidade: data.unidade,
             fotoUrl,
@@ -302,6 +340,50 @@ export function RegistroEstoque() {
     if (input) input.value = "";
   };
 
+  const valorMovimento = (itemId, tipo) => movimentos[itemId]?.[tipo] ?? "";
+
+  const alterarMovimento = (itemId, tipo, valor) => {
+    setMovimentos((atual) => ({
+      ...atual,
+      [itemId]: { ...atual[itemId], [tipo]: valor },
+    }));
+  };
+
+  const registrarMovimento = async (item, tipo) => {
+    setErro("");
+    setSucesso("");
+    const quantidade = Number(valorMovimento(item.id, tipo));
+    if (!Number.isInteger(quantidade) || quantidade <= 0) {
+      setErro("Informe uma quantidade inteira maior que zero.");
+      return;
+    }
+
+    setSalvandoMovimento(`${item.id}-${tipo}`);
+    try {
+      const response = await fetch(`${url}/itens-estoque/${item.id}/movimentacoes`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token,
+        },
+        body: JSON.stringify({ tipo, quantidade }),
+      });
+      if (!response.ok) {
+        throw new Error(await lerMensagemErro(response, "Erro ao registrar movimentação"));
+      }
+      alterarMovimento(item.id, tipo, "");
+      setSucesso(
+        `${tipo === "ENTRADA" ? "Entrada" : "Saída"} de ${quantidade} ${item.unidade} registrada em ${item.nome}.`
+      );
+      buscarItens(orgId);
+      buscarMovimentacoes(orgId);
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setSalvandoMovimento(null);
+    }
+  };
+
   const excluirItem = async (id) => {
     if (!window.confirm("Tem certeza que deseja excluir este item?")) return;
     setErro("");
@@ -325,7 +407,7 @@ export function RegistroEstoque() {
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-slate-800">
             Registro de Estoque
@@ -401,6 +483,17 @@ export function RegistroEstoque() {
                   )}
                 </div>
 
+                {editando ? (
+                <div className="space-y-2">
+                  <span className="text-sm font-medium">Quantidade Total</span>
+                  <p className="w-full rounded-lg border border-gray-200 bg-gray-100 p-2 text-sm text-slate-600">
+                    {editando.quantidadeTotal} {editando.unidade}
+                  </p>
+                  <span className="text-xs text-slate-500">
+                    Altere pelos campos de entrada e saída na lista de itens.
+                  </span>
+                </div>
+                ) : (
                 <div className="space-y-2">
                   <label
                     htmlFor="quantidadeTotal"
@@ -425,6 +518,7 @@ export function RegistroEstoque() {
                     </span>
                   )}
                 </div>
+                )}
 
                 <div className="space-y-2">
                   <label
@@ -442,6 +536,12 @@ export function RegistroEstoque() {
                     {...register("quantidadeDisponivel", {
                       required: "Quantidade disponível é obrigatória",
                       min: { value: 0, message: "Valor mínimo é 0" },
+                      validate: (valor) => {
+                        const total = editando
+                          ? editando.quantidadeTotal
+                          : getValues("quantidadeTotal");
+                        return Number(valor) <= Number(total) || "Quantidade disponível maior que a total";
+                      },
                     })}
                   />
                   {errors.quantidadeDisponivel && (
@@ -562,6 +662,8 @@ export function RegistroEstoque() {
                       <th className="px-4 py-3">Qtd Total</th>
                       <th className="px-4 py-3">Qtd Disponível</th>
                       <th className="px-4 py-3">Unidade</th>
+                      <th className="px-4 py-3">Entrada</th>
+                      <th className="px-4 py-3">Saída</th>
                       <th className="px-4 py-3 text-right">Ações</th>
                     </tr>
                   </thead>
@@ -590,6 +692,17 @@ export function RegistroEstoque() {
                         <td className="px-4 py-3 text-slate-500">
                           {item.unidade}
                         </td>
+                        {["ENTRADA", "SAIDA"].map((tipo) => (
+                          <td key={tipo} className="px-4 py-3 align-top">
+                            <CampoMovimentacao
+                              valor={valorMovimento(item.id, tipo)}
+                              onChange={(valor) => alterarMovimento(item.id, tipo, valor)}
+                              onSalvar={() => registrarMovimento(item, tipo)}
+                              onCancelar={() => alterarMovimento(item.id, tipo, "")}
+                              salvando={salvandoMovimento === `${item.id}-${tipo}`}
+                            />
+                          </td>
+                        ))}
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
                             <button type="button" className="cursor-pointer inline-flex shrink-0 items-center justify-center bg-clip-padding whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 h-7 gap-1 px-4 py-2 text-sm font-medium text-gray-800 bg-white border border-black rounded-lg hover:bg-gray-100 transition-colors"

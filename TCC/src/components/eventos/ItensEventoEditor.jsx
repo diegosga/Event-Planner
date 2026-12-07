@@ -2,8 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "#lib/api.js";
 import { EditarOpcoesItemModal } from "./EditarOpcoesItemModal";
 import { precoACombinar } from "#lib/preco.js";
+import { dadosDoItemDeParcela, descricaoDoAjuste, ehItemDeParcela } from "#lib/eventoFase.js";
 const unidadeDoServico = (servico) =>
   servico.porPessoa ? "por pessoa" : servico.vaiEscolherQtd ? servico.unidade || "" : "";
+
+// Descrição do item de uma parcela, uma informação por linha: valor, vencimento e as justificativas.
+function linhasDoItemDeParcela(item) {
+  const d = dadosDoItemDeParcela(item);
+  const linhas = [
+    d.valorDe !== undefined && `Valor: R$ ${d.valorDe.toFixed(2)} → R$ ${d.valorPara.toFixed(2)}`,
+    d.vencimentoDe && `Vencimento: ${d.vencimentoDe} → ${d.vencimentoPara}`,
+    d.justificativaCliente && `Justificativa do cliente: “${d.justificativaCliente}”`,
+    d.justificativaOrganizacao && `Justificativa da organização: “${d.justificativaOrganizacao}”`,
+  ].filter(Boolean);
+  return linhas.length > 0 ? linhas : [descricaoDoAjuste(item)];
+}
 
 // O aluguel do espaço é obrigatório: ignora maiúsculas/minúsculas e espaços extras.
 const ehAluguelDoEspaco = (item) =>
@@ -48,6 +61,7 @@ export function ItensEventoEditor({
   // O administrador só desfaz o que entrou no aditivo pendente; tirar um serviço já contratado é com o cliente.
   const podeRemover = (item) =>
     !ehAluguelDoEspaco(item) &&
+    !ehItemDeParcela(item) &&
     (editable ||
       (modoAditivo && (doAditivoPendente(item) || (role === "CLIENTE" && !marcadoParaRemocao(item)))));
   const alteracaoDe = (item) => alteracoesPendentes.find((a) => a.itemEventoId === item.id);
@@ -140,8 +154,9 @@ export function ItensEventoEditor({
 
   // O cliente edita a descrição no rascunho; o administrador, em qualquer fase. Descrição não muda valores,
   // então só ela é enviada (sem recalcular preço ou total do item).
+  // O ajuste de valor de uma parcela nasce da edição da parcela: aqui ele só pode ser retirado do aditivo.
   const podeEditarDescricao = (item) =>
-    !marcadoParaRemocao(item) && (role === "ADMINISTRADOR" || (editable && role === "CLIENTE"));
+    !marcadoParaRemocao(item) && !ehItemDeParcela(item) && (role === "ADMINISTRADOR" || (editable && role === "CLIENTE"));
 
   const salvarDescricao = async (item) => {
     const novaDescricao = descricoesEmEdicao[item.id];
@@ -193,7 +208,7 @@ export function ItensEventoEditor({
     setErro("");
     const servico = servicoEscolhido;
     if (!servico) return;
-    if ((servico.opcoes?.length ?? 0) > 0 && opcoesEscolhidas.length === 0) {
+    if ((servico.opcoes?.length ?? 0) > 0 && opcoesEscolhidas.length === 0 && !ehAluguelDoEspaco(servico)) {
       setErro(`Escolha pelo menos uma opção para o serviço "${servico.nome}".`);
       return;
     }
@@ -313,7 +328,7 @@ export function ItensEventoEditor({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {role === "ADMINISTRADOR" && !marcadoParaRemocao(item) ? (
+                    {role === "ADMINISTRADOR" && !marcadoParaRemocao(item) && !ehItemDeParcela(item) ? (
                       <input
                         key={`${item.id}-${precoMostrado}`}
                         type="number"
@@ -331,7 +346,7 @@ export function ItensEventoEditor({
                         className="w-28 rounded-lg border border-gray-300 p-1.5 text-sm"
                       />
                     ) : aCombinar ? (
-                      <span className="text-slate-500">A combinar</span>
+                      <span className="whitespace-nowrap text-slate-500">A combinar</span>
                     ) : (
                       `R$ ${Number(item.precoUnitario).toFixed(2)}`
                     )}
@@ -354,12 +369,20 @@ export function ItensEventoEditor({
                         className="w-40 rounded-lg border border-gray-300 p-1.5 text-sm"
                       />
                     ) : (
-                      <p className="font-medium">{item.descricao}</p>
+                      ehItemDeParcela(item) ? (
+                        <div className="space-y-1 font-medium">
+                          {linhasDoItemDeParcela(item).map((linha) => (
+                            <p key={linha}>{linha}</p>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="font-medium">{descricaoDoAjuste(item)}</p>
+                      )
                     )}
                   </td>
                   
                   <td className="px-4 py-3 font-semibold">
-                    {aCombinar ? <span className="font-normal text-slate-500">A combinar</span> : `R$ ${Number(item.total).toFixed(2)}`}
+                    {aCombinar ? <span className="whitespace-nowrap font-normal text-slate-500">A combinar</span> : `R$ ${Number(item.total).toFixed(2)}`}
                   </td>
                   {mostrarAcoes && (
                     <td className="px-4 py-3 text-right">
@@ -375,6 +398,8 @@ export function ItensEventoEditor({
                         </button>
                       ) : marcadoParaRemocao(item) ? (
                         <span className="text-xs text-red-600">Será removido</span>
+                      ) : ehItemDeParcela(item) ? (
+                        <span className="text-xs text-slate-500">Pela parcela</span>
                       ) : !podeRemover(item) ? (
                         <span className="text-xs text-slate-500">Contratado</span>
                       ) : (

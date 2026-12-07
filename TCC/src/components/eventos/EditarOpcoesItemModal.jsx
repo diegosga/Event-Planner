@@ -71,6 +71,10 @@ export function EditarOpcoesItemModal({ item, token, role, onAtualizado, viaAdit
   const ehCliente = role === "CLIENTE";
   const ehAdministrador = role === "ADMINISTRADOR";
   const catalogo = catalogoDoItem(item);
+  // No aluguel do espaço as opções são opcionais: dá para salvar sem nenhuma marcada.
+  const opcoesOpcionais = [item.nome, item.servico?.nome].some(
+    (nome) => nome?.trim().toLowerCase() === "aluguel do espaço"
+  );
   const pendentes = (item.opcoesSolicitadas ?? []).filter((s) => s.status === "PENDENTE");
   const nomesAtuais = (opcoesPendentes ?? item.opcoes ?? []).map((o) => o.nome);
   const alterou =
@@ -107,7 +111,7 @@ export function EditarOpcoesItemModal({ item, token, role, onAtualizado, viaAdit
     setEscolhidas((prev) => (prev.some((n) => mesmoNome(n, nome)) ? prev.filter((n) => !mesmoNome(n, nome)) : [...prev, nome]));
 
   const salvarEscolhidas = async () => {
-    if (escolhidas.length === 0) {
+    if (escolhidas.length === 0 && !opcoesOpcionais) {
       setErro("Escolha pelo menos uma opção.");
       return;
     }

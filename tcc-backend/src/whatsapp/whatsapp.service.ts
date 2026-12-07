@@ -3,6 +3,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  fetchLatestWaWebVersion,
   jidNormalizedUser,
   useMultiFileAuthState,
   type ConnectionState,
@@ -52,12 +53,14 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
   private async conectar() {
     try {
       const { state, saveCreds } = await useMultiFileAuthState(PASTA_SESSAO);
+      const version = (await fetchLatestWaWebVersion()).version;
       const sock = makeWASocket({
         auth: state,
         logger: loggerSilencioso,
         browser: Browsers.ubuntu('Event Planner'),
         markOnlineOnConnect: false,
         syncFullHistory: false,
+        version: version,
       });
       this.sock = sock;
 

@@ -20,9 +20,31 @@ const API_URL = "http://localhost:3000";
 import fotoSalao1 from "../../assets/fotos/salao-para-casamento.jpg";
 import fotoSalao2 from "../../assets/fotos/images.jpg";
 import fotoSalao3 from "../../assets/fotos/6-1024x640.webp";
-import fotoFallback from "../../assets/fotos/salao-para-casamento.jpg";
 import { apiFetch, lerMensagemErro } from "#lib/api.js";
 import { LOCAIS_PREDEFINIDOS } from "#lib/locais.js";
+
+// Foto vinda do banco. Se não tiver URL ou a imagem não carregar, mostra "S-F".
+function FotoOuSF({ src, alt, className, textoClassName = "text-2xl" }) {
+  const [falhou, setFalhou] = useState(false);
+
+  useEffect(() => {
+    setFalhou(false);
+  }, [src]);
+
+  if (!src || falhou) {
+    return (
+      <div
+        role="img"
+        aria-label={alt ? `${alt} (sem foto)` : "Sem foto"}
+        className={`${className} flex items-center justify-center bg-slate-200 font-bold text-slate-500 select-none`}
+      >
+        <span className={textoClassName}>S/F</span>
+      </div>
+    );
+  }
+
+  return <img src={src} alt={alt} onError={() => setFalhou(true)} className={className} />;
+}
 
 const FOTOS_CASA_EVENTOS = [
   { src: fotoSalao1, alt: "Salão principal decorado para casamento", legenda: "Salão Principal" },
@@ -271,7 +293,8 @@ export function CriarEvento() {
   };
 
   // Marca ou desmarca uma opção pelo nome; escolher uma opção já inclui o serviço.
-  // O serviço pode ficar incluído sem opção, mas o evento só é solicitado com pelo menos uma escolhida.
+  // O serviço pode ficar incluído sem opção, mas o evento só é solicitado com pelo menos uma escolhida
+  // (menos no aluguel do espaço, em que as opções são opcionais).
   const alternarOpcao = (servico, nomeOpcao) => {
     setServicoSemOpcao(null);
     setSelecionados((prev) => {
@@ -365,7 +388,9 @@ export function CriarEvento() {
       setErro("Selecione pelo menos um serviço para o evento.");
       return;
     }
-    const semOpcao = itensCalculados.find((i) => i.opcoesDoServico.length > 0 && i.opcoes.length === 0);
+    const semOpcao = itensCalculados.find(
+      (i) => i.opcoesDoServico.length > 0 && i.opcoes.length === 0 && !ehAluguelDoEspaco(i)
+    );
     if (semOpcao) {
       setServicoSemOpcao(semOpcao.servicoId);
       setErro(`Não é possível solicitar o evento: escolha pelo menos uma opção para o serviço "${semOpcao.nome}".`);
@@ -829,8 +854,6 @@ export function CriarEvento() {
                 {lista.map((s) => {
                   const sel = selecionados[s.id];
                   const calc = itensCalculados.find((i) => i.servicoId === s.id);
-                  const foto = s.fotoUrl || fotoFallback;
-                  
                   const semQtdUnidade = !s.vaiEscolherQtd || s.tipo === "Aluguel";
                   const isAluguel = ehAluguelDoEspaco(s);
                   const cartao = (
@@ -855,13 +878,11 @@ export function CriarEvento() {
                             {s.organizacao?.nome || "Fornecedor"}
                           </p>
                         </div>
-                        <img
-                          src={foto}
+                        <FotoOuSF
+                          src={s.fotoUrl}
                           alt={s.nome}
-                          onError={(e) => {
-                            e.currentTarget.src = fotoFallback;
-                          }}
                           className="h-52 w-full object-cover"
+                          textoClassName="text-4xl"
                         />
                         <span
                           className={`absolute top-43 left-3 rounded-full px-3 py-1 text-s font-bold shadow ${
@@ -958,6 +979,7 @@ export function CriarEvento() {
                     </div>
                   );
                   if (!s.opcoes?.length) return cartao;
+                  const opcoesOpcionais = ehAluguelDoEspaco(s);
 
                   // Serviço com opções ocupa duas colunas: o card à esquerda e as opções à direita.
                   return (
@@ -978,11 +1000,13 @@ export function CriarEvento() {
                         <div>
                           <p className="text-sm font-bold text-slate-800">Opções de {s.nome}</p>
                           <p className="text-xs text-slate-500">
-                            Escolha uma ou mais opções. Elas entram no contrato.
+                            {opcoesOpcionais
+                              ? "Escolher opções é opcional. As escolhidas entram no contrato."
+                              : "Escolha uma ou mais opções. Elas entram no contrato."}
                           </p>
                         </div>
                         {/* Serviço incluído sem opção: pode ficar assim por enquanto, mas não dá para contratar. */}
-                        {sel && !(sel.opcoes?.length > 0) && (
+                        {sel && !opcoesOpcionais && !(sel.opcoes?.length > 0) && (
                           <div
                             className={`text-xs p-2 rounded border ${
                               servicoSemOpcao === s.id
@@ -1005,13 +1029,11 @@ export function CriarEvento() {
                                   marcada ? "border-amber-500 bg-amber-50" : "border-slate-200 hover:bg-slate-50"
                                 }`}
                               >
-                                <img
-                                  src={o.fotoUrl || fotoFallback}
+                                <FotoOuSF
+                                  src={o.fotoUrl}
                                   alt={o.nome}
-                                  onError={(e) => {
-                                    e.currentTarget.src = fotoFallback;
-                                  }}
                                   className="h-14 w-14 shrink-0 rounded-md object-cover"
+                                  textoClassName="text-sm"
                                 />
                                 <span className="flex-1">
                                   <span className="block text-sm font-medium text-slate-800">{o.nome}</span>
@@ -1090,7 +1112,9 @@ export function CriarEvento() {
                             Solicitar opção
                           </button>
                           <p className="text-[11px] text-slate-500">
-                            Os pedidos vão junto com o serviço, que precisa de pelo menos uma opção escolhida acima.
+                            {opcoesOpcionais
+                              ? "Os pedidos vão junto com o serviço."
+                              : "Os pedidos vão junto com o serviço, que precisa de pelo menos uma opção escolhida acima."}
                           </p>
                         </div>
                       </div>

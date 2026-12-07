@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import dayjs from "dayjs";
 import { apiFetch } from "#lib/api.js";
 import { uploadArquivoPublico } from "#lib/supabaseStorage.js";
-import { STATUS_PAGAMENTO_LABELS, ehDevolucao, nomeMetodoPagamento } from "#lib/eventoFase.js";
+import { EVENTO_ACEITA_ADITIVO_NA_PARCELA, STATUS_PAGAMENTO_LABELS, ehDevolucao, nomeMetodoPagamento } from "#lib/eventoFase.js";
 import { correspondeBusca } from "#lib/busca.js";
 import { CampoBusca } from "./CampoBusca";
 import { StatusPagamentoBadge } from "./StatusBadge";
@@ -11,6 +10,8 @@ import { DetalhePagamentoModal } from "./DetalhePagamentoModal";
 import { SolicitarProrrogacaoModal } from "./SolicitarProrrogacaoModal";
 import { EditarPagamentoModal } from "./EditarPagamentoModal";
 import { CartaoCreditoModal } from "./CartaoCreditoModal";
+import { RecusarComMotivoModal } from "./RecusarComMotivoModal";
+import { ConfirmarModal } from "./ConfirmarModal";
 
 const COMPROVANTES_BUCKET = "Contrato";
 const ALTURA_PAGAMENTOS_PX = 520;
@@ -47,6 +48,15 @@ export function ListaPagamentos({
   onCartaoAtualizado,
   cartaoAdministrador = null,
   onCartaoAdministradorAtualizado,
+  // Depois da contratação, mudar o valor da parcela gera um aditivo: `ajustesPendentes` traz, por parcela, a diferença
+  // que já vale e está no aditivo pendente, esperando a assinatura ({ pagamentoId, diferenca }).
+  eventoStatus,
+  ajustesPendentes = [],
+  numeroAditivoPendente = null,
+  onAlteracaoAditivo,
+  // Depois de editar uma parcela, a tela recarrega o evento (o valor total muda junto) e mostra uma mensagem.
+  onRecarregarEvento,
+  onMensagem,
 }) {
   const visiveis = useMemo(() => {
     if (role === "ADMINISTRADOR" || role === "CLIENTE") return pagamentos;
@@ -57,6 +67,13 @@ export function ListaPagamentos({
   const [erro, setErro] = useState("");
   // A devolução ao cliente é paga pelo administrador, com o mesmo fluxo que o cliente usa nas parcelas dele.
   const podePagarLinha = (p) => (ehDevolucao(p) ? role === "ADMINISTRADOR" : podePagar);
+  // Parcela do cliente no cartão: quem insere os dados do cartão é o cliente. O administrador só vê o botão
+  // quando ele mesmo vai pagar (devolução ao cliente) ou quando já há algo a ver (pagamento automático, pago, comprovante).
+  const escondeInserirDadosDoCartao = (p) =>
+    role === "ADMINISTRADOR" &&
+    !ehDevolucao(p) &&
+    p.metodo === "Cartão" &&
+    !["PAGO", "PAGAMENTO_AUTOMATICO", "AGUARDANDO_CONFIRMACAO"].includes(p.status);
   // Na devolução, o administrador paga com o cartão salvo na conta dele, nunca com o do cliente.
   const propsDaDevolucao = (p) =>
     ehDevolucao(p)
@@ -80,29 +97,98 @@ export function ListaPagamentos({
     return () => obs.disconnect();
   }, [filtrados.length]);
 
-  const enviarComprovante = async (pagamento, file) => {
+  const viaAditivo = EVENTO_ACEITA_ADITIVO_NA_PARCELA.includes(eventoStatus);
+  const ajusteDa = (p) => ajustesPendentes.find((a) => a.pagamentoId === p.id)?.diferenca ?? 0;
+  // Parcelas em que o cliente ainda pode pedir mais prazo (inclusive as agendadas no cartão).
+  const emAberto = (p) => ["PENDENTE", "ATRASADO", "PAGAMENTO_AUTOMATICO"].includes(p.status);
+  // Comprovante vale para Pix e boleto; o cliente envia e o administrador aprova (no cartão a cobrança é automática).
+  const aceitaComprovante = (p) =>
+    ["PENDENTE", "ATRASADO", "AGUARDANDO_CONFIRMACAO"].includes(p.status) && ["Pix", "Boleto"].includes(p.metodo);
 
+  // O comprovante do cliente deixa a parcela "aguardando confirmação"; só a aprovação do administrador a marca como paga.
+  const enviarComprovante = async (pagamento, file) => {
     const url = await uploadArquivoPublico({
       token,
       bucket: COMPROVANTES_BUCKET,
       pasta: `comprovantes-pagamento/${pagamento.eventoId}`,
       arquivo: file,
     });
-    const atualizado = await apiFetch(`/pagamentos/${pagamento.id}`, {
+    const atualizado = await apiFetch(`/pagamentos/${pagamento.id}/comprovante`, {
       token,
       method: "PUT",
-      body: {
-        eventoId: pagamento.eventoId,
-        numeroParcela: pagamento.numeroParcela,
-        totalParcelas: pagamento.totalParcelas,
-        valor: pagamento.valor,
-        vencimento: pagamento.vencimento,
-        metodo: pagamento.metodo,
-        registradoPorId: pagamento.registradoPorId,
-        comprovanteUrl: url,
-        dataPagamento: dayjs().format("YYYY-MM-DD"),
-        status: "PAGO",
-      },
+      body: { comprovanteUrl: url },
+    });
+    onAtualizado?.(atualizado);
+  };
+
+  const [respondendoId, setRespondendoId] = useState(null);
+  // Janela de confirmação com "Sim" e "Não": `aoConfirmar` roda quando a pessoa clica em "Sim".
+  const [confirmacao, setConfirmacao] = useState(null);
+  const pedirConfirmacao = (mensagem, aoConfirmar) => setConfirmacao({ mensagem, aoConfirmar });
+  const responderConfirmacao = (sim) => {
+    const atual = confirmacao;
+    setConfirmacao(null);
+    if (sim) atual?.aoConfirmar();
+  };
+
+  const aprovarComprovante = (pagamento) =>
+    pedirConfirmacao(
+      `Confirmar que os R$ ${Number(pagamento.valor).toFixed(2)} desta parcela foram recebidos? Ela passará a constar como paga.`,
+      () => executarAprovacao(pagamento)
+    );
+  const executarAprovacao = async (pagamento) => {
+    setErro("");
+    setRespondendoId(pagamento.id);
+    try {
+      const atualizado = await apiFetch(`/pagamentos/${pagamento.id}/comprovante/aprovar`, { token, method: "POST" });
+      onAtualizado?.(atualizado);
+    } catch (err) {
+      setErro(err.message || "Erro ao aprovar o comprovante.");
+    } finally {
+      setRespondendoId(null);
+    }
+  };
+
+  // O cliente desiste do pedido de prorrogação enquanto a organização ainda não decidiu.
+  const cancelarProrrogacao = (pagamento) =>
+    pedirConfirmacao("Cancelar o pedido de prorrogação desta parcela?", () => executarCancelamentoDaProrrogacao(pagamento));
+  const executarCancelamentoDaProrrogacao = async (pagamento) => {
+    setErro("");
+    setRespondendoId(pagamento.id);
+    try {
+      const atualizado = await apiFetch(`/pagamentos/${pagamento.id}/prorrogacao`, { token, method: "DELETE" });
+      onAtualizado?.(atualizado);
+    } catch (err) {
+      setErro(err.message || "Erro ao cancelar o pedido de prorrogação.");
+    } finally {
+      setRespondendoId(null);
+    }
+  };
+
+  // O cliente desiste do comprovante enquanto a organização ainda não decidiu: a parcela volta a pendente.
+  const cancelarComprovante = (pagamento) =>
+    pedirConfirmacao(
+      "Cancelar o envio do comprovante? A parcela volta a ficar pendente e você pode enviar outro depois.",
+      () => executarCancelamentoDoComprovante(pagamento)
+    );
+  const executarCancelamentoDoComprovante = async (pagamento) => {
+    setErro("");
+    setRespondendoId(pagamento.id);
+    try {
+      const atualizado = await apiFetch(`/pagamentos/${pagamento.id}/comprovante`, { token, method: "DELETE" });
+      onAtualizado?.(atualizado);
+    } catch (err) {
+      setErro(err.message || "Erro ao cancelar o envio do comprovante.");
+    } finally {
+      setRespondendoId(null);
+    }
+  };
+
+  const recusarComprovante = async (pagamento, motivo) => {
+    const atualizado = await apiFetch(`/pagamentos/${pagamento.id}/comprovante/recusar`, {
+      token,
+      method: "POST",
+      body: { motivo },
     });
     onAtualizado?.(atualizado);
   };
@@ -191,10 +277,23 @@ export function ListaPagamentos({
                         )}
                       </td>
                       <td className="whitespace-nowrap align-middle px-4 py-3">{parcelaTexto(p)}</td>
-                      <td className="whitespace-nowrap align-middle px-4 py-3 font-medium">R$ {Number(p.valor).toFixed(2)}</td>
+                      <td className="whitespace-nowrap align-middle px-4 py-3 font-medium">
+                        R$ {Number(p.valor).toFixed(2)}
+                        {ajusteDa(p) !== 0 && (
+                          <p className="text-xs font-normal text-amber-700">
+                            Inclui ajuste de {ajusteDa(p) > 0 ? "+" : "−"} R$ {Math.abs(ajusteDa(p)).toFixed(2)} (aditivo nº{" "}
+                            {numeroAditivoPendente})
+                          </p>
+                        )}
+                      </td>
                       <td className="whitespace-nowrap align-middle px-4 py-3 text-slate-500">
                         {p.vencimento || "—"}
-                        {p.prorrogacaoSolicitada && (
+                        {!p.prorrogacaoSolicitada && p.motivoProrrogacao?.startsWith("Recusada:") && (
+                          <p className="max-w-48 whitespace-normal text-xs text-red-600">
+                            Prorrogação recusada{p.motivoProrrogacao.slice("Recusada".length)}
+                          </p>
+                        )}
+                        {p.prorrogacaoSolicitada && emAberto(p) && (
                           <span
                             title={p.motivoProrrogacao || "Prorrogação solicitada"}
                             className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-amber-700"
@@ -207,22 +306,67 @@ export function ListaPagamentos({
                         {metodoTexto(p)}
                       </td>
                       <td className="whitespace-nowrap align-middle px-4 py-3">
-                        <StatusPagamentoBadge status={p.status} />
+                        {p.status === "AGUARDANDO_CONFIRMACAO" ? (
+                          // w-min: o texto quebra na largura da badge, então fica alinhado com ela.
+                          <div className="inline-flex w-min flex-col gap-1">
+                            <StatusPagamentoBadge status={p.status} />
+                            <p className="whitespace-normal text-xs leading-snug text-yellow-700">
+                              {role === "ADMINISTRADOR"
+                                ? "Confira o comprovante e aprove ou recuse."
+                                : "Comprovante enviado. A organização vai confirmar."}
+                            </p>
+                          </div>
+                        ) : (
+                          <StatusPagamentoBadge status={p.status} />
+                        )}
                       </td>
                       <td className="whitespace-nowrap align-middle px-4 py-3 text-right">
                         <div className="flex flex-col items-stretch justify-center gap-1">
-                          <DetalhePagamentoModal
-                            pagamento={p}
-                            token={token}
-                            podeEscolherMetodo={podePagarLinha(p)}
-                            onAtualizado={onAtualizado}
-                            cartaoSalvo={cartaoSalvo}
-                            onCartaoAtualizado={onCartaoAtualizado}
-                            {...propsDaDevolucao(p)}
-                          />
+                          {!escondeInserirDadosDoCartao(p) && (
+                            <DetalhePagamentoModal
+                              pagamento={p}
+                              token={token}
+                              podeEscolherMetodo={podePagarLinha(p)}
+                              onAtualizado={onAtualizado}
+                              cartaoSalvo={cartaoSalvo}
+                              onCartaoAtualizado={onCartaoAtualizado}
+                              {...propsDaDevolucao(p)}
+                            />
+                          )}
                           {role === "ADMINISTRADOR" && (
                             <>
-                              <EditarPagamentoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
+                              {p.status === "AGUARDANDO_CONFIRMACAO" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => aprovarComprovante(p)}
+                                    disabled={respondendoId === p.id}
+                                    className="block w-full text-center text-white bg-emerald-600 py-0.5 px-2.5 rounded-lg leading-6 border border-emerald-600 text-sm cursor-pointer whitespace-nowrap hover:bg-emerald-700 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                                  >
+                                    {respondendoId === p.id ? "Aprovando..." : "Aprovar comprovante"}
+                                  </button>
+                                  <RecusarComMotivoModal
+                                    rotulo="Recusar comprovante"
+                                    titulo="Recusar comprovante"
+                                    descricao="A parcela volta para pendente. O cliente vê o motivo na lista de documentos e pode enviar outro comprovante."
+                                    placeholder="Ex.: o valor do comprovante não confere com a parcela."
+                                    onConfirmar={(motivo) => recusarComprovante(p, motivo)}
+                                  />
+                                </>
+                              )}
+                              {p.status !== "AGUARDANDO_CONFIRMACAO" && (
+                                <EditarPagamentoModal
+                                  pagamento={p}
+                                  token={token}
+                                  onAtualizado={onAtualizado}
+                                  viaAditivo={viaAditivo && !ehDevolucao(p)}
+                                  alteraTotal={!ehDevolucao(p)}
+                                  numeroAditivo={numeroAditivoPendente}
+                                  onAlteracaoAditivo={onAlteracaoAditivo}
+                                  onRecarregarEvento={onRecarregarEvento}
+                                  onMensagem={onMensagem}
+                                />
+                              )}
                               <button
                                 type="button"
                                 onClick={() => excluirPagamento(p)}
@@ -257,20 +401,20 @@ export function ListaPagamentos({
                               
                             </>
                           )}
-                          {role === "CLIENTE" &&
-                            podePagarLinha(p) &&
-                            (p.status === "PENDENTE" || p.status === "ATRASADO") &&
-                            !p.prorrogacaoSolicitada && (
-                              <SolicitarProrrogacaoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
-                            )}
-                          {podePagarLinha(p) && (p.status === "PENDENTE" || p.status === "ATRASADO") && p.metodo && p.metodo !== "Cartão" ? (
-                            <ComprovanteUpload
-                              label="Enviar comprovante"
-                              textSets = "text-sm text-gray-700 "
-                              className="bg-white border border-gray-600 py-0.5 px-1 rounded-lg transition-colors hover:bg-gray-100"
-                              onUpload={(file) => enviarComprovante(p, file)}
-                            />
-                          ) : p.comprovanteUrl&&(
+                          {role === "CLIENTE" && podePagarLinha(p) && viaAditivo && emAberto(p) && !p.prorrogacaoSolicitada && (
+                            <SolicitarProrrogacaoModal pagamento={p} token={token} onAtualizado={onAtualizado} />
+                          )}
+                          {role === "CLIENTE" && podePagarLinha(p) && emAberto(p) && p.prorrogacaoSolicitada && (
+                            <button
+                              type="button"
+                              onClick={() => cancelarProrrogacao(p)}
+                              disabled={respondendoId === p.id}
+                              className="block w-full text-center text-amber-700 bg-white py-0.5 px-2.5 rounded-lg leading-6 border border-amber-300 text-sm cursor-pointer whitespace-nowrap hover:bg-amber-50 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                            >
+                              {respondendoId === p.id ? "Cancelando..." : "Cancelar pedido de prorrogação"}
+                            </button>
+                          )}
+                          {p.comprovanteUrl && (
                             <a
                               href={p.comprovanteUrl}
                               target="_blank"
@@ -279,8 +423,26 @@ export function ListaPagamentos({
                             >
                               Ver comprovante
                             </a>
-                          ) }
-                          {podePagarLinha(p) && p.metodo && p.status !== "PAGO" && (
+                          )}
+                          {podePagarLinha(p) && aceitaComprovante(p) && (
+                            <ComprovanteUpload
+                              label={p.status === "AGUARDANDO_CONFIRMACAO" ? "Substituir comprovante" : "Enviar comprovante"}
+                              textSets = "text-sm text-gray-700 "
+                              className="bg-white border border-gray-600 py-0.5 px-1 rounded-lg transition-colors hover:bg-gray-100"
+                              onUpload={(file) => enviarComprovante(p, file)}
+                            />
+                          )}
+                          {role === "CLIENTE" && podePagarLinha(p) && p.status === "AGUARDANDO_CONFIRMACAO" && (
+                            <button
+                              type="button"
+                              onClick={() => cancelarComprovante(p)}
+                              disabled={respondendoId === p.id}
+                              className="block w-full text-center text-red-600 bg-white py-0.5 px-2.5 rounded-lg leading-6 border border-red-200 text-sm cursor-pointer whitespace-nowrap hover:bg-red-50 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                            >
+                              {respondendoId === p.id ? "Cancelando..." : "Cancelar envio do comprovante"}
+                            </button>
+                          )}
+                          {podePagarLinha(p) && p.metodo && p.status !== "PAGO" && p.status !== "AGUARDANDO_CONFIRMACAO" && (
                             <DetalhePagamentoModal
                               pagamento={p}
                               token={token}
@@ -313,6 +475,12 @@ export function ListaPagamentos({
           )}
         </div>
       )}
+      <ConfirmarModal
+        aberto={Boolean(confirmacao)}
+        mensagem={confirmacao?.mensagem}
+        onSim={() => responderConfirmacao(true)}
+        onNao={() => responderConfirmacao(false)}
+      />
     </div>
   );
 }

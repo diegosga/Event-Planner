@@ -21,6 +21,7 @@ import {
     aditivoPendente,
     descartarAditivoSeVazio,
     descricaoAditivo,
+    ehItemDeParcela,
     STATUS_ACEITAM_ADITIVO,
     totalDoItem,
 } from 'src/common/aditivo';
@@ -71,6 +72,10 @@ const formatarPreco = (valor: number) => `R$ ${valor.toFixed(2).replace('.', ','
 
 const EM_ADITIVO: StatusEvento[] = [...STATUS_ACEITAM_ADITIVO, StatusEvento.AGUARDANDO_ADITIVO];
 const MSG_ADITIVO_ASSINADO = 'Cancele o envio do aditivo assinado para alterar os serviços.';
+// O ajuste de valor e o pedido de prorrogação de uma parcela nascem na lista de pagamentos (a edição da parcela já mudou
+// o valor e o total do evento). Para desfazer um ajuste, a parcela é editada de volta ao valor anterior.
+const MSG_AJUSTE_DE_PARCELA =
+    'Este item do aditivo é de uma parcela e muda pela lista de pagamentos. Para desfazer um ajuste de valor, edite a parcela de volta ao valor anterior.';
 
 @Injectable()
 export class ItemEventoService {
@@ -119,7 +124,12 @@ export class ItemEventoService {
             opcoes: opcoesEscolhidas(servico?.opcoes, data.opcoes),
             ...(pedidos.length > 0 ? { opcoesSolicitadas: pedidos } : {}),
         };
-        if (normalizarOpcoes(servico?.opcoes).length > 0 && (data.opcoes ?? []).length === 0) {
+        // No aluguel do espaço as opções são opcionais; nos outros serviços com opções, pelo menos uma é obrigatória.
+        if (
+            normalizarOpcoes(servico?.opcoes).length > 0 &&
+            (data.opcoes ?? []).length === 0 &&
+            !ehAluguelDoEspaco({ nome: null, servico })
+        ) {
             throw new BadRequestException(`Escolha pelo menos uma opção do serviço "${servico?.nome}" antes de incluí-lo no evento.`);
         }
         const regra = regraQuantidade(servico);
@@ -299,6 +309,7 @@ export class ItemEventoService {
             include: { evento: { select: { status: true, quantidadeConvidados: true } } },
         });
         if (!item) throw new NotFoundException('Item não encontrado.');
+        if (ehItemDeParcela(item)) throw new BadRequestException(MSG_AJUSTE_DE_PARCELA);
         const nomeItem = item.nome ?? item.descricao;
 
         if (EM_ADITIVO.includes(item.evento.status)) {
@@ -456,12 +467,13 @@ export class ItemEventoService {
             .then(([atualizado]) => atualizado);
     }
 
-    // Marca e desmarca opções entre as do serviço e as pedidas e aprovadas; pelo menos uma fica escolhida.
+    // Marca e desmarca opções entre as do serviço e as pedidas e aprovadas; pelo menos uma fica escolhida,
+    // menos no aluguel do espaço, em que as opções são opcionais.
     async alterarOpcoes(id: number, nomes: unknown) {
         const item = await this.itemComOpcoes(id);
         this.exigirClienteOuAdministrador(item);
         const escolhidas = opcoesEscolhidas(catalogoDoItem(item), nomes);
-        if (escolhidas.length === 0) throw new BadRequestException('Escolha pelo menos uma opção.');
+        if (escolhidas.length === 0 && !ehAluguelDoEspaco(item)) throw new BadRequestException('Escolha pelo menos uma opção.');
 
         const listar = (opcoes: unknown) => normalizarOpcoes(opcoes).map((o) => o.nome).join(', ') || '—';
         if (await this.opcoesPorAditivo(item)) {
@@ -626,6 +638,7 @@ export class ItemEventoService {
         if (!atual) {
             throw new UnauthorizedException("Item não encontrado");
         }
+        if (ehItemDeParcela(atual)) throw new BadRequestException(MSG_AJUSTE_DE_PARCELA);
         const regra = regraQuantidade(atual.servico);
         if (regra) {
             if (!regra.escolheQtd && data.quantidade !== undefined && Number(data.quantidade) !== atual.quantidade) {
@@ -670,6 +683,7 @@ export class ItemEventoService {
         if (!atual) {
             throw new UnauthorizedException("Item não encontrado");
         }
+        if (ehItemDeParcela(atual)) throw new BadRequestException(MSG_AJUSTE_DE_PARCELA);
         if (ehAluguelDoEspaco(atual)) {
             throw new BadRequestException("Não é possível remover o item 'Aluguel do espaço' do evento.");
         }

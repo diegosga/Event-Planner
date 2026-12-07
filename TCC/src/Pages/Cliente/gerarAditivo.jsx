@@ -1,4 +1,4 @@
-import { ehDevolucao } from "#lib/eventoFase.js";
+import { dadosDoItemDeParcela, ehAjusteDeParcela, ehDevolucao, parcelaDoAjuste } from "#lib/eventoFase.js";
 import { ESTILO_DOCUMENTO, escaparHtml, linhaDeOpcoes, precoOuACombinar, textoComQuebraDeLinha, valorMonetario } from "./gerarContrato";
 
 const LINHA_EM_BRANCO = "________________________________________";
@@ -54,8 +54,13 @@ export function resumirAditivo(itens = [], aditivo, convidados) {
   );
   const valorAnterior = soma(itens.filter((i) => i.aditivoId !== aditivoId).map((i) => i.total));
   const valorNovo = soma(depois.map((d) => d.totalNovo));
+  const doAditivo = depois.filter((d) => d.item.aditivoId === aditivoId).map((d) => ({ ...d.item, total: d.totalNovo }));
+  // Ajustes de valor de parcela entram no total do evento, mas não são serviços nem geram parcela nova.
+  const ajustes = doAditivo.filter(ehAjusteDeParcela);
+  const diferenca = Number((valorNovo - valorAnterior).toFixed(2));
   return {
-    incluidos: depois.filter((d) => d.item.aditivoId === aditivoId).map((d) => ({ ...d.item, total: d.totalNovo })),
+    incluidos: doAditivo.filter((i) => !ehAjusteDeParcela(i)),
+    ajustes,
     removidos,
     alterados,
     convidados,
@@ -63,7 +68,8 @@ export function resumirAditivo(itens = [], aditivo, convidados) {
     mudouConvidados,
     valorAnterior,
     valorNovo,
-    diferenca: Number((valorNovo - valorAnterior).toFixed(2)),
+    diferenca,
+    diferencaServicos: Number((diferenca - soma(ajustes.map((a) => a.total))).toFixed(2)),
   };
 }
 
@@ -140,15 +146,66 @@ function tabelaDeItens(itens) {
       </table>`;
 }
 
+// Rótulo da parcela (ex.: "3/5") a partir do item do aditivo.
+function rotuloDaParcela(parcela) {
+  if (!parcela) return "—";
+  const numero = parcela.numeroParcela
+    ? `${parcela.numeroParcela}${parcela.totalParcelas ? `/${parcela.totalParcelas}` : ""}`
+    : "—";
+  return `${escaparHtml(numero)}${parcela.descricao ? ` (${escaparHtml(parcela.descricao)})` : ""}`;
+}
+
+// Parcelas que mudaram neste aditivo, uma linha por parcela: valor (a parcela já está com o valor novo, e o total do
+// evento acompanha a soma das diferenças), vencimento (quando o administrador aprovou uma prorrogação) e as justificativas
+// do contratante e do prestador.
+function tabelaDeAlteracoesDeParcela(itens, pagamentos = []) {
+  const linhas = itens
+    .map((item) => {
+      const parcela = pagamentos.find((p) => p.id === parcelaDoAjuste(item));
+      const dados = dadosDoItemDeParcela(item);
+      const diferenca = Number(item.total);
+      const novo = parcela ? Number(parcela.valor) : null;
+      return `
+        <tr>
+          <td>${rotuloDaParcela(parcela)}</td>
+          <td>${diferenca !== 0 && novo !== null ? valorMonetario(novo - diferenca) : "Sem alteração"}</td>
+          <td>${diferenca !== 0 && novo !== null ? `${valorMonetario(novo)} (${valorMonetario(diferenca)})` : "Sem alteração"}</td>
+          <td>${escaparHtml(dados.vencimentoDe ?? "Sem alteração")}</td>
+          <td>${escaparHtml(dados.vencimentoPara ?? "Sem alteração")}</td>
+          <td>${escaparHtml(dados.justificativaCliente || "—")}</td>
+          <td>${escaparHtml(dados.justificativaOrganizacao || "—")}</td>
+        </tr>`;
+    })
+    .join("");
+  return `
+      <table>
+        <thead>
+          <tr>
+            <th>Parcela</th>
+            <th>Valor anterior</th>
+            <th>Novo valor (diferença)</th>
+            <th>Vencimento anterior</th>
+            <th>Novo vencimento</th>
+            <th>Justificativa do contratante</th>
+            <th>Justificativa do prestador</th>
+          </tr>
+        </thead>
+        <tbody>${linhas}</tbody>
+      </table>`;
+}
+
 function descreverDiferenca(diferenca) {
   if (diferenca > 0) return `o que representa um acréscimo de <strong>${valorMonetario(diferenca)}</strong> no valor do evento`;
   if (diferenca < 0) return `o que representa uma redução de <strong>${valorMonetario(-diferenca)}</strong> no valor do evento`;
   return "sem diferença no valor do evento";
 }
 
-function pagamentoDaDiferenca(diferenca, parcelas, valorNovo, pagamentos = []) {
+function pagamentoDaDiferenca(diferenca, parcelas, valorNovo, pagamentos = [], comAjustes = false) {
+  const permanecem = comAjustes
+    ? "As parcelas relacionadas na Cláusula 1 já valem com as alterações indicadas; as demais parcelas do contrato original permanecem inalteradas."
+    : "As parcelas do contrato original permanecem inalteradas.";
   if (diferenca > 0) {
-    return `O valor adicional será pago em ${condicoesDePagamento(diferenca, parcelas)}, em reais (R$), por meio das formas de pagamento disponíveis na plataforma. As parcelas do contrato original permanecem inalteradas.`;
+    return `O valor adicional será pago em ${condicoesDePagamento(diferenca, parcelas)}, em reais (R$), por meio das formas de pagamento disponíveis na plataforma. ${permanecem}`;
   }
   if (diferenca < 0) {
     const reducao = -diferenca;
@@ -165,7 +222,9 @@ function pagamentoDaDiferenca(diferenca, parcelas, valorNovo, pagamentos = []) {
     }
     return `Não há valor adicional a pagar. A redução de ${valorMonetario(reducao)} será descontada das parcelas em aberto, proporcionalmente ao valor de cada uma.`;
   }
-  return "Não há valor adicional a pagar. As parcelas do contrato original permanecem inalteradas.";
+  return comAjustes
+    ? "Não há outro valor a pagar além das alterações nas parcelas relacionadas na Cláusula 1, que já valem como indicado. As demais parcelas do contrato original permanecem inalteradas."
+    : "Não há valor adicional a pagar. As parcelas do contrato original permanecem inalteradas.";
 }
 
 export default function gerarAditivo({ evento, aditivo, emitidoEm }) {
@@ -182,7 +241,7 @@ export default function gerarAditivo({ evento, aditivo, emitidoEm }) {
   const dataTermino = escaparHtml(evento?.dataTermino || "—");
   const dataEmissao = escaparHtml(emitidoEm || "—");
   const parcelas = Math.max(1, Number(aditivo?.parcelas) || 1);
-  const { incluidos, removidos, alterados, convidados, convidadosNovos, mudouConvidados, valorAnterior, valorNovo, diferenca } = resumirAditivo(
+  const { incluidos, ajustes, removidos, alterados, convidados, convidadosNovos, mudouConvidados, valorAnterior, valorNovo, diferenca, diferencaServicos } = resumirAditivo(
     evento?.itens,
     aditivo,
     evento?.quantidadeConvidados
@@ -232,6 +291,24 @@ export default function gerarAditivo({ evento, aditivo, emitidoEm }) {
         os preços e as opções indicados.
       </p>
       ${tabelaDeAlterados(alterados)}`
+    : "";
+
+  const temOutrasMudancas = incluidos.length > 0 || removidos.length > 0 || mudouConvidados || alterados.length > 0;
+  const mudouValorDeParcela = ajustes.some((a) => Number(a.total) !== 0);
+  const ajusteDeParcelas = ajustes.length
+    ? `
+      <p>
+        O presente aditivo ${temOutrasMudancas ? "também " : ""}registra alterações nas parcelas do evento
+        <strong>${nomeEvento}</strong> relacionadas abaixo, com a justificativa do contratante (nos pedidos de prorrogação)
+        e a do prestador. As parcelas${mudouValorDeParcela ? " e o valor total do evento" : ""} já refletem essas
+        alterações; o contratante manifesta ciência e concordância com a assinatura deste aditivo.
+      </p>
+      ${tabelaDeAlteracoesDeParcela(ajustes, evento?.pagamentos)}
+      ${
+        mudouValorDeParcela
+          ? `<div class="total">Variação no valor do evento: ${valorMonetario(somaDe(ajustes))}</div>`
+          : ""
+      }`
     : "";
 
   return `<!DOCTYPE html>
@@ -286,7 +363,7 @@ ${ESTILO_DOCUMENTO}
 
     <section class="secao">
       <h3>CLÁUSULA 1 — OBJETO DO ADITIVO</h3>
-      ${inclusao || remocao || mudancaDeConvidados || alteracao ? `${inclusao}${remocao}${mudancaDeConvidados}${alteracao}` : "<p>Este aditivo não inclui, remove nem altera serviços.</p>"}
+      ${inclusao || remocao || mudancaDeConvidados || alteracao || ajusteDeParcelas ? `${inclusao}${remocao}${mudancaDeConvidados}${alteracao}${ajusteDeParcelas}` : "<p>Este aditivo não inclui, remove nem altera serviços.</p>"}
     </section>
 
     <section class="secao">
@@ -296,7 +373,7 @@ ${ESTILO_DOCUMENTO}
         <strong>${valorMonetario(valorAnterior)}</strong> para
         <strong>${valorMonetario(valorNovo)}</strong>, ${descreverDiferenca(diferenca)}.
       </p>
-      <p>${pagamentoDaDiferenca(diferenca, parcelas, valorNovo, evento?.pagamentos)}</p>
+      <p>${pagamentoDaDiferenca(diferencaServicos, parcelas, valorNovo, evento?.pagamentos, ajustes.length > 0)}</p>
     </section>
 
     <section class="secao">
