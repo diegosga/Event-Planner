@@ -1,0 +1,400 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PapelUsuario {
+  CLIENTE
+  ADMINISTRADOR
+  FORNECEDOR
+  FUNCIONARIO
+}
+
+enum StatusEvento {
+  RASCUNHO
+  AGUARDANDO_APROVACAO
+  CONTRATADO
+  EM_PLANEJAMENTO
+  EM_EXECUCAO
+  AGUARDANDO_ADITIVO
+  ENCERRADO
+  CANCELADO
+}
+
+enum StatusTarefa {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum StatusPagamento {
+  PENDENTE
+  PAGO
+  ATRASADO
+  CANCELADO
+  PAGAMENTO_AUTOMATICO
+  AGUARDANDO_CONFIRMACAO
+}
+
+enum Visibilidade {
+  CLIENTE
+  EQUIPE
+  PRIVADO
+}
+
+enum TipoMovimentacaoEstoque {
+  ENTRADA
+  SAIDA
+}
+
+model Usuario {
+  id                  Int          @id @default(autoincrement())
+  nome                String
+  papel               PapelUsuario
+  cargo               String?
+  documento           String       @unique
+  email               String       @unique
+  senhaHash           String?
+  contato             String?
+  vaiReceberNovidades Boolean      @default(false)
+  whatsappJid         String?
+  cartaoSalvo         Json?
+  criadoEm            String
+  atualizadoEm        String
+
+  vinculos              UsuarioOrganizacao[]
+  eventosDoCliente      Evento[]              @relation("ClienteDoEvento")
+  participantes         ParticipanteEvento[]
+  responsaveisTarefas   Tarefa[]              @relation("ResponsaveisDaTarefa")
+  documentos            Documento[]           @relation("AutorDoDocumento")
+  alteracoesEvento      HistoricoEvento[]     @relation("AutorDoHistorico")
+  pagamentosRegistrados Pagamento[]           @relation("RegistradoPor")
+  movimentacoesEstoque  MovimentacaoEstoque[] @relation("UsuarioDaMovimentacao")
+
+  @@map("usuarios")
+}
+
+model Organizacao {
+  id           Int     @id @default(autoincrement())
+  nome         String
+  documento    String? @unique
+  contato      String
+  criadoEm     String
+  atualizadoEm String
+
+  usuarios              UsuarioOrganizacao[]
+  eventos               Evento[]
+  servicos              Servico[]
+  itensEstoque          ItemEstoque[]
+  participantes         ParticipanteEvento[]
+  itensEventoFornecedor ItemEvento[]          @relation("FornecedorDoItem")
+  movimentacoesEstoque  MovimentacaoEstoque[]
+
+  @@map("organizacoes")
+}
+
+model UsuarioOrganizacao {
+  id            Int    @id @default(autoincrement())
+  usuarioId     Int
+  organizacaoId Int
+  cadastradoEm  String
+
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, organizacaoId])
+  @@index([organizacaoId])
+  @@map("usuario_organizacao")
+}
+
+model Evento {
+  id                        Int          @id @default(autoincrement())
+  clienteId                 Int
+  nome                      String
+  quantidadeConvidados      Int
+  local                     String
+  dataEvento                String
+  horarioInicio             String
+  horarioTermino            String
+  horarioMontagem           String?
+  horarioDesmontagem        String?
+  necessidadeAcessibilidade String?
+  status                    StatusEvento @default(RASCUNHO)
+  detalhes                  String?
+  valorProposto             Float?
+  contratoUrl               String?
+  contratoAssinadoUrl       String?
+  contratoAceitoEm          String?
+  cartaoSalvo               Json?
+  criadoEm                  String
+  atualizadoEm              String
+
+  cliente       Usuario              @relation("ClienteDoEvento", fields: [clienteId], references: [id])
+  organizacoes  Organizacao[]
+  participantes ParticipanteEvento[]
+  itens         ItemEvento[]
+  aditivos      Aditivo[]
+  cronograma    Cronograma?
+  pagamentos    Pagamento[]
+  documentos    Documento[]
+  historico     HistoricoEvento[]
+
+  @@index([clienteId])
+  @@index([status])
+  @@index([dataEvento])
+  @@map("eventos")
+}
+
+model ParticipanteEvento {
+  id            Int     @id @default(autoincrement())
+  eventoId      Int
+  usuarioId     Int?
+  organizacaoId Int?
+  Nome          String?
+  Cargo         String?
+  criadoEm      String
+
+  evento      Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  usuario     Usuario?     @relation(fields: [usuarioId], references: [id])
+  organizacao Organizacao? @relation(fields: [organizacaoId], references: [id])
+
+  @@unique([eventoId, usuarioId])
+  @@index([eventoId])
+  @@index([usuarioId])
+  @@index([organizacaoId])
+  @@map("participantes_evento")
+}
+
+model HistoricoEvento {
+  id             Int           @id @default(autoincrement())
+  eventoId       Int
+  usuarioId      Int
+  statusAnterior StatusEvento?
+  statusNovo     StatusEvento
+  observacao     String?
+  criadoEm       String
+
+  evento  Evento  @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation("AutorDoHistorico", fields: [usuarioId], references: [id])
+
+  @@index([eventoId, criadoEm])
+  @@map("historico_evento")
+}
+
+model Servico {
+  id             Int     @id @default(autoincrement())
+  organizacaoId  Int
+  nome           String
+  descricao      String?
+  precoBase      Float?
+  tipo           String
+  porPessoa      Boolean
+  vaiEscolherQtd Boolean @default(false)
+  unidade        String?
+  fotoUrl        String?
+  opcoes         Json[]  @default([])
+  criadoEm       String
+  atualizadoEm   String
+
+  organizacao Organizacao   @relation(fields: [organizacaoId], references: [id])
+  itensEvento ItemEvento[]
+  itemEstoque ItemEstoque[]
+
+  @@index([organizacaoId])
+  @@map("servicos")
+}
+
+model ItemEstoque {
+  id                   Int     @id @default(autoincrement())
+  organizacaoId        Int
+  nome                 String
+  categoria            String
+  quantidadeTotal      Int     @default(0)
+  quantidadeDisponivel Int     @default(0)
+  unidade              String
+  fotoUrl              String?
+  criadoEm             String
+  atualizadoEm         String
+
+  organizacao   Organizacao           @relation(fields: [organizacaoId], references: [id])
+  servicos      Servico[]
+  movimentacoes MovimentacaoEstoque[]
+
+  @@index([organizacaoId])
+  @@map("itens_estoque")
+}
+
+model MovimentacaoEstoque {
+  id            Int                     @id @default(autoincrement())
+  itemEstoqueId Int?
+  nomeItem      String
+  unidadeItem   String
+  organizacaoId Int
+  tipo          TipoMovimentacaoEstoque
+  quantidade    Int
+  usuarioId     Int?
+  observacao    String?
+  criadoEm      String
+
+  itemEstoque ItemEstoque? @relation(fields: [itemEstoqueId], references: [id], onDelete: SetNull)
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
+  usuario     Usuario?    @relation("UsuarioDaMovimentacao", fields: [usuarioId], references: [id])
+
+  @@index([itemEstoqueId])
+  @@index([organizacaoId])
+  @@map("movimentacoes_estoque")
+}
+
+model ItemEvento {
+  id                Int     @id @default(autoincrement())
+  eventoId          Int
+  servicoId         Int?
+  fornecedorId      Int?
+  nome              String?
+  descricao         String
+  quantidade        Int
+  unidade           String?
+  precoUnitario     Float
+  total             Float   @default(0.00)
+  opcoes            Json[]  @default([])
+  opcoesSolicitadas Json[]  @default([])
+  criadoEm          String
+
+  evento              Evento       @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  servico             Servico?     @relation(fields: [servicoId], references: [id], onDelete: SetNull)
+  aditivoId           Int?
+  aditivo             Aditivo?     @relation("ItensDoAditivo", fields: [aditivoId], references: [id], onDelete: SetNull)
+  removidoNoAditivoId Int?
+  removidoNoAditivo   Aditivo?     @relation("RemocoesDoAditivo", fields: [removidoNoAditivoId], references: [id], onDelete: SetNull)
+  fornecedor          Organizacao? @relation("FornecedorDoItem", fields: [fornecedorId], references: [id])
+
+  alteracoesAditivo AlteracaoItemAditivo[]
+
+  @@index([eventoId])
+  @@index([servicoId])
+  @@index([fornecedorId])
+  @@index([aditivoId])
+  @@index([removidoNoAditivoId])
+  @@map("itens_evento")
+}
+
+model Aditivo {
+  id                       Int          @id @default(autoincrement())
+  eventoId                 Int
+  numero                   Int
+  statusAnterior           StatusEvento
+  parcelas                 Int          @default(1)
+  quantidadeConvidadosNova Int?
+  url                      String?
+  assinadoUrl              String?
+  assinadoEm               String?
+  confirmadoEm             String?
+  criadoEm                 String
+
+  evento     Evento                 @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  itens      ItemEvento[]           @relation("ItensDoAditivo")
+  remocoes   ItemEvento[]           @relation("RemocoesDoAditivo")
+  alteracoes AlteracaoItemAditivo[]
+
+  @@unique([eventoId, numero])
+  @@map("aditivos")
+}
+
+model Cronograma {
+  id           Int    @id @default(autoincrement())
+  eventoId     Int    @unique
+  criadoEm     String
+  atualizadoEm String
+
+  evento  Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  tarefas Tarefa[]
+
+  @@map("cronogramas")
+}
+
+model Tarefa {
+  id           Int          @id @default(autoincrement())
+  cronogramaId Int
+  descricao    String
+  dataInicio   String?
+  prazoFinal   String?
+  status       StatusTarefa @default(PENDENTE)
+  prioridade   Int          @default(5)
+  observacao   String?
+  evidenciaUrl String?
+  concluidaEm  String?
+
+  cronograma            Cronograma  @relation(fields: [cronogramaId], references: [id], onDelete: Cascade)
+  responsaveis          Usuario[]   @relation("ResponsaveisDaTarefa")
+  responsaveisExcluidos String[]    @default([])
+  documentos            Documento[]
+
+  @@index([cronogramaId])
+  @@index([prazoFinal])
+  @@map("tarefas")
+}
+
+model Pagamento {
+  id                    Int             @id @default(autoincrement())
+  eventoId              Int
+  numeroParcela         Int?
+  totalParcelas         Int?
+  descricao             String?
+  valor                 Float
+  vencimento            String?
+  dataPagamento         String?
+  status                StatusPagamento @default(PENDENTE)
+  metodo                String?
+  comprovanteUrl        String?
+  registradoPorId       Int?
+  criadoEm              String
+  prorrogacaoSolicitada Boolean         @default(false)
+  motivoProrrogacao     String?
+  dadosDoCartao         Json?
+
+  evento        Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  registradoPor Usuario? @relation("RegistradoPor", fields: [registradoPorId], references: [id])
+
+  @@index([eventoId, status])
+  @@map("pagamentos")
+}
+
+model Documento {
+  id           Int            @id @default(autoincrement())
+  eventoId     Int
+  tarefaId     Int?
+  enviadoPorId Int
+  nomeArquivo  String
+  tipo         String?
+  url          String
+  visibilidade Visibilidade[]
+  criadoEm     String
+
+  evento     Evento  @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  tarefa     Tarefa? @relation(fields: [tarefaId], references: [id])
+  enviadoPor Usuario @relation("AutorDoDocumento", fields: [enviadoPorId], references: [id])
+
+  @@index([eventoId])
+  @@index([tarefaId])
+  @@map("documentos")
+}
+
+model AlteracaoItemAditivo {
+  id                Int     @id @default(autoincrement())
+  aditivoId         Int
+  itemEventoId      Int
+  precoUnitarioNovo Float?
+  alteraOpcoes      Boolean @default(false)
+  opcoesNovas       Json[]  @default([])
+
+  aditivo Aditivo    @relation(fields: [aditivoId], references: [id], onDelete: Cascade)
+  item    ItemEvento @relation(fields: [itemEventoId], references: [id], onDelete: Cascade)
+
+  @@unique([aditivoId, itemEventoId])
+  @@index([itemEventoId])
+  @@map("alteracoes_item_aditivo")
+}

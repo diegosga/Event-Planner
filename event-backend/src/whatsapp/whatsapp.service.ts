@@ -1,0 +1,153 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import makeWASocket, {
+  Browsers,
+  DisconnectReason,
+  fetchLatestWaWebVersion,
+  jidNormalizedUser,
+  useMultiFileAuthState,
+  type ConnectionState,
+  type SocketConfig,
+  type WASocket,
+} from '@whiskeysockets/baileys';
+import { rm } from 'fs/promises';
+import { join } from 'path';
+import QRCode from 'qrcode';
+
+export type EstadoWhatsapp = 'desconectado' | 'aguardando_qr' | 'conectado';
+const PASTA_SESSAO = join(process.cwd(), '.whatsapp-sessao');
+const ESPERA_MAXIMA_MS = 30_000;
+const loggerSilencioso: SocketConfig['logger'] = {
+  level: 'silent',
+  child: () => loggerSilencioso,
+  trace() {},
+  debug() {},
+  info() {},
+  warn() {},
+  error() {},
+};
+
+const esperar = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+@Injectable()
+export class WhatsappService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(WhatsappService.name);
+  private sock?: WASocket;
+  private estado: EstadoWhatsapp = 'desconectado';
+  private qr: string | null = null;
+  private tentativas = 0;
+  private reconexao?: NodeJS.Timeout;
+  private encerrando = false;
+  private fila: Promise<unknown> = Promise.resolve();
+
+  onModuleInit() {
+    void this.conectar();
+  }
+
+  onModuleDestroy() {
+    this.encerrando = true;
+    clearTimeout(this.reconexao);
+    this.sock?.end(undefined);
+  }
+
+  private async conectar() {
+    try {
+      const { state, saveCreds } = await useMultiFileAuthState(PASTA_SESSAO);
+      const version = (await fetchLatestWaWebVersion()).version;
+      const sock = makeWASocket({
+        auth: state,
+        logger: loggerSilencioso,
+        browser: Browsers.ubuntu('Event Planner'),
+        markOnlineOnConnect: false,
+        syncFullHistory: false,
+        version: version,
+      });
+      this.sock = sock;
+
+      sock.ev.on('creds.update', saveCreds);
+      sock.ev.on('connection.update', (atualizacao) => void this.aoMudarConexao(sock, atualizacao));
+    } catch (error) {
+      this.logger.error('Não foi possível iniciar o WhatsApp', error);
+      this.agendarReconexao();
+    }
+  }
+
+  private async aoMudarConexao(sock: WASocket, { connection, lastDisconnect, qr }: Partial<ConnectionState>) {
+    if (sock !== this.sock) return;
+
+    if (qr) {
+      if (this.estado !== 'aguardando_qr') {
+        this.logger.log('WhatsApp aguardando a leitura do QR code na tela "WhatsApp" do administrador');
+      }
+      this.qr = qr;
+      this.estado = 'aguardando_qr';
+    }
+
+    if (connection === 'open') {
+      this.estado = 'conectado';
+      this.qr = null;
+      this.tentativas = 0;
+      this.logger.log(`WhatsApp conectado`);
+      return;
+    }
+
+    if (connection !== 'close') return;
+    this.estado = 'desconectado';
+    this.qr = null;
+    if (this.encerrando) return;
+
+    const codigo = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+    if (codigo === DisconnectReason.connectionReplaced) {
+      this.logger.warn('WhatsApp aberto em outra instância do backend; esta não vai reconectar');
+      return;
+    }
+    if (codigo === DisconnectReason.loggedOut) {
+      this.logger.warn('WhatsApp desconectado pelo aparelho; será preciso ler o QR code de novo');
+      await rm(PASTA_SESSAO, { recursive: true, force: true });
+    }
+    this.agendarReconexao(codigo === DisconnectReason.restartRequired || codigo === DisconnectReason.loggedOut);
+  }
+
+  private agendarReconexao(imediata = false) {
+    if (this.encerrando) return;
+    const espera = imediata ? 0 : Math.min(ESPERA_MAXIMA_MS, 2_000 * 2 ** this.tentativas++);
+    clearTimeout(this.reconexao);
+    this.reconexao = setTimeout(() => void this.conectar(), espera);
+  }
+
+  private numero() {
+    const id = this.sock?.user?.id;
+    return id ? jidNormalizedUser(id).split('@')[0] : null;
+  }
+
+  async status() {
+    return {
+      estado: this.estado,
+      numero: this.estado === 'conectado' ? this.numero() : null,
+      qr: this.qr ? await QRCode.toDataURL(this.qr, { margin: 1, width: 320 }) : null,
+    };
+  }
+
+  async desconectar() {
+    if (this.estado === 'conectado') await this.sock?.logout();
+    return this.status();
+  }
+
+  private async jidDoTelefone(sock: WASocket, telefone: string | null) {
+    const digitos = (telefone ?? '').replace(/\D/g, '');
+    if (digitos.length < 10) return null;
+    const [achado] = (await sock.onWhatsApp(digitos.length <= 11 ? `55${digitos}` : digitos)) ?? [];
+    return achado?.exists ? achado.jid : null;
+  }
+
+  enviarParaUsuario(usuario: { contato: string | null; whatsappJid: string | null }, mensagem: string) {
+    const envio = this.fila.then(async () => {
+      if (this.estado !== 'conectado' || !this.sock) throw new Error('WhatsApp não está conectado');
+      const jid = usuario.whatsappJid ?? (await this.jidDoTelefone(this.sock, usuario.contato));
+      if (!jid) throw new Error(`O telefone ${usuario.contato ?? '(vazio)'} não tem WhatsApp`);
+      await this.sock.sendMessage(jid, { text: mensagem });
+      await esperar(1_500 + Math.random() * 2_500);
+    });
+    this.fila = envio.catch(() => undefined);
+    return envio;
+  }
+}

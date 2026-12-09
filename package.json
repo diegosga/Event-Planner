@@ -4,22 +4,8 @@
   "description": "O nome do produto é EventPlanner",
   "main": "index.js",
   "scripts": {
-  "backend": "cd tcc-backend && npm run start:dev",
-  "frontend": "cd TCC && npm run dev",
+  "backend": "cd event-backend && npm run start:dev",
+  "frontend": "cd event-frontend && npm run dev",
   "start": "concurrently \"npm run backend\" \"npm run frontend\""
-},
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/diegosga/TCC-PROJECT.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "bugs": {
-    "url": "https://github.com/diegosga/TCC-PROJECT/issues"
-  },
-  "homepage": "https://github.com/diegosga/TCC-PROJECT#readme",
-  "devDependencies": {
-    "concurrently": "^10.0.5"
-  }
+}
 }
